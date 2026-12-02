@@ -1,0 +1,61 @@
+import { createContext, useContext } from 'react';
+import { Simulation, type SimSpeed } from '../engine';
+import { useGameStore } from '../state/gameStore';
+import { SimulationDriver } from './SimulationDriver';
+
+/**
+ * One running game: the simulation, its driver and the command surface the UI
+ * is allowed to use. Created once, outside React, so StrictMode double-mounts
+ * and component re-renders can never create a second simulation.
+ */
+export interface GameSession {
+  readonly simulation: Simulation;
+  togglePause(): void;
+  setSpeed(speed: SimSpeed): void;
+  dispose(): void;
+}
+
+export function createGameSession(seed: number | string): GameSession {
+  const simulation = new Simulation({ seed });
+  const store = useGameStore.getState();
+  const driver = new SimulationDriver(simulation, store.setSnapshot);
+
+  let overloadTimer: ReturnType<typeof setTimeout> | undefined;
+  const unsubscribers = [
+    simulation.events.on('control', () => driver.publishNow()),
+    simulation.events.on('overload', () => {
+      store.setOverloaded(true);
+      clearTimeout(overloadTimer);
+      overloadTimer = setTimeout(() => store.setOverloaded(false), 2000);
+    }),
+  ];
+
+  driver.start();
+
+  return {
+    simulation,
+    togglePause: () => simulation.togglePause(),
+    setSpeed: (speed) => simulation.setSpeed(speed),
+    dispose: () => {
+      driver.stop();
+      clearTimeout(overloadTimer);
+      unsubscribers.forEach((off) => off());
+      simulation.dispose();
+    },
+  };
+}
+
+/** Seed from `?seed=` in the URL, else a fresh random one. */
+export function resolveSeed(search: string = window.location.search): string {
+  const fromUrl = new URLSearchParams(search).get('seed')?.trim();
+  if (fromUrl) return fromUrl;
+  return String(Math.floor(Math.random() * 0xffffffff));
+}
+
+export const GameSessionContext = createContext<GameSession | null>(null);
+
+export function useGameSession(): GameSession {
+  const session = useContext(GameSessionContext);
+  if (!session) throw new Error('useGameSession must be used inside <GameSessionContext.Provider>');
+  return session;
+}

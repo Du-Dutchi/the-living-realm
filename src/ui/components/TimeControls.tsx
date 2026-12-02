@@ -1,0 +1,41 @@
+import { SIM_SPEEDS } from '../../engine';
+import { useGameSession } from '../../app/GameSession';
+import { useGameStore } from '../../state/gameStore';
+
+export function TimeControls() {
+  const session = useGameSession();
+  const paused = useGameStore((s) => s.snapshot?.paused ?? false);
+  const speed = useGameStore((s) => s.snapshot?.speed ?? 1);
+  const overloaded = useGameStore((s) => s.overloaded);
+
+  return (
+    <div className="time-controls panel" role="toolbar" aria-label="Simulation speed">
+      <button
+        type="button"
+        className={`btn btn--play ${paused ? 'is-paused' : ''}`}
+        onClick={session.togglePause}
+        aria-label={paused ? 'Resume (Space)' : 'Pause (Space)'}
+        title={paused ? 'Resume (Space)' : 'Pause (Space)'}
+      >
+        {paused ? '▶' : '❚❚'}
+      </button>
+      {SIM_SPEEDS.map((s, i) => (
+        <button
+          key={s}
+          type="button"
+          className={`btn ${speed === s ? 'is-active' : ''}`}
+          aria-pressed={speed === s}
+          onClick={() => session.setSpeed(s)}
+          title={`${s}x speed (${i + 1})`}
+        >
+          {s}x
+        </button>
+      ))}
+      {overloaded && (
+        <span className="overload" title="The simulation is skipping ticks to keep up">
+          ⚠ lagging
+        </span>
+      )}
+    </div>
+  );
+}

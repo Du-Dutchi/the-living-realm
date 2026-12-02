@@ -1,0 +1,25 @@
+import Phaser from 'phaser';
+import type { Simulation } from '../engine';
+import { COLOURS } from './palette';
+import { WorldScene } from './scenes/WorldScene';
+
+/** Builds the Phaser game that renders (but never drives) the simulation. */
+export function createPhaserGame(parent: HTMLElement, simulation: Simulation): Phaser.Game {
+  return new Phaser.Game({
+    type: Phaser.AUTO,
+    parent,
+    backgroundColor: COLOURS.background,
+    pixelArt: true,
+    roundPixels: true,
+    antialias: false,
+    scale: {
+      mode: Phaser.Scale.RESIZE,
+      width: parent.clientWidth || 800,
+      height: parent.clientHeight || 600,
+    },
+    input: { mouse: { preventDefaultWheel: true } },
+    disableContextMenu: true,
+    banner: false,
+    scene: [new WorldScene(simulation)],
+  });
+}

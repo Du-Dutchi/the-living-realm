@@ -1,0 +1,14 @@
+{
+  // Architecture guard: the simulation engine must compile with NO DOM, Phaser,
+  // React or Node globals, so it can later run inside a Web Worker or headless
+  // test harness. If this config fails, something in src/engine reached for a
+  // browser/rendering API it must not use.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023"],
+    "types": [],
+    "jsx": "preserve"
+  },
+  "include": ["src/engine"],
+  "exclude": ["src/engine/**/*.test.ts"]
+}

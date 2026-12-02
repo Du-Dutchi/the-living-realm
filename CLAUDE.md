@@ -1,0 +1,70 @@
+# CLAUDE.md — The Living Realm
+
+Permanent guidance for anyone (human or AI) working on this codebase. Read this first. Keep it current.
+
+## Vision
+
+**The Living Realm** (working title) is a browser-based, single-player, 16-bit medieval civilisation simulator. Top-down, zoomed-out, real-time. Inspired by Age of Empires II, The Settlers, Banished and Foundation.
+
+**Design philosophy: "Govern, don't command."**
+The player sets *policies*; autonomous citizens decide what to do. The player never selects, moves or assigns individual citizens and never places buildings by hand. The realm should feel alive, develop organically from its geography, and keep running without constant input — relaxing to watch, challenging to master.
+
+**Priorities:** economic development and governance first. Warfare is secondary (security, banditry, defence) and must never become the core loop.
+
+## Non-negotiable gameplay constraints
+
+1. No direct citizen control. No manual building placement. No unit selection boxes.
+2. Citizens act through **utility-based AI**. Policies change utility weights and planner thresholds — they never override survival needs (food, warmth, rest, safety).
+3. Buildings are planned and built autonomously by settlement planners.
+4. Resources **physically exist** in the world and must be physically carried. No global magic stockpile.
+5. Expansion (new settlements) is earned through prosperity and stability.
+6. Settlements develop according to their geography (rivers, forests, hills, coast).
+7. Every seed produces a different, reproducible world.
+8. The simulation must keep running sensibly with zero player input.
+
+## Tech stack
+
+Phaser 3 (rendering/camera) · React 19 (management UI) · TypeScript (strict) · Vite · Zustand (UI state) · Vitest · IndexedDB via `idb` (saves, later) · Web Workers (later, for the sim).
+
+## Architecture rules
+
+See ARCHITECTURE.md for detail. The rules that must never be broken:
+
+- **`src/engine` is headless.** No imports from Phaser, React, Zustand, `src/game`, `src/ui`, `src/app`; no DOM, `window`, `performance`, `console`, timers. Enforced by `tsconfig.engine.json` (ES lib only) — `npm run typecheck` fails if violated.
+- **Determinism.** All engine randomness goes through a seeded `Rng` from `TickContext`/the simulation. Never `Math.random()` or wall-clock time in the engine. Same seed + same inputs ⇒ same history.
+- **Fixed timestep.** Systems advance in whole ticks (`TIME.TICKS_PER_SECOND`). Speed changes run *more ticks*, never bigger ticks. Systems must not read real time.
+- **Rendering is read-only.** Phaser scenes read `simulation.state` and `clock.alpha`; they never mutate state or advance the clock.
+- **UI talks through the session.** React reads throttled `SimSnapshot`s from the Zustand store and sends commands via `GameSession`. React never holds references to mutable entities.
+- **Data-driven balance.** Gameplay numbers live in `src/engine/config/` and are mirrored in BALANCE.md. No magic numbers inside systems.
+- **Systems are ordered, single-purpose and implement `SimSystem`.** Register them in `Simulation` in explicit order.
+- Prefer flat typed arrays / plain objects for state so it stays serialisable and worker-transferable. No classes with hidden state inside `SimulationState`.
+
+## Coding standards
+
+- TypeScript strict + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`. No `any`; avoid non-null `!` — handle `undefined`.
+- Use `as const` objects + union types instead of TS `enum`.
+- `import type` for type-only imports (`verbatimModuleSyntax`).
+- Small modules; each engine folder exposes its API through `index.ts`.
+- Every engine system gets unit tests, including a determinism test where relevant.
+- Comment *why*, not *what*. Doc-comment every exported engine type/function.
+- British English in player-facing text (civilisation, colour, centre).
+- Before finishing any task: `npm run typecheck`, `npm test`, run the game and look at it.
+
+## Documentation duties
+
+Update with every meaningful change:
+- **CHANGELOG.md** — what changed (Keep a Changelog style).
+- **ROADMAP.md** — tick off / re-plan phases.
+- **ARCHITECTURE.md** — new modules, data flow changes, decisions.
+- **GAME_DESIGN.md** — mechanics and design decisions.
+- **BALANCE.md** — any tuning constant added or changed.
+
+## Commands
+
+```
+npm install        # once
+npm run dev        # dev server at http://localhost:5173 (add ?seed=anything)
+npm run typecheck  # app + headless-engine checks
+npm test           # Vitest
+npm run build      # typecheck + production bundle in dist/
+```
