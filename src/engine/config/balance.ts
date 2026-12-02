@@ -571,3 +571,26 @@ export const FOOTPATHS = {
   /** Movement cost multiplier per level: none, footpath, dirt road, paved road. */
   COST_FACTOR: [1, 0.8, 0.65, 0.5],
 } as const;
+
+/** Civilisation chronicle. */
+export const CHRONICLE = {
+  /** Oldest entries are dropped beyond this. */
+  MAX_ENTRIES: 600,
+  POPULATION_MILESTONES: [20, 25, 50, 75, 100, 150],
+  /** "Food is running low" below this many days (ends above twice this). */
+  FOOD_LOW_DAYS: 3,
+} as const;
+
+/** Government advisors. */
+export const ADVISORS = {
+  /** How often conditions are reviewed. */
+  INTERVAL_TICKS: 50,
+  /** Once a concern is resolved, it isn't raised again for this long (by severity). */
+  COOLDOWN_DAYS: { info: 8, warning: 3, critical: 1 },
+  /** Food forecasts use the average harvest over this many days. */
+  FORECAST_DAYS: 5,
+  /** "Dismiss" silences a concern for this long. */
+  SNOOZE_DAYS: 5,
+  /** At most this many concerns are presented at once (most severe first). */
+  MAX_SHOWN: 5,
+} as const;

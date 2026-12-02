@@ -1,7 +1,16 @@
 import { CitizenAISystem } from '../ai';
 import { buildGovernanceReport, type GovernanceReport } from '../ai/governance';
 import { BUILDING_DEFS, BuildingType, findAccessTile, isProject, placeBuilding } from '../buildings';
-import { CitizenActionSystem, NeedsSystem, describeCitizen, generateSettlers, type CitizenView } from '../citizens';
+import {
+  ACTIVITY_LABELS,
+  CitizenActionSystem,
+  NeedsSystem,
+  OCCUPATION_LABELS,
+  describeCitizen,
+  generateSettlers,
+  type CitizenView,
+  type LifeStage,
+} from '../citizens';
 import { AI, TIME } from '../config/balance';
 import { ConstructionSystem } from '../construction';
 import { ProductionSystem } from '../economy';
@@ -10,7 +19,10 @@ import { FootpathSystem, PATH_LEVEL_NAMES, createPathNetwork, type PathLevel } f
 import { PathService, createWorldGrid } from '../pathfinding';
 import { SettlementPlannerSystem, createPlanningState } from '../planning';
 import { buildDevelopmentReport, buildingStatusText, type DevelopmentReport } from '../planning/report';
+import { AdvisorSystem, createAdvisorState, dismissAdvice, type Advice } from '../advisors';
+import { ChronicleSystem, createChronicleState, recordEvent, recordFounding, type ChronicleEntry } from '../chronicle';
 import { ClimateSystem, dailyFuelNeed, temperatureAt } from '../climate';
+import { buildProgressReport, buildStatusReport, type ProgressReport, type StatusReport } from '../reports';
 import { waterCapacity } from '../economy';
 import { PopulationSystem, birthConditions, foundHouseholds, immigrationCheck } from '../population';
 import { MetricsSystem, createMetricsState, type MetricsSample, type MetricsState, type SettlementMetrics } from '../wellbeing/metrics';
@@ -78,6 +90,20 @@ function nearestSourceField(width: number, height: number, sources: readonly num
   return nearest;
 }
 
+export interface CitizenSummary {
+  readonly id: number;
+  readonly name: string;
+  readonly age: number;
+  readonly sex: 'female' | 'male';
+  readonly stage: LifeStage;
+  readonly occupation: string;
+  readonly activity: string;
+  readonly health: number;
+  readonly happiness: number;
+  readonly sick: boolean;
+  readonly household: string;
+}
+
 export interface SettlementReport {
   readonly metrics: SettlementMetrics | null;
   readonly history: readonly MetricsSample[];
@@ -133,6 +159,8 @@ export class Simulation {
       citizens: [],
       households: [],
       metrics: createMetricsState(),
+      chronicle: createChronicleState(),
+      advisors: createAdvisorState(),
       board: createTaskBoard(),
       policies: createPolicyState(),
       explored: new Uint8Array(world.width * world.height),
@@ -173,6 +201,14 @@ export class Simulation {
     });
     this.state.citizens.push(...settlers);
     foundHouseholds(this.state, this.rng, capital.id, 0);
+    recordFounding(this.state);
+    // The chronicle records notable events as they happen.
+    const tickNow = (): number => this.clock.tick;
+    this.events.on('buildingCompleted', (p) => recordEvent(this.state, tickNow(), 'buildingCompleted', p));
+    this.events.on('citizenBorn', (p) => recordEvent(this.state, tickNow(), 'citizenBorn', p));
+    this.events.on('citizenDied', (p) => recordEvent(this.state, tickNow(), 'citizenDied', p));
+    this.events.on('citizenArrived', (p) => recordEvent(this.state, tickNow(), 'citizenArrived', p));
+    this.events.on('citizenLeft', (p) => recordEvent(this.state, tickNow(), 'citizenLeft', p));
 
     // Order matters: policy weights ease, needs change, the settlement
     // planner decides what to build, construction and production post their
@@ -194,6 +230,8 @@ export class Simulation {
       new PopulationSystem(),
       new LedgerSystem(),
       new MetricsSystem((state, id) => waterCapacity(state, id, this.services.analysis)),
+      new ChronicleSystem(),
+      new AdvisorSystem(),
     ];
   }
 
@@ -303,6 +341,48 @@ export class Simulation {
       path: level > 0 ? PATH_LEVEL_NAMES[level] : null,
       traffic: Math.round((this.state.roads.traffic[i] as number) * 10) / 10,
     };
+  }
+
+  /** Every citizen in brief, for the population list. */
+  getCitizenList(): CitizenSummary[] {
+    return this.state.citizens.map((c) => ({
+      id: c.id,
+      name: c.name,
+      age: Math.floor(c.age),
+      sex: c.sex,
+      stage: c.age < 16 ? 'child' : c.age >= 55 ? 'elder' : 'adult',
+      occupation: OCCUPATION_LABELS[c.occupation],
+      activity: ACTIVITY_LABELS[c.activity],
+      health: Math.round(c.health),
+      happiness: Math.round(c.happiness),
+      sick: c.sickTicks > 0,
+      household: this.state.households.find((h) => h.id === c.householdId)?.family ?? '',
+    }));
+  }
+
+  /** The advisors' current concerns, most severe first. */
+  getAdvice(): readonly Advice[] {
+    return this.state.advisors.active.map((a) => ({ ...a }));
+  }
+
+  /** Dismiss a concern: the advisor stays quiet about it for a few days. */
+  dismissAdvice(id: string): void {
+    dismissAdvice(this.state, id, this.clock.tick);
+  }
+
+  /** The civilisation chronicle, oldest first. */
+  getChronicle(): readonly ChronicleEntry[] {
+    return this.state.chronicle.entries.slice();
+  }
+
+  /** Status bar figures and the breakdowns its tooltips explain. */
+  getStatusReport(): StatusReport {
+    return buildStatusReport(this.state, this.services.analysis, this.clock.tick);
+  }
+
+  /** Historical ages and technologies, with unlock requirements. */
+  getProgressReport(): ProgressReport {
+    return buildProgressReport(this.state, this.clock.tick);
   }
 
   /** Everything the settlement panel shows: metrics, history, population, climate. */

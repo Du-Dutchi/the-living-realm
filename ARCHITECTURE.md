@@ -63,6 +63,9 @@
 | `economy/` | 🟡 | Reservations and available stock, store selection, capacities, housing and water, tools, farm yield, `ProductionSystem` (operate jobs, tool wear). Trade and treasury later |
 | `logistics/` | ⬜ | Per-building inventories and carting between stores |
 | `population/` | ✅ | Households (`households.ts`), `PopulationSystem` (ageing, old age, marriage, leaving home, births, emigration, immigration), `removeCitizen` |
+| `chronicle/` | ✅ | `ChronicleState`, `recordEvent` (called for simulation events), `ChronicleSystem` (daily: seasons, milestones, shortages with start/end tracking, coalesced policy changes) |
+| `advisors/` | ✅ | Rule-based council: `reviewAdvice` over twelve rules with hysteresis, cooldowns, snooze; `AdvisorSystem` |
+| `reports/` | ✅ | Read-only status bar, resources and progress reports (`buildStatusReport`, `buildProgressReport`) |
 | `climate/` | ✅ | Temperature, seasonal tables, `ClimateSystem` (wild-food regrowth, spoilage, heating fuel) |
 | `wellbeing/` | ✅ metrics | `MetricsSystem`: daily settlement metrics, stability, history, counters (needs themselves live in `citizens/needs.ts`) |
 | `technology/` | ⬜ | Knowledge and unlocks |
@@ -216,6 +219,27 @@ Tick order: `Policy → Needs → SettlementPlanner → Construction → Product
 
 **Conservation invariant:** stock + in-transit = start + produced − consumed for every good at all times. Spoilage, fuel, tools wear, eating, crafting inputs and construction use all go through the ledger. A test asserts this daily.
 
+## Management interface (Phase 7)
+
+The engine gains three things.
+- **Two state slices:**
+  - `state.chronicle`: entries, tracked flags, milestones, and a policy baseline for coalescing.
+  - `state.advisors`: active concerns, cooldowns and snoozes.
+- **Two systems, run after Metrics:**
+  - `ChronicleSystem` runs daily.
+  - `AdvisorSystem` runs every `ADVISORS.INTERVAL_TICKS`.
+- **Event recording:** the `Simulation` subscribes to its own events and calls `recordEvent`. Recording stays in the engine, so it's deterministic and saveable.
+
+Queries added: `getStatusReport`, `getProgressReport`, `getAdvice`, `getChronicle` and `getCitizenList`. The only new command is `dismissAdvice`.
+
+**UI structure:**
+- `src/ui/hud/`: `StatusBar`, `Dock` (plus `PanelDrawer` and the `PANELS` registry), `Council`.
+- `src/ui/panels/`: one component per panel.
+- `src/ui/Tooltip.tsx` (`Tip`) and `src/ui/icons.tsx`: pixel-art SVG icons.
+- Layout lives in `src/ui/hud.css`, using CSS variables (`--drawer-w`, `--right-w`, …) and breakpoints at 1600 px, 1280 px, 1100 px, 820 px tall, and 2200×1200.
+- The store holds `activePanel`, `focusPolicy` and `councilOpen`.
+- Panels read reports on each snapshot (5 Hz). Tooltip contents are built only while open.
+
 ## Key decisions
 
 1. **Headless engine enforced by the compiler.** `tsconfig.engine.json` compiles `src/engine` with only the ES library — any DOM/Node/Phaser reference fails `npm run typecheck`. This keeps the path to a Web Worker open.
@@ -247,6 +271,9 @@ Tick order: `Policy → Needs → SettlementPlanner → Construction → Product
 27. **Housing is per household.** Families need their own house, singles lodge together. That keeps room for children, keeps the house count (and winter fuel) sensible, and gives marriage a real effect on housing.
 28. **Growth is gated, not capped.** Births and arrivals depend on food, housing, warmth and stability, so the settlement levels off where its land and fuel give out. The 150-person cap is only a safety net.
 29. **Survival needs are ranked** (water > food > warmth > rest), and interrupts respect the rank, so simultaneous emergencies are resolved instead of thrashing.
+30. **Advisors are rules, not a model.** Each rule reads the same metrics the player can see and writes its explanation from them, so advice is always explainable and testable. Repetition is controlled by the review loop (hysteresis, cooldowns, snooze), not by the rules themselves.
+31. **The chronicle records transitions, not states.** Shortages are tracked as flags and written only when they begin and end, and policy edits are coalesced per day, so the log reads as history rather than telemetry.
+32. **Locked, not hidden.** Systems not yet in the game (gold, trade, technology, later ages) appear greyed out with honest unlock requirements, so the player can see where the game is going without anything pretending to work.
 
 ## Known limitations
 

@@ -18,6 +18,8 @@ export interface GameSession {
   /** Government policy — the player's only lever over what citizens do. */
   setPolicy(id: PolicyId, value: number): void;
   applyPolicyPreset(id: PresetId): void;
+  /** Silence an advisor's concern for a few days. */
+  dismissAdvice(id: string): void;
   dispose(): void;
 }
 
@@ -50,6 +52,10 @@ export function createGameSession(seed: number | string): GameSession {
     setSpeed: (speed) => simulation.setSpeed(speed),
     setPolicy: (id, value) => simulation.setPolicy(id, value),
     applyPolicyPreset: (id) => simulation.applyPolicyPreset(id),
+    dismissAdvice: (id) => {
+      simulation.dismissAdvice(id);
+      driver.publishNow();
+    },
     dispose: () => {
       driver.stop();
       camera.dispose();

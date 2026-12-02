@@ -51,6 +51,9 @@ See ARCHITECTURE.md for detail. The rules that must never be broken:
 - **Remove citizens only through `population.removeCitizen`** (death or departure) so tasks, cargo, households, partners and counters stay consistent.
 - **Every stock change goes through the ledger** (`depositGoods`, `consumeGoods`, `recordUse`; `takeGoods`/`returnGoods` only for hauling transfers). The conservation test (stock + in-transit = start + produced − consumed) must keep passing.
 - **Seasonal values are per-season tables in `config/balance.ts`**, read with `bySeason(table, tick)`. Never branch on season names in systems.
+- **Player-facing text explains causes.** Advisors and tooltips say *why* (with the figures) and what policy could help. New advisor rules need hysteresis (`active` → a safer exit threshold) and must not fire every review.
+- **The chronicle records transitions.** Use `chronicle()` for one-off events and `track()` flags for conditions (start/end only).
+- **Never fake unavailable systems in the UI.** Show them locked with their real unlock requirement.
 - **Policies are data.** Add or change policies in `policies/registry.ts` (`POLICY_DEFS`, `LABOUR_POLICY`); gate them on a `Feature` and flip it on in `IMPLEMENTED_FEATURES` only when the system exists. The AI must read `state.policies.effective` (eased), never raw slider values, so changes stay gradual. Normalise over available policies only.
 
 ## Coding standards

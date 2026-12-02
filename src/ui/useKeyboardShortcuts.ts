@@ -1,11 +1,24 @@
 import { useEffect } from 'react';
 import { SIM_SPEEDS } from '../engine';
 import type { GameSession } from '../app/GameSession';
-import { useGameStore } from '../state/gameStore';
+import { useGameStore, type PanelId } from '../state/gameStore';
+
+/** Panel hotkeys (WASD and H are taken by the camera). */
+const PANEL_KEYS: Readonly<Record<string, PanelId>> = {
+  KeyG: 'government',
+  KeyO: 'settlement',
+  KeyP: 'population',
+  KeyR: 'resources',
+  KeyE: 'economy',
+  KeyT: 'technology',
+  KeyM: 'map',
+  KeyC: 'chronicle',
+};
 
 /**
  * Global hotkeys: Space pause, 1–4 speed, H / Home return to the settlement,
- * Esc close the inspector, F centre on the observed citizen, G policies, B development, P settlement.
+ * Esc close the open panel (then the inspector), F centre on the observed citizen, and panel keys:
+ * G government, O settlement, P population, R resources, E economy, T technology, M map, C chronicle.
  */
 export function useKeyboardShortcuts(session: GameSession): void {
   useEffect(() => {
@@ -23,20 +36,16 @@ export function useKeyboardShortcuts(session: GameSession): void {
         session.camera.returnHome();
         return;
       }
-      if (e.code === 'KeyG') {
-        useGameStore.getState().toggleGovernanceTab('policies');
-        return;
-      }
-      if (e.code === 'KeyB') {
-        useGameStore.getState().toggleGovernanceTab('development');
-        return;
-      }
-      if (e.code === 'KeyP') {
-        useGameStore.getState().toggleGovernanceTab('settlement');
+      const panel = PANEL_KEYS[e.code];
+      if (panel) {
+        useGameStore.getState().togglePanel(panel);
         return;
       }
       if (e.code === 'Escape') {
-        useGameStore.getState().selectCitizen(null);
+        // Close the open panel first, then stop observing a citizen.
+        const store = useGameStore.getState();
+        if (store.activePanel) store.openPanel(null);
+        else store.selectCitizen(null);
         return;
       }
       if (e.code === 'KeyF') {

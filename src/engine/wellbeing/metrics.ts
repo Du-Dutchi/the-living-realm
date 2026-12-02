@@ -63,6 +63,9 @@ export interface MetricsSample {
   readonly stability: number;
   readonly food: number;
   readonly firewood: number;
+  /** Food brought into store / eaten (excluding spoilage) that day. */
+  readonly foodProduced: number;
+  readonly foodEaten: number;
 }
 
 export interface MetricsCounters {
@@ -279,6 +282,8 @@ export class MetricsSystem implements SimSystem {
       stability: metrics.stability,
       food: Math.round(settlement.stockpile.food),
       firewood: Math.round(settlement.stockpile.firewood),
+      foodProduced: Math.round(settlement.ledger.yesterday?.produced.food ?? 0),
+      foodEaten: Math.round((settlement.ledger.yesterday?.consumed.food ?? 0) - (settlement.ledger.yesterday?.spoiled.food ?? 0)),
     });
     if (m.history.length > METRICS.HISTORY_DAYS) m.history.splice(0, m.history.length - METRICS.HISTORY_DAYS);
     m.today = emptyCounters();

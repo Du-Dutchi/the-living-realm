@@ -1,5 +1,9 @@
 import { create } from 'zustand';
-import type { SimSnapshot, TilePoint } from '../engine';
+import type { PolicyId, SimSnapshot, TilePoint } from '../engine';
+
+/** The management panels, in dock order. */
+export const PANEL_IDS = ['government', 'settlement', 'population', 'resources', 'economy', 'technology', 'map', 'chronicle'] as const;
+export type PanelId = (typeof PANEL_IDS)[number];
 
 /**
  * Shared UI state. React reads simulation data ONLY through `snapshot`, which
@@ -15,34 +19,38 @@ export interface GameStore {
   hoveredTile: TilePoint | null;
   /** Citizen being observed in the inspector (observation only — no commands). */
   selectedCitizenId: number | null;
-  /** Whether the governance panel is expanded, and which tab it shows. */
-  governanceOpen: boolean;
-  governanceTab: GovernanceTab;
+  /** Management panel open in the drawer, if any. */
+  activePanel: PanelId | null;
+  /** A policy to highlight in the Government panel (e.g. from an advisor). */
+  focusPolicy: PolicyId | null;
+  /** Whether the advisors' council is expanded. */
+  councilOpen: boolean;
   setSnapshot: (snapshot: SimSnapshot) => void;
   setOverloaded: (overloaded: boolean) => void;
   setHoveredTile: (tile: TilePoint | null) => void;
   selectCitizen: (id: number | null) => void;
-  toggleGovernance: () => void;
-  /** Opens the panel on `tab`, or collapses it if that tab is already showing. */
-  toggleGovernanceTab: (tab: GovernanceTab) => void;
-  setGovernanceTab: (tab: GovernanceTab) => void;
+  /** Opens a panel, or closes it if it is already open. */
+  togglePanel: (id: PanelId) => void;
+  openPanel: (id: PanelId | null) => void;
+  /** Opens the Government panel with a policy highlighted. */
+  showPolicy: (id: PolicyId) => void;
+  toggleCouncil: () => void;
 }
-
-export type GovernanceTab = 'policies' | 'development' | 'settlement';
 
 export const useGameStore = create<GameStore>()((set) => ({
   snapshot: null,
   overloaded: false,
   hoveredTile: null,
   selectedCitizenId: null,
-  governanceOpen: true,
-  governanceTab: 'policies',
+  activePanel: null,
+  focusPolicy: null,
+  councilOpen: true,
   setSnapshot: (snapshot) => set({ snapshot }),
   setOverloaded: (overloaded) => set({ overloaded }),
   setHoveredTile: (hoveredTile) => set({ hoveredTile }),
   selectCitizen: (selectedCitizenId) => set({ selectedCitizenId }),
-  toggleGovernance: () => set((s) => ({ governanceOpen: !s.governanceOpen })),
-  toggleGovernanceTab: (tab) =>
-    set((s) => (s.governanceOpen && s.governanceTab === tab ? { governanceOpen: false } : { governanceOpen: true, governanceTab: tab })),
-  setGovernanceTab: (governanceTab) => set({ governanceTab }),
+  togglePanel: (id) => set((s) => ({ activePanel: s.activePanel === id ? null : id, focusPolicy: null })),
+  openPanel: (activePanel) => set({ activePanel, focusPolicy: null }),
+  showPolicy: (focusPolicy) => set({ activePanel: 'government', focusPolicy }),
+  toggleCouncil: () => set((s) => ({ councilOpen: !s.councilOpen })),
 }));

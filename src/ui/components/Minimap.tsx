@@ -5,7 +5,7 @@ import { useGameStore } from '../../state/gameStore';
 import { useGameSession } from '../../app/GameSession';
 import { COLOURS, RESOURCE_MINIMAP_COLOURS, TERRAIN_COLOURS } from '../../game/palette';
 
-const DISPLAY_SIZE = 192;
+const CORNER_SIZE = 192;
 
 function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
@@ -44,7 +44,8 @@ function paintTerrain(canvas: HTMLCanvasElement, world: WorldMap, explored: Uint
   ctx.putImageData(image, 0, 0);
 }
 
-export function Minimap() {
+export function Minimap({ size = CORNER_SIZE, embedded = false }: { size?: number; embedded?: boolean } = {}) {
+  const DISPLAY_SIZE = size;
   const session = useGameSession();
   const { world, buildings, explored, citizens, roads } = session.simulation.state;
   const terrainRef = useRef<HTMLCanvasElement>(null);
@@ -104,7 +105,7 @@ export function Minimap() {
     draw();
     redrawOverlay.current = draw;
     return session.camera.onView(draw);
-  }, [session, world, buildings, citizens]);
+  }, [session, world, buildings, citizens, DISPLAY_SIZE]);
 
   const focusFromPointer = (e: PointerEvent<HTMLCanvasElement>): void => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -114,13 +115,15 @@ export function Minimap() {
   };
 
   return (
-    <section className="minimap panel" aria-label="Minimap">
-      <div className="minimap__header">
-        <span>Realm</span>
-        <button type="button" className="btn btn--small" onClick={() => session.camera.returnHome()} title="Return to settlement (H)">
-          ⌂ Home
-        </button>
-      </div>
+    <section className={embedded ? 'minimap minimap--embedded' : 'minimap panel'} aria-label="Minimap">
+      {!embedded && (
+        <div className="minimap__header">
+          <span>Realm</span>
+          <button type="button" className="btn btn--small" onClick={() => session.camera.returnHome()} title="Return to settlement (H)">
+            ⌂ Home
+          </button>
+        </div>
+      )}
       <div className="minimap__frame" style={{ width: DISPLAY_SIZE, height: DISPLAY_SIZE }}>
         <canvas ref={terrainRef} width={world.width} height={world.height} className="minimap__terrain" />
         <canvas

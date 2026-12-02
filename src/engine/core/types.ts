@@ -1,4 +1,6 @@
+import type { AdvisorState } from '../advisors';
 import type { Building, BuildingType } from '../buildings';
+import type { ChronicleState } from '../chronicle';
 import type { PathNetwork } from '../infrastructure';
 import type { PlanningState } from '../planning/state';
 import type { Citizen, DeathCause } from '../citizens/types';
@@ -33,6 +35,10 @@ export interface SimulationState {
   readonly households: Household[];
   /** Daily settlement metrics, history and counters. */
   readonly metrics: MetricsState;
+  /** The civilisation chronicle. */
+  readonly chronicle: ChronicleState;
+  /** The advisors' current concerns. */
+  readonly advisors: AdvisorState;
   readonly board: TaskBoard;
   readonly policies: PolicyState;
   /** 1 = tile has been seen by a citizen. */

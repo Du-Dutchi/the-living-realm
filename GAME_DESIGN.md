@@ -164,7 +164,23 @@ Each need gets an urgency, and the planner ranks them by urgency × the weight o
 - Stability blends food security, housing, health, happiness, warmth and water.
 - The Settlement tab shows it with population structure, growth, causes of death and history. The player responds through policy, never by commanding people.
 
-## Current state (Phase 6)
+## The management interface
+
+The world map is always the main view. Around its edges:
+
+- **Status bar.** Who and when (settlement, historical age, year, season, temperature), the stores, and the vital signs: happiness, health and stability. Hover any figure to learn what drives it. Gold appears greyed out until trade exists.
+- **Dock.** Eight panels: Government, Settlement, Population, Resources, Economy, Technology, World map, Chronicle. Each opens in a drawer beside the map. Systems that aren't in the game yet are shown locked, with what it takes to unlock them, rather than hidden or faked.
+- **The council.** Advisors, each with a remit, watch the settlement and speak up when something is wrong.
+  - They explain *why*: "the stores hold 80 food; the fields bring in about 12 a day against 13 eaten; winter fields yield a quarter; they run out around day 6 of winter".
+  - They suggest what policy could do about it, and the player can jump straight to that policy.
+  - They don't nag: each concern is raised once, withdrawn only when it's safely resolved, rests before it can return, and can be dismissed.
+- **The chronicle.** The settlement's history, written as it happens: founding, buildings, births and deaths, newcomers and leavers, the turning seasons, anniversaries, milestones, shortages beginning and ending, and the council's changes of policy. It can be filtered by positive news, warnings and crises.
+
+## Current state (Phase 7)
+
+Everything from Phase 6, plus the management interface: status bar, eight panels, advisors, chronicle and tooltips.
+
+## Previous state (Phase 6)
 
 Everything from Phase 5, plus:
 - The life course, households and migration.

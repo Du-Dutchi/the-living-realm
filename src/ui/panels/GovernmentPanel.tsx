@@ -1,10 +1,9 @@
 import { POLICY_PRESETS, WORKFORCE_BUCKET_LABELS, type GovernanceReport, type Workforce, type WorkforceBucket } from '../../engine';
+import { useEffect, useRef } from 'react';
 import { useGameSession } from '../../app/GameSession';
 import { useGameStore } from '../../state/gameStore';
-import { DevelopmentView } from './DevelopmentView';
-import { SettlementView } from './SettlementView';
 
-const BUCKET_COLOURS: Readonly<Record<WorkforceBucket, string>> = {
+export const BUCKET_COLOURS: Readonly<Record<WorkforceBucket, string>> = {
   food_production: '#c0394a',
   resource_gathering: '#a8733a',
   housing_construction: '#d4a645',
@@ -15,7 +14,7 @@ const BUCKET_COLOURS: Readonly<Record<WorkforceBucket, string>> = {
   idle: '#5a5048',
 };
 
-const BUCKET_ORDER: readonly WorkforceBucket[] = [
+export const BUCKET_ORDER: readonly WorkforceBucket[] = [
   'food_production',
   'resource_gathering',
   'housing_construction',
@@ -26,7 +25,7 @@ const BUCKET_ORDER: readonly WorkforceBucket[] = [
   'idle',
 ];
 
-function WorkforceBar({ label, workforce, total }: { label: string; workforce: Workforce; total: number }) {
+export function WorkforceBar({ label, workforce, total }: { label: string; workforce: Workforce; total: number }) {
   return (
     <div className="workforce-row">
       <span className="workforce-row__label">{label}</span>
@@ -84,92 +83,27 @@ function Stats({ report }: { report: GovernanceReport }) {
 }
 
 /**
- * The government. Sliders set strategic emphasis; the panel shows how that
+ * The government: sliders set strategic emphasis. The panel shows how that
  * normalises into relative priorities, what the workforce is doing now and
- * where it is heading, and the consequences to watch for.
+ * where it is heading, and the consequences to watch for. An advisor can open
+ * it with a policy highlighted.
  */
-export function GovernancePanel() {
+export function GovernmentPanel() {
   const session = useGameSession();
-  const open = useGameStore((s) => s.governanceOpen);
-  const tab = useGameStore((s) => s.governanceTab);
-  const setTab = useGameStore((s) => s.setGovernanceTab);
-  const toggle = useGameStore((s) => s.toggleGovernance);
+  const focus = useGameStore((s) => s.focusPolicy);
   // Recompute with every snapshot (≈5 Hz) and immediately after a policy change.
   useGameStore((s) => s.snapshot?.tick);
   useGameStore((s) => s.snapshot?.policies);
-
-  if (!open) {
-    return (
-      <button type="button" className="gov-toggle panel btn" onClick={toggle} title="Open governance (G / B)">
-        ⚖ Governance
-      </button>
-    );
-  }
-
-  const header = (
-    <div className="governance__header">
-      <div className="gov-tabs" role="tablist" aria-label="Governance views">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'policies'}
-          className={`gov-tab ${tab === 'policies' ? 'is-active' : ''}`}
-          onClick={() => setTab('policies')}
-          title="Policies (G)"
-        >
-          Policies
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'development'}
-          className={`gov-tab ${tab === 'development' ? 'is-active' : ''}`}
-          onClick={() => setTab('development')}
-          title="Settlement development (B)"
-        >
-          Development
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === 'settlement'}
-          className={`gov-tab ${tab === 'settlement' ? 'is-active' : ''}`}
-          onClick={() => setTab('settlement')}
-          title="Settlement wellbeing and population (P)"
-        >
-          Settlement
-        </button>
-      </div>
-      <button type="button" className="btn btn--small" onClick={toggle} aria-label="Collapse governance panel" title="Collapse">
-        ▾
-      </button>
-    </div>
-  );
-
-  if (tab === 'settlement') {
-    return (
-      <section className="governance panel" aria-label="Settlement">
-        {header}
-        <SettlementView />
-      </section>
-    );
-  }
-
-  if (tab === 'development') {
-    return (
-      <section className="governance panel" aria-label="Settlement development">
-        {header}
-        <DevelopmentView />
-      </section>
-    );
-  }
+  const focusRef = useRef<HTMLLIElement | null>(null);
+  useEffect(() => {
+    focusRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [focus]);
 
   const report = session.simulation.getGovernanceReport();
   const total = report.stats.population;
 
   return (
-    <section className="governance panel" aria-label="Governance">
-      {header}
+    <div className="government">
 
       <div className="presets" role="group" aria-label="Policy presets">
         {POLICY_PRESETS.map((p) => (
@@ -188,7 +122,11 @@ export function GovernancePanel() {
 
       <ul className="policy-list">
         {report.policies.map((p) => (
-          <li key={p.id} className={`policy ${p.available ? '' : 'is-unavailable'}`}>
+          <li
+            key={p.id}
+            ref={p.id === focus ? focusRef : undefined}
+            className={`policy ${p.available ? '' : 'is-unavailable'} ${p.id === focus ? 'is-focused' : ''}`}
+          >
             <div className="policy__head">
               <label htmlFor={`policy-${p.id}`} className="policy__name">
                 {p.name}
@@ -267,6 +205,6 @@ export function GovernancePanel() {
           ))}
         </ul>
       )}
-    </section>
+    </div>
   );
 }

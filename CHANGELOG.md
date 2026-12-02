@@ -4,6 +4,51 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-03 — Phase 7: Management interface
+
+### Added
+- A new player-facing layout. The world map stays the backdrop and focus, with the HUD around its edges:
+  - **Status bar:** settlement, historical age, population (net change), food (days of supply), timber, stone, firewood, gold (locked, with what unlocks it), happiness, health (number ill), stability, and year/season/day/temperature. Every figure has a tooltip explaining what drives it, such as the happiness drag per factor, stability's weighted components, health risks, and stock in/out/spoiled.
+  - **Dock and drawer:** eight management panels — Government (G), Settlement (O), Population (P), Resources (R), Economy (E), Technology (T), World map (M), Chronicle (C) — opened in a drawer. Esc closes it.
+- **Panels**:
+  - **Government:** policies, presets, workforce and warnings. An advisor's *Review* button opens it with the relevant policy highlighted.
+  - **Settlement:** stability, wellbeing meters with tooltips, history chart, and development (needs, projects, buildings, capacity).
+  - **Population:** summary, growth, causes of death, birth conditions, newcomers, an age pyramid, a population chart, and a sortable citizen list (click a name to observe them).
+  - **Resources:** each good's stock against capacity, reserved, in, used and spoiled, days of supply and a net/day figure, plus a food and firewood history chart. Gold is shown locked.
+  - **Economy:** labour now and projected, employment, tools, productivity and production buildings. Trade and treasury are shown locked, with what unlocks them.
+  - **Technology:** the current age, the next age's requirements with live progress, later ages, and planned technologies. Anything not yet in the game says so.
+  - **World map:** a large travel map with a legend, explored share and settlements.
+  - **Chronicle:** described below.
+- **Government advisors** (`advisors/`): a rule-based council of Steward, Reeve, Master Builder, Physician and Chancellor.
+  - Twelve rules, each explaining *why* with the actual figures and recommending a policy:
+    - winter food projection
+    - food running out now
+    - firewood for winter, and cold homes
+    - housing near its limit
+    - timber or stone short for construction
+    - poor health slowing growth
+    - water
+    - low agricultural priority
+    - full stores
+    - idle hands
+    - low stability
+    - many dependants
+  - Anti-nagging: hysteresis, per-severity cooldowns (info 8 days, warning 3, critical 1), dismissal for 5 days, review every quarter day, 5 concerns shown at a time, and forecasts that use a 5-day average.
+- **Civilisation chronicle** (`chronicle/`):
+  - Records the founding, buildings (the first of each type as an achievement, with location), births, deaths, arrivals and departures, the seasons, anniversaries, population milestones, and the start and end of shortages (famine, low food, cold hearths, water, troubled times).
+  - Policy changes are coalesced into one entry a day. The log is capped at 600 entries.
+  - Filters: All, Positive, Warnings, Critical, plus *Hide routine*. Entries are grouped by season, and clicking a located entry travels there.
+- Ages and technologies as data (`config/progress.ts`), and read-only reports (`reports/`) for the status bar, resources and progress.
+- Pixel-art SVG icons; an accessible tooltip that works on hover and keyboard focus and stays on screen.
+- Responsive layout for 1280×720 up to 2560×1440. Chip labels and dock labels collapse to icons on narrower screens, and type and panels grow a step on 1440p and larger.
+- 17 tests: chronicle (founding, buildings, seasons, shortage start and end only, policy coalescing, severities, cap), advisors (explanations and recommendations, housing, materials, agricultural priority, dismissal, ordering, no flooding over 40 days), and reports.
+
+### Changed
+- The governance panel's tabs are replaced by the dock and panels. Happiness is now computed from named factors (`happinessFactors`), so the UI can explain it. The metrics history records daily food produced and eaten.
+
+### Removed
+- `TopBar`, `GovernancePanel` and `SettlementView` (replaced by the status bar, Government panel and Settlement/Population panels), and their dead styles.
+
 ## [0.6.0] — 2026-12-02 — Phase 6: Settlement survival
 
 ### Added

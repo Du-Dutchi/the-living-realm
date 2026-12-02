@@ -1,0 +1,455 @@
+/**
+ * Government advisors: a rule-based council that watches the settlement and
+ * explains what is going wrong — and why — with a recommendation the player
+ * can act on through policy.
+ *
+ * Each rule looks at the current state and either raises a concern or stays
+ * silent. To avoid nagging:
+ *   · rules use hysteresis (a concern raised at one threshold is only
+ *     withdrawn at a safer one, `active` tells the rule which applies);
+ *   · a withdrawn concern can't be raised again for ADVISORS.COOLDOWN_DAYS;
+ *   · the player can dismiss a concern, silencing it for ADVISORS.SNOOZE_DAYS;
+ *   · concerns are reviewed every ADVISORS.INTERVAL_TICKS, not every tick,
+ *     and the panel shows only the most severe few.
+ */
+import { BUILDING_DEFS } from '../buildings';
+import { dailyFuelNeed, occupiedDwellings } from '../climate';
+import { ADVISORS, CLIMATE, FUEL, PRODUCTION, TIME } from '../config/balance';
+import { tickToCalendar } from '../core/calendar';
+import type { SimSystem, SimulationState, TickContext, WorldAnalysis } from '../core/types';
+import {
+  availableGood,
+  emptyHouses,
+  isFamilyHousehold,
+  isHouse,
+  settlementCapacity,
+  waterCapacity,
+} from '../economy';
+import { POLICY_DEFS, policyShares, type PolicyId } from '../policies';
+import { birthConditions } from '../population';
+import { dailyFoodNeed, type SettlementMetrics } from '../wellbeing/metrics';
+
+export type AdvisorRole = 'steward' | 'reeve' | 'master_builder' | 'physician' | 'chancellor';
+
+export const ADVISOR_INFO: Readonly<Record<AdvisorRole, { name: string; remit: string }>> = {
+  steward: { name: 'Steward', remit: 'Food, stores and fuel' },
+  reeve: { name: 'Reeve', remit: 'Households, housing and the people' },
+  master_builder: { name: 'Master Builder', remit: 'Construction, materials and storage' },
+  physician: { name: 'Physician', remit: 'Health, water and warmth' },
+  chancellor: { name: 'Chancellor', remit: 'Policy, work and stability' },
+};
+
+export type AdviceSeverity = 'info' | 'warning' | 'critical';
+
+export interface Advice {
+  /** Rule id (one concern per rule). */
+  readonly id: string;
+  readonly advisor: AdvisorRole;
+  readonly severity: AdviceSeverity;
+  readonly title: string;
+  /** Why it is happening, with the numbers behind it. */
+  readonly why: string;
+  /** What the council could do about it. */
+  readonly recommendation: string;
+  /** Policy the recommendation points at, if any (the panel links to it). */
+  readonly policy: PolicyId | null;
+  /** When the concern was first raised (this time round). */
+  readonly since: number;
+}
+
+export interface AdvisorState {
+  active: Advice[];
+  /** Rule id → tick before which it may not be raised again. */
+  readonly cooldownUntil: Record<string, number>;
+  /** Rule id → tick until which the player has silenced it. */
+  readonly snoozedUntil: Record<string, number>;
+}
+
+export function createAdvisorState(): AdvisorState {
+  return { active: [], cooldownUntil: {}, snoozedUntil: {} };
+}
+
+/** Everything the rules read, computed once per review. */
+export interface AdvisorInputs {
+  readonly state: SimulationState;
+  readonly analysis: WorldAnalysis;
+  readonly tick: number;
+  readonly settlementId: number;
+  readonly m: SettlementMetrics;
+  readonly season: number;
+  /** Days left in the current season. */
+  readonly daysLeftInSeason: number;
+  readonly shares: Record<PolicyId, number>;
+}
+
+type Concern = Omit<Advice, 'id' | 'since'>;
+
+interface Rule {
+  readonly id: string;
+  check(i: AdvisorInputs, active: boolean): Concern | null;
+}
+
+const pct = (v: number): string => `${Math.round(v * 100)}%`;
+const n0 = (v: number): string => `${Math.round(v)}`;
+
+function policyName(id: PolicyId): string {
+  return POLICY_DEFS.find((d) => d.id === id)?.name ?? id;
+}
+
+function shareText(i: AdvisorInputs, id: PolicyId): string {
+  return `${policyName(id)} currently holds ${pct(i.shares[id])} of the council's priorities`;
+}
+
+/** Food produced / consumed / spoiled yesterday. */
+function yesterdayFood(i: AdvisorInputs): { produced: number; eaten: number; spoiled: number } {
+  const y = i.state.settlements.find((s) => s.id === i.settlementId)?.ledger.yesterday;
+  return { produced: y?.produced.food ?? 0, eaten: (y?.consumed.food ?? 0) - (y?.spoiled.food ?? 0), spoiled: y?.spoiled.food ?? 0 };
+}
+
+const DAYS_PER_SEASON = TIME.DAYS_PER_SEASON;
+
+// ── Rules ──────────────────────────────────────────────────────────────────
+
+const RULES: readonly Rule[] = [
+  {
+    // Stores won't last until spring.
+    id: 'food-winter',
+    check(i, active) {
+      if (i.season === 3) return null; // during winter the immediate-food rule takes over
+      const s = i.state.settlements.find((x) => x.id === i.settlementId);
+      if (!s) return null;
+      const need = dailyFoodNeed(i.state, i.settlementId);
+      const history = i.state.metrics.history.slice(-ADVISORS.FORECAST_DAYS);
+      if (history.length < 3) return null; // too early to forecast
+      const produced = history.reduce((n, h) => n + h.foodProduced, 0) / history.length;
+      const daysBeforeWinter = i.daysLeftInSeason + (2 - i.season) * DAYS_PER_SEASON;
+      const winterNeed = need * DAYS_PER_SEASON * (CLIMATE.SEASON_HUNGER[3] as number);
+      const winterHarvest = produced * (PRODUCTION.FARM_SEASON[3] as number) * DAYS_PER_SEASON;
+      const atWinter = s.stockpile.food + (produced - need) * daysBeforeWinter;
+      const atSpring = atWinter + winterHarvest - winterNeed;
+      // Hysteresis: raised when a few days short, withdrawn with a few days to spare.
+      if (atSpring >= (active ? need * 3 : -need * 2)) return null;
+      const runsOut = atWinter <= 0 ? 'before winter even begins' : `around day ${Math.max(1, Math.min(10, Math.ceil(atWinter / Math.max(0.1, (winterNeed - winterHarvest) / DAYS_PER_SEASON))))} of winter`;
+      return {
+        advisor: 'steward',
+        severity: i.season === 2 ? 'critical' : 'warning',
+        title: 'Food reserves may not last through winter',
+        why:
+          `The stores hold ${n0(s.stockpile.food)} food. The fields and foragers have brought in about ${n0(produced)} a day lately, against ${n0(need)} eaten, ` +
+          `and winter fields yield only a quarter of the summer crop while wild food stops regrowing. ` +
+          `At this pace the stores run out ${runsOut}, about ${n0(Math.max(0, -atSpring) / Math.max(1, need))} days short of spring.`,
+        recommendation:
+          `Raise Food production so more hands work the fields and forage before the frost (${shareText(i, 'food_production')}). ` +
+          `A granary keeps more of the harvest from spoiling.`,
+        policy: 'food_production',
+      };
+    },
+  },
+  {
+    // Running out now.
+    id: 'food-now',
+    check(i, active) {
+      const days = i.m.foodDays;
+      if (days >= (active ? 5 : 3)) return null;
+      const need = dailyFoodNeed(i.state, i.settlementId);
+      const { produced, spoiled } = yesterdayFood(i);
+      return {
+        advisor: 'steward',
+        severity: days < 1 ? 'critical' : 'warning',
+        title: days < 1 ? 'The food stores are empty' : `Food for only ${days.toFixed(1)} days`,
+        why:
+          `${i.m.population} people eat about ${n0(need)} food a day; yesterday the fields and foragers brought in ${n0(produced)}` +
+          (spoiled > 1 ? ` and ${n0(spoiled)} spoiled in store` : '') +
+          `. ${i.season === 3 ? 'In winter the fields are nearly fallow.' : 'Production is not keeping up with consumption.'}`,
+        recommendation: `Make food the council's first priority until the stores recover (${shareText(i, 'food_production')}).`,
+        policy: 'food_production',
+      };
+    },
+  },
+  {
+    // Firewood for the winter.
+    id: 'firewood',
+    check(i, active) {
+      const s = i.state.settlements.find((x) => x.id === i.settlementId);
+      if (!s) return null;
+      const homes = occupiedDwellings(i.state, i.settlementId);
+      if (i.season === 3 || i.m.warmth < 0.9) {
+        if (i.m.warmth >= (active ? 0.95 : 0.8)) return null;
+        return {
+          advisor: 'physician',
+          severity: i.m.warmth < 0.5 ? 'critical' : 'warning',
+          title: 'Homes are going cold',
+          why:
+            `${homes} homes need ${n0(dailyFuelNeed(i.state, i.settlementId, i.tick))} firewood a day, but only ${pct(i.m.warmth)} of it was there to burn. ` +
+            `Cold people lose health, fall ill and are slower to warm up by an empty hearth.`,
+          recommendation: `Raise Resource gathering so woodcutters collect firewood (${shareText(i, 'resource_gathering')}).`,
+          policy: 'resource_gathering',
+        };
+      }
+      if (i.season !== 2) return null;
+      const winterNeed = homes * (FUEL.PER_HOME_PER_DAY[3] as number) * DAYS_PER_SEASON;
+      const have = s.stockpile.firewood + Math.max(0, availableGood(i.state, i.settlementId, 'wood') - FUEL.WOOD_RESERVE);
+      if (have >= winterNeed * (active ? 0.9 : 0.6)) return null;
+      return {
+        advisor: 'steward',
+        severity: 'warning',
+        title: 'Not enough firewood laid in for winter',
+        why:
+          `In winter each of the ${homes} homes burns about ${FUEL.PER_HOME_PER_DAY[3]} firewood a day — ${n0(winterNeed)} for the season — ` +
+          `but the woodpile and spare timber hold ${n0(have)}.`,
+        recommendation: `Raise Resource gathering this autumn so the woodpile is full before the frost (${shareText(i, 'resource_gathering')}).`,
+        policy: 'resource_gathering',
+      };
+    },
+  },
+  {
+    // Housing near its limit.
+    id: 'housing',
+    check(i, active) {
+      const households = i.state.households.filter((h) => h.settlementId === i.settlementId);
+      const inHall = households.filter((h) => !isHouse(i.state.buildings.find((b) => b.id === h.homeId)));
+      const families = inHall.filter((h) => isFamilyHousehold(i.state, h)).length;
+      const empty = emptyHouses(i.state, i.settlementId).length;
+      const underway = i.state.buildings.filter((b) => b.settlementId === i.settlementId && b.type === 'house' && b.stage !== 'operating').length;
+      const pressure = inHall.length - empty - underway;
+      if (active ? inHall.length === 0 : pressure <= 0 || inHall.length < 2) return null;
+      const people = inHall.reduce((n, h) => n + h.memberIds.length, 0);
+      return {
+        advisor: 'reeve',
+        severity: families > 0 ? 'warning' : 'info',
+        title: 'Housing capacity is approaching its limit',
+        why:
+          `${inHall.length} households (${people} people${families > 0 ? `, including ${families} families` : ''}) shelter in the communal hall, ` +
+          `with ${underway} houses under way and ${empty} standing empty. ` +
+          `Families in the hall cannot have children, newcomers only come to a free house, and a crowded hall spreads illness.`,
+        recommendation:
+          `Raise Housing & construction so the planner can run more projects at once (${shareText(i, 'housing_construction')}), and keep timber and stone coming.`,
+        policy: 'housing_construction',
+      };
+    },
+  },
+  {
+    // Construction starved of timber or stone.
+    id: 'materials',
+    check(i, active) {
+      const waiting = i.state.buildings.filter(
+        (b) => b.settlementId === i.settlementId && b.stage === 'planned' && i.tick - b.plannedTick > (active ? 0 : TIME.TICKS_PER_DAY / 2),
+      );
+      if (waiting.length === 0) return null;
+      const wood = waiting.reduce((n, b) => n + (b.construction?.required.wood ?? 0), 0);
+      const stone = waiting.reduce((n, b) => n + (b.construction?.required.stone ?? 0), 0);
+      const freeWood = availableGood(i.state, i.settlementId, 'wood');
+      const freeStone = availableGood(i.state, i.settlementId, 'stone');
+      const shortWood = wood > freeWood;
+      const shortStone = stone > freeStone;
+      if (!shortWood && !shortStone) return null;
+      const y = i.state.settlements.find((s) => s.id === i.settlementId)?.ledger.yesterday;
+      const material = shortWood && shortStone ? 'Timber and stone' : shortWood ? 'Timber' : 'Stone';
+      const camp = shortWood ? 'lumber_camp' : 'quarry';
+      const hasBase = i.state.buildings.some((b) => b.settlementId === i.settlementId && b.type === camp && b.stage === 'operating');
+      return {
+        advisor: 'master_builder',
+        severity: waiting.length >= 2 ? 'warning' : 'info',
+        title: `${material} production cannot meet construction demand`,
+        why:
+          `${waiting.length} planned ${waiting.length === 1 ? 'project waits' : 'projects wait'} for materials ` +
+          `(${waiting.map((b) => BUILDING_DEFS[b.type].name.toLowerCase()).join(', ')}): they need ${n0(wood)} timber and ${n0(stone)} stone, ` +
+          `but only ${n0(freeWood)} timber and ${n0(freeStone)} stone are free in store. ` +
+          `Yesterday's gatherers brought in ${n0(y?.produced.wood ?? 0)} timber and ${n0(y?.produced.stone ?? 0)} stone. ` +
+          `Building never starts until the whole bill is in store.`,
+        recommendation:
+          `Raise Resource gathering (${shareText(i, 'resource_gathering')}).` +
+          (hasBase ? '' : ` A ${BUILDING_DEFS[camp].name.toLowerCase()} near the source would shorten every trip.`),
+        policy: 'resource_gathering',
+      };
+    },
+  },
+  {
+    // Poor health is holding growth back.
+    id: 'health',
+    check(i, active) {
+      if (i.m.publicHealth >= (active ? 0.85 : 0.75)) return null;
+      const causes: string[] = [];
+      const water = waterCapacity(i.state, i.settlementId, i.analysis);
+      if (water < i.m.population) causes.push(`water for only ${water} of ${i.m.population} people`);
+      if (i.m.inHall > 12) causes.push(`${i.m.inHall} people crowded into the communal hall`);
+      if (i.m.warmth < 0.9) causes.push(`cold homes (${pct(i.m.warmth)} of the firewood needed)`);
+      if (i.m.foodDays < 3) causes.push('hunger');
+      const sick = i.m.sick;
+      return {
+        advisor: 'physician',
+        severity: i.m.publicHealth < 0.55 ? 'critical' : 'warning',
+        title: 'Population growth is slowing due to poor health',
+        why:
+          `Public health stands at ${pct(i.m.publicHealth)} with ${sick} ${sick === 1 ? 'person' : 'people'} sick. ` +
+          (causes.length > 0 ? `The main causes: ${causes.join(', ')}. ` : 'Illness is spreading among the old and the young. ') +
+          `Fewer children are born to unwell parents (birth conditions ${pct(birthConditions(i.state, i.settlementId))}).`,
+        recommendation:
+          water < i.m.population
+            ? `Raise Infrastructure so more wells are dug (${shareText(i, 'infrastructure')}).`
+            : i.m.warmth < 0.9
+              ? `Raise Resource gathering for firewood (${shareText(i, 'resource_gathering')}).`
+              : `Raise Housing & construction to end the crowding (${shareText(i, 'housing_construction')}).`,
+        policy: water < i.m.population ? 'infrastructure' : i.m.warmth < 0.9 ? 'resource_gathering' : 'housing_construction',
+      };
+    },
+  },
+  {
+    id: 'water',
+    check(i, active) {
+      if (i.m.waterCoverage >= (active ? 1 : 0.9)) return null;
+      const water = waterCapacity(i.state, i.settlementId, i.analysis);
+      return {
+        advisor: 'physician',
+        severity: i.m.waterCoverage < 0.7 ? 'critical' : 'warning',
+        title: 'Water is running short',
+        why: `The river and wells serve about ${water} people; ${i.m.population} live here. Short water makes people unhappy and raises the risk of illness.`,
+        recommendation: `Raise Infrastructure so more wells are dug (${shareText(i, 'infrastructure')}).`,
+        policy: 'infrastructure',
+      };
+    },
+  },
+  {
+    // Suggest more agriculture when food is insecure and under-prioritised.
+    id: 'agri-priority',
+    check(i, active) {
+      const share = i.shares.food_production;
+      if (i.m.foodSecurity >= (active ? 0.6 : 0.45) || share >= 0.3) return null;
+      return {
+        advisor: 'chancellor',
+        severity: 'info',
+        title: 'Increasing agricultural priority may improve food security',
+        why:
+          `Food security is ${pct(i.m.foodSecurity)} (${i.m.foodDays} days of stores), yet ${shareText(i, 'food_production')}. ` +
+          `Citizens choose work by these priorities, so the fields are short of hands.`,
+        recommendation: 'Move Food production up relative to the other policies.',
+        policy: 'food_production',
+      };
+    },
+  },
+  {
+    id: 'storage',
+    check(i, active) {
+      const s = i.state.settlements.find((x) => x.id === i.settlementId);
+      if (!s) return null;
+      const cap = settlementCapacity(i.state, i.settlementId);
+      const full = (['food', 'wood', 'stone', 'firewood'] as const).filter((g) => cap[g] > 0 && s.stockpile[g] >= cap[g] * (active ? 0.85 : 0.95));
+      if (full.length === 0) return null;
+      return {
+        advisor: 'master_builder',
+        severity: 'info',
+        title: `Stores are full: ${full.join(', ')}`,
+        why: `Storage holds ${full.map((g) => `${n0(s.stockpile[g])}/${cap[g]} ${g}`).join(', ')}. Anything more is wasted, and gatherers of those goods stand idle.`,
+        recommendation: `The planner will want a ${full.includes('food') ? 'granary' : 'warehouse'}; Housing & construction decides how soon (${shareText(i, 'housing_construction')}).`,
+        policy: 'housing_construction',
+      };
+    },
+  },
+  {
+    id: 'idle',
+    check(i, active) {
+      if (i.m.employment >= (active ? 0.75 : 0.6)) return null;
+      return {
+        advisor: 'chancellor',
+        severity: 'info',
+        title: 'Many hands stand idle',
+        why: `Only ${pct(i.m.employment)} of working time went into useful work yesterday: the stores meet today's priorities, so people find nothing worth doing.`,
+        recommendation: 'Shift emphasis towards what the settlement still lacks — construction, or stockpiling for winter.',
+        policy: null,
+      };
+    },
+  },
+  {
+    id: 'stability',
+    check(i, active) {
+      if (i.m.stability >= (active ? 55 : 45)) return null;
+      const parts: Array<[string, number]> = [
+        ['food security', i.m.foodSecurity],
+        ['housing', i.m.housingAvailability],
+        ['public health', i.m.publicHealth],
+        ['happiness', i.m.happiness],
+        ['warmth', i.m.warmth],
+        ['water', i.m.waterCoverage],
+      ];
+      parts.sort((a, b) => a[1] - b[1]);
+      const weakest = parts.slice(0, 2).map(([k, v]) => `${k} (${pct(v)})`);
+      return {
+        advisor: 'chancellor',
+        severity: i.m.stability < 30 ? 'critical' : 'warning',
+        title: 'The settlement is unsettled',
+        why: `Stability has fallen to ${n0(i.m.stability)}, dragged down most by ${weakest.join(' and ')}. Below 55 no newcomers come; below 30 families start to leave.`,
+        recommendation: 'Address the weakest of these first; the other advisors explain each.',
+        policy: null,
+      };
+    },
+  },
+  {
+    id: 'dependents',
+    check(i, active) {
+      const dependents = i.m.children + i.m.elders;
+      const workers = i.m.adults;
+      if (workers === 0 || dependents / workers < (active ? 0.6 : 0.8)) return null;
+      return {
+        advisor: 'reeve',
+        severity: 'info',
+        title: 'Many mouths, few hands',
+        why: `${i.m.children} children and ${i.m.elders} elders depend on ${workers} working adults. Children don't work and elders work slowly, so each adult must provide for more.`,
+        recommendation: 'Keep food production high until the children come of age.',
+        policy: 'food_production',
+      };
+    },
+  },
+];
+
+export const ADVISOR_RULE_IDS: readonly string[] = RULES.map((r) => r.id);
+
+const SEVERITY_ORDER: Readonly<Record<AdviceSeverity, number>> = { critical: 0, warning: 1, info: 2 };
+
+/** Runs every rule once and updates the council's concerns. */
+export function reviewAdvice(state: SimulationState, analysis: WorldAnalysis, tick: number): void {
+  const settlement = state.settlements[0];
+  const m = state.metrics.latest;
+  if (!settlement || !m) return;
+  const cal = tickToCalendar(tick);
+  const inputs: AdvisorInputs = {
+    state,
+    analysis,
+    tick,
+    settlementId: settlement.id,
+    m,
+    season: cal.seasonIndex,
+    daysLeftInSeason: TIME.DAYS_PER_SEASON - cal.day + (1 - cal.dayProgress),
+    shares: policyShares(state.policies.values),
+  };
+  const a = state.advisors;
+  const previous = new Map(a.active.map((x) => [x.id, x]));
+  const next: Advice[] = [];
+  for (const rule of RULES) {
+    const was = previous.get(rule.id);
+    const silenced = (a.snoozedUntil[rule.id] ?? -1) > tick || (!was && (a.cooldownUntil[rule.id] ?? -1) > tick);
+    const concern = silenced ? null : rule.check(inputs, was !== undefined);
+    if (concern) {
+      next.push({ ...concern, id: rule.id, since: was?.since ?? tick });
+    } else if (was) {
+      a.cooldownUntil[rule.id] = tick + ADVISORS.COOLDOWN_DAYS[was.severity] * TIME.TICKS_PER_DAY;
+    }
+  }
+  next.sort((x, y) => SEVERITY_ORDER[x.severity] - SEVERITY_ORDER[y.severity] || x.since - y.since);
+  a.active = next;
+}
+
+/** The player dismisses a concern: silenced for ADVISORS.SNOOZE_DAYS. */
+export function dismissAdvice(state: SimulationState, id: string, tick: number): void {
+  state.advisors.snoozedUntil[id] = tick + ADVISORS.SNOOZE_DAYS * TIME.TICKS_PER_DAY;
+  state.advisors.active = state.advisors.active.filter((x) => x.id !== id);
+}
+
+export class AdvisorSystem implements SimSystem {
+  readonly id = 'advisors.council';
+
+  update(ctx: TickContext): void {
+    if (ctx.tick % ADVISORS.INTERVAL_TICKS !== 3) return;
+    reviewAdvice(ctx.state, ctx.services.analysis, ctx.tick);
+  }
+}
+

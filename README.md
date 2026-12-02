@@ -24,8 +24,11 @@ Open http://localhost:5173. Add `?seed=anything` (e.g. `?seed=riverlands`) to ge
 | H / Home, or ⌂ Home button | Return to the settlement |
 | Hover a tile | Inspect its terrain, fertility, resources, buildings and footpaths |
 | Click a citizen | Observe them: needs, task and reasoning (observation only) |
-| ◀ ▶ in the inspector / F / Esc | Cycle citizens / centre on them / close |
-| Governance panel — G (Policies) / B (Development) / P (Settlement) | Policy sliders and presets; what the settlement plans to build and why; stability, wellbeing, population and history |
+| ◀ ▶ in the inspector / F | Cycle citizens / centre on them |
+| G · O · P · R · E · T · M · C (or the dock on the left) | Panels: Government, Settlement, Population, Resources, Economy, Technology, World map, Chronicle |
+| Esc | Close the open panel, then the citizen inspector |
+| Hover any figure in the status bar or a panel | A tooltip explains what it means and what drives it |
+| Council (top right) | Advisors' concerns: why, and what to do; *Review* jumps to the policy, *Dismiss* silences it for a few days |
 | Space | Pause / resume |
 | 1 · 2 · 3 · 4 | 1x · 2x · 5x · 10x speed |
 

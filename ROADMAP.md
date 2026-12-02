@@ -66,24 +66,30 @@ Phases are ordered; scope inside each will be refined as we go.
 - [x] Settlement metrics and stability; growth bounded by land, food, fuel and stability
 - [x] Extended balance soaks (up to 400 days) with fixes recorded in BALANCE.md
 
+## Phase 7 — Management interface ✅ (v0.7.0)
+- [x] Status bar with tooltips; dock of eight panels (government, settlement, population, resources, economy, technology, world map, chronicle)
+- [x] Rule-based advisors that explain causes and recommend policy, without nagging
+- [x] Civilisation chronicle with severity filters
+- [x] Future systems shown locked with their unlock requirements; responsive desktop layout
+
 ## Phase 6.5 — Wellbeing depth
 - [ ] Diet variety, contagion between neighbours, healers
 - [ ] Happiness with stronger behavioural effects (work pace, unrest)
 - [ ] Planner: demolition/relocation, district zoning hints, per-settlement overrides
 
-## Phase 7 — Economy and logistics
+## Phase 8 — Economy and logistics
 - [ ] Per-building inventories and carting between stores (replace pooled storage)
 - [ ] Infrastructure policy builds dirt and paved roads along footpaths; bridges
 - [ ] Longer production chains (planks, flour, bread); winter fuel
 - [ ] Economy overview and treasury/taxation
 
-## Phase 8 — The wider realm
+## Phase 9 — The wider realm
 - [ ] Fog of war, scouting, exploration
 - [ ] Expansion proposals and new settlements; inter-settlement trade
 - [ ] Technology/knowledge
 - [ ] Events: weather, fire, disease, bandits, merchants; security as a need
 
-## Phase 9 — Persistence, polish and scale
+## Phase 10 — Persistence, polish and scale
 - [ ] IndexedDB save/load with versioned migrations; autosave
 - [ ] Simulation in a Web Worker
 - [ ] Larger worlds (512²+) with tilemap chunk streaming

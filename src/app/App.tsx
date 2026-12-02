@@ -1,14 +1,22 @@
 import { PhaserGame } from '../game/PhaserGame';
 import { CitizenInspector } from '../ui/components/CitizenInspector';
 import { Minimap } from '../ui/components/Minimap';
-import { GovernancePanel } from '../ui/components/GovernancePanel';
 import { StatusFooter } from '../ui/components/StatusFooter';
 import { TileInspector } from '../ui/components/TileInspector';
 import { TimeControls } from '../ui/components/TimeControls';
-import { TopBar } from '../ui/components/TopBar';
+import { Council } from '../ui/hud/Council';
+import { Dock, PanelDrawer } from '../ui/hud/Dock';
+import { StatusBar } from '../ui/hud/StatusBar';
 import { useKeyboardShortcuts } from '../ui/useKeyboardShortcuts';
 import { GameSessionContext, type GameSession } from './GameSession';
 
+/**
+ * Screen layout (the world map stays the backdrop and main focus):
+ *   top     status bar
+ *   left    dock of management panels + the open panel's drawer
+ *   right   the advisors' council, with the citizen inspector below it
+ *   bottom  tile details and minimap (right), time controls (centre), hints
+ */
 export function App({ session }: { session: GameSession }) {
   useKeyboardShortcuts(session);
 
@@ -17,11 +25,17 @@ export function App({ session }: { session: GameSession }) {
       <div className="app">
         <PhaserGame simulation={session.simulation} cameraBridge={session.camera} />
         <div className="hud">
-          <TopBar />
-          <CitizenInspector />
-          <GovernancePanel />
-          <TileInspector />
-          <Minimap />
+          <StatusBar />
+          <Dock />
+          <PanelDrawer />
+          <div className="right-column">
+            <Council />
+            <CitizenInspector />
+          </div>
+          <div className="bottom-right">
+            <TileInspector />
+            <Minimap />
+          </div>
           <TimeControls />
           <StatusFooter />
         </div>

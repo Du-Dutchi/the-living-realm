@@ -70,21 +70,34 @@ export interface MoodContext {
 
 const CALM: MoodContext = { waterShortage: 0, heating: 1, hallCrowded: false };
 
+/** Named contributions to a citizen's happiness target (base 70); exported so the UI can explain moods. */
+export function happinessFactors(c: Citizen, housed = false, mood: MoodContext = CALM): Array<readonly [string, number]> {
+  return [
+    ['Hunger', -Math.max(0, c.hunger - 50) * 0.6],
+    ['Thirst', -Math.max(0, c.thirst - 50) * 0.6],
+    ['Tiredness', -Math.max(0, 40 - c.energy) * 0.5],
+    ['Cold', -Math.max(0, 40 - c.warmth) * 0.5],
+    ['Poor shelter', -(100 - c.shelter) * 0.12],
+    ['Loneliness', -Math.max(0, 50 - c.social) * 0.4],
+    ['Ill health', -(100 - c.health) * 0.3 - (c.sickTicks > 0 ? 8 : 0)],
+    ['A trade', c.occupation !== 'settler' ? 5 : 0],
+    ['A home of their own', housed ? HOUSING.HOUSE_HAPPINESS : 0],
+    ['Water shortage', -mood.waterShortage * HOUSING.WATER_SHORTAGE_HAPPINESS],
+  ];
+}
+
+export const HAPPINESS_BASE = 70;
+
 export function happinessTarget(c: Citizen, housed = false, mood: MoodContext = CALM): number {
-  return clamp(
-    70 -
-      Math.max(0, c.hunger - 50) * 0.6 -
-      Math.max(0, c.thirst - 50) * 0.6 -
-      Math.max(0, 40 - c.energy) * 0.5 -
-      Math.max(0, 40 - c.warmth) * 0.5 -
-      (100 - c.shelter) * 0.12 -
-      Math.max(0, 50 - c.social) * 0.4 -
-      (100 - c.health) * 0.3 -
-      (c.sickTicks > 0 ? 8 : 0) +
-      (c.occupation !== 'settler' ? 5 : 0) +
-      (housed ? HOUSING.HOUSE_HAPPINESS : 0) -
-      mood.waterShortage * HOUSING.WATER_SHORTAGE_HAPPINESS,
-  );
+  return clamp(happinessFactors(c, housed, mood).reduce((n, [, v]) => n + v, HAPPINESS_BASE));
+}
+
+/** Mood context for a settlement (as the NeedsSystem computes it). */
+export function moodFor(state: SimulationState, settlementId: number, analysis: { freshWaterDistance: Uint16Array }, hallCrowded = false): MoodContext {
+  const pop = state.citizens.filter((c) => c.settlementId === settlementId).length;
+  const water = waterCapacity(state, settlementId, analysis as Parameters<typeof waterCapacity>[2]);
+  const s = state.settlements.find((x) => x.id === settlementId);
+  return { waterShortage: pop === 0 ? 0 : Math.max(0, pop - water) / pop, heating: s?.heating ?? 1, hallCrowded };
 }
 
 function shelterTarget(state: SimulationState, c: Citizen, mood: MoodContext): number {

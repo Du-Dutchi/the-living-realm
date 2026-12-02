@@ -429,7 +429,42 @@ No deaths. Food never dropped below the starting 40. Stockpiles settle near thei
 | Smoothing | 12 /s exponential |
 | Wheel step | ×1.2 per notch |
 
+## Chronicle (`CHRONICLE`) and advisors (`ADVISORS`)
+
+| Constant | Value | Notes |
+|---|---|---|
+| `CHRONICLE.MAX_ENTRIES` | 600 | oldest dropped |
+| `CHRONICLE.POPULATION_MILESTONES` | 20, 25, 50, 75, 100, 150 | |
+| `CHRONICLE.FOOD_LOW_DAYS` | 3 | "food running low" below 3 days, cleared above 6; famine below 1, cleared above 3 |
+| Cold hearths | heating < 50 % (cleared above 90 %) | |
+| Troubled times | stability < 40 (cleared above 55) | |
+| `ADVISORS.INTERVAL_TICKS` | 50 | review four times a day |
+| `ADVISORS.COOLDOWN_DAYS` | info 8 · warning 3 · critical 1 | before a resolved concern can return |
+| `ADVISORS.SNOOZE_DAYS` | 5 | after the player dismisses it |
+| `ADVISORS.MAX_SHOWN` | 5 | most severe first |
+| `ADVISORS.FORECAST_DAYS` | 5 | food forecasts use the average harvest over this many days |
+
+Rule thresholds:
+
+| Rule | Raised when | Withdrawn when |
+|---|---|---|
+| Food may not last the winter | projected stores at the end of winter < −2 days' food | > +3 days |
+| Food now | < 3 days | > 5 days |
+| Firewood | autumn: woodpile + spare timber < 60 % of the winter's burn · winter: homes < 80 % heated | 90 % · 95 % |
+| Housing | more households in the hall than empty houses + houses under way (and at least 2) | nobody left in the hall |
+| Materials | a planned project has waited half a day and the free timber or stone is short | the materials are in store |
+| Health | public health < 75 % | > 85 % |
+| Water | coverage < 90 % | 100 % |
+| Agricultural priority | food security < 45 % and food holds < 30 % of priorities | food security > 60 % |
+| Storage | a good ≥ 95 % of capacity | < 85 % |
+| Idle hands | employment < 60 % | > 75 % |
+| Stability | < 45 | > 55 |
+| Dependants | (children + elders) / adults ≥ 0.8 | < 0.6 |
+
+Observed: on a food-insecure seed (12345), 21 concerns were raised over 80 days, before per-severity cooldowns and averaged forecasts 27. The test asserts fewer than 30 raised over 40 days.
+
 ## Change log
+- 2026-12-03 — Phase 7 (interface): `CHRONICLE` and `ADVISORS` constants added.
 - 2026-12-02 — Phase 6 (survival): `POPULATION`, `EMIGRATION`, `CLIMATE`, `WELLBEING`, `FUEL`, `FOOD`, `METRICS` added; firewood good and gather category; `IMMIGRATION` reworked (households, stability and heating gates); `PLANNING.SPARE_BEDS` → `SPARE_HOUSES`, `WELL_REACH` added, `FARM_FEEDS` 6 → 5; `FARM_SEASON` winter 0.4 → 0.25; `AI.STAMINA_THIRST_LIMIT` and `AI.SURVIVAL_RANK` added. Tuning history in the Phase 6 table above.
 - 2026-12-02 — Phase 5 (construction): building catalogue, `PLANNING`, `CONSTRUCTION`, `PRODUCTION`, `HOUSING`, `IMMIGRATION` and `FOOTPATHS` added; `PATHFINDING.CACHE_MAX_AGE_TICKS` added; `SETTLERS.STARTING_STOCKPILE` gains tools. Housing & construction and Infrastructure policies became available (multipliers now over 4 policies). Footpath threshold tuned 30 → 14 → 10 (with retention 0.8 → 0.85) after soaks showed only 6–10 path tiles by day 30.
 - 2026-12-02 — Phase 4 (policies): labour priority levels (0/0.5/1/1.6) replaced by six normalised 0–100 sliders with eased effective weights; `POLICY` constants added; AI factors renamed `distance → accessibility`, `stamina → needs`.
