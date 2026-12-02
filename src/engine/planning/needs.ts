@@ -6,9 +6,10 @@
  * shortage that is already being addressed doesn't generate a second project.
  */
 import { BUILDING_DEFS, BuildingType, sumOver, type Building } from '../buildings';
-import { IMMIGRATION, NEEDS, PLANNING, TIME, WORK } from '../config/balance';
+import { bySeason } from '../climate';
+import { FOOD, IMMIGRATION, NEEDS, PLANNING, TIME, WORK } from '../config/balance';
 import type { SimulationState, WorldAnalysis } from '../core/types';
-import { housingStatus, pendingMaterialNeeds, toolCoverage, waterCapacity } from '../economy';
+import { emptyHouses, housingStatus, isFamilyHousehold, isHouse, pendingMaterialNeeds, toolCoverage, waterCapacity } from '../economy';
 import type { Good } from '../resources';
 
 export interface RawNeed {
@@ -23,7 +24,7 @@ const any = (): boolean => true;
 /** Food eaten per citizen per day. */
 export const FOOD_PER_DAY = (NEEDS.HUNGER_PER_TICK * TIME.TICKS_PER_DAY) / NEEDS.FOOD_SATIATION;
 
-export function assessNeeds(state: SimulationState, settlementId: number, analysis: WorldAnalysis): RawNeed[] {
+export function assessNeeds(state: SimulationState, settlementId: number, analysis: WorldAnalysis, tick = 0): RawNeed[] {
   const settlement = state.settlements.find((s) => s.id === settlementId);
   if (!settlement) return [];
   const mine = state.buildings.filter((b) => b.settlementId === settlementId);
@@ -37,28 +38,37 @@ export function assessNeeds(state: SimulationState, settlementId: number, analys
   const needs: RawNeed[] = [];
 
   // Housing: everyone should live in a house; keep a couple of spare beds for newcomers.
+  // Housing: every household wants a house of its own; keep one spare for newcomers.
   const housing = housingStatus(state, settlementId);
-  const bedsPlanned = housing.houseBeds + housing.bedsUnderway;
-  const deficit = pop - bedsPlanned;
+  const households = state.households.filter((h) => h.settlementId === settlementId);
+  const hallHouseholds = households.filter((h) => !isHouse(state.buildings.find((b) => b.id === h.homeId)));
+  const inHall = hallHouseholds.length;
+  const familiesInHall = hallHouseholds.filter((h) => isFamilyHousehold(state, h)).length;
+  const lodgersInHall = inHall - familiesInHall;
+  const housesUnderway = mine.filter((b) => b.type === BuildingType.House && b.stage !== 'operating').length;
+  const empty = emptyHouses(state, settlementId).length;
+  const deficit = familiesInHall + Math.ceil(lodgersInHall / BUILDING_DEFS.house.housing) - housesUnderway - empty;
   if (deficit > 0) {
     needs.push({
       type: BuildingType.House,
-      urgency: 0.5 + 0.7 * Math.min(1, deficit / pop),
-      reason: `${housing.unhoused} of ${pop} citizens sleep in the communal hall`,
+      urgency: 0.5 + 0.7 * Math.min(1, deficit / Math.max(1, households.length)),
+      reason: `${inHall} households (${housing.unhoused} people) live in the communal hall`,
     });
-  } else if (bedsPlanned - pop < PLANNING.SPARE_BEDS && foodDays >= IMMIGRATION.MIN_FOOD_DAYS) {
+  } else if (empty + housesUnderway < PLANNING.SPARE_HOUSES && foodDays >= IMMIGRATION.MIN_FOOD_DAYS) {
     needs.push({ type: BuildingType.House, urgency: 0.25, reason: 'Room for newcomers' });
   }
 
   // Food: enough farms to feed everyone; more urgent as stores run down.
   const farms = count(BuildingType.Farm);
   const farmsWanted = Math.ceil(pop / PLANNING.FARM_FEEDS);
-  if (farms < farmsWanted) {
+  const seasonalTarget = bySeason(FOOD.TARGET_DAYS, tick);
+  if (farms < farmsWanted || (foodDays < seasonalTarget * 0.6 && farms < farmsWanted + 2)) {
     const base = foodDays < 3 ? 1.0 : foodDays < 6 ? 0.7 : 0.45;
     needs.push({ type: BuildingType.Farm, urgency: base, reason: `Food for ${pop} needs ${farmsWanted} farms (have ${farms}); stores last ${foodDays.toFixed(1)} days` });
   }
 
-  // Water: natural water near the hall plus wells (including planned ones).
+  // Water: natural water near the hall plus wells (including planned ones);
+  // and homes should be within reach of a well or a riverbank.
   const water = waterCapacity(state, settlementId, analysis, any);
   if (pop > water) {
     needs.push({
@@ -66,6 +76,11 @@ export function assessNeeds(state: SimulationState, settlementId: number, analys
       urgency: 0.5 + 0.5 * Math.min(1, (pop - water) / pop),
       reason: `Water for ${water} of ${pop} citizens`,
     });
+  } else {
+    const farHomes = homesFarFromWater(state, settlementId, analysis);
+    if (farHomes > 0) {
+      needs.push({ type: BuildingType.Well, urgency: 0.3 + 0.1 * Math.min(4, farHomes), reason: `${farHomes} homes are far from water` });
+    }
   }
 
   // Storage: pressure when any good's store is nearly full (planned stores count).
@@ -74,12 +89,12 @@ export function assessNeeds(state: SimulationState, settlementId: number, analys
     const cap = capOf(good);
     return cap <= 0 ? 1 : (stock[good] + pending[good]) / cap;
   };
-  const materialFill = Math.max(fill('wood'), fill('stone'), fill('tools'));
+  const materialFill = Math.max(fill('wood'), fill('stone'), fill('tools'), fill('firewood'));
   if (materialFill >= PLANNING.STORAGE_PRESSURE) {
     needs.push({
       type: BuildingType.Warehouse,
       urgency: clamp((materialFill - 0.5) * 2, 0.3, 1),
-      reason: `Timber, stone and tool stores ${Math.round(materialFill * 100)}% full`,
+      reason: `Timber, stone, tool and firewood stores ${Math.round(materialFill * 100)}% full`,
     });
   }
   const foodFill = fill('food');
@@ -107,6 +122,23 @@ export function assessNeeds(state: SimulationState, settlementId: number, analys
   }
 
   return needs.filter((n) => BUILDING_DEFS[n.type].plannable && n.urgency > 0);
+}
+
+/** Houses whose door is more than PLANNING.WELL_REACH tiles from a well (any stage) or a riverbank. */
+export function homesFarFromWater(state: SimulationState, settlementId: number, analysis: WorldAnalysis): number {
+  const wells = state.buildings.filter((b) => b.settlementId === settlementId && b.type === BuildingType.Well);
+  const w = state.world.width;
+  let far = 0;
+  for (const h of state.buildings) {
+    if (h.settlementId !== settlementId || h.type !== BuildingType.House || !h.access) continue;
+    const door = h.access;
+    const near = (x: number, y: number): boolean => Math.max(Math.abs(x - door.x), Math.abs(y - door.y)) <= PLANNING.WELL_REACH;
+    const spot = analysis.nearestDrinkingSpot[door.y * w + door.x] ?? -1;
+    if (spot >= 0 && near(spot % w, Math.floor(spot / w))) continue;
+    if (wells.some((b) => near(b.x, b.y))) continue;
+    far++;
+  }
+  return far;
 }
 
 /** Buildings that are planned or under construction. */

@@ -81,22 +81,33 @@ export function nearestStore(state: SimulationState, settlementId: number, from:
 }
 
 // ── Housing and water ──────────────────────────────────────────────────────
+//
+// Households share a home. Houses take whole households up to their beds;
+// the communal hall shelters everyone else (crowded beyond its beds).
 
 export interface HousingStatus {
   /** Beds in operating houses (not the hall). */
   readonly houseBeds: number;
   /** Citizens living in a house. */
   readonly housed: number;
-  /** Citizens sleeping in the communal hall (or nowhere). */
+  /** Citizens sheltering in the communal hall (or with no home at all). */
   readonly unhoused: number;
   /** Beds in houses that are planned or being built. */
   readonly bedsUnderway: number;
+  /** Hall residents beyond its beds. */
+  readonly hallOvercrowding: number;
 }
 
 const houseBedsOf = (d: { type: string; housing: number }): number => (d.type === 'communal_hall' ? 0 : d.housing);
 
 export function isHouse(b: Building | undefined): boolean {
   return b !== undefined && houseBedsOf(BUILDING_DEFS[b.type]) > 0;
+}
+
+function residentsByHome(state: SimulationState): Map<number, number> {
+  const residents = new Map<number, number>();
+  for (const c of state.citizens) if (c.homeId !== null) residents.set(c.homeId, (residents.get(c.homeId) ?? 0) + 1);
+  return residents;
 }
 
 export function housingStatus(state: SimulationState, settlementId: number): HousingStatus {
@@ -109,32 +120,124 @@ export function housingStatus(state: SimulationState, settlementId: number): Hou
     pop++;
     if (isHouse(state.buildings.find((b) => b.id === c.homeId))) housed++;
   }
-  return { houseBeds, housed, unhoused: pop - housed, bedsUnderway };
+  const residents = residentsByHome(state);
+  let hallOvercrowding = 0;
+  for (const b of state.buildings) {
+    if (b.settlementId !== settlementId || b.type !== 'communal_hall') continue;
+    hallOvercrowding += Math.max(0, (residents.get(b.id) ?? 0) - BUILDING_DEFS[b.type].housing);
+  }
+  return { houseBeds, housed, unhoused: pop - housed, bedsUnderway, hallOvercrowding };
 }
 
-/** Moves citizens without a house into free beds. Returns how many moved. */
+/** Operating houses with no household living in them. */
+export function emptyHouses(state: SimulationState, settlementId: number): Building[] {
+  const occupied = new Set<number>();
+  for (const h of state.households) if (h.homeId !== null) occupied.add(h.homeId);
+  return state.buildings.filter((b) => b.settlementId === settlementId && isHouse(b) && isOperational(b) && !occupied.has(b.id));
+}
+
+/** Spare beds in each household's house (beds − household size), by house id. */
+export function freeBedsByHouse(state: SimulationState, settlementId: number): Map<number, number> {
+  const free = new Map<number, number>();
+  for (const h of state.households) {
+    if (h.settlementId !== settlementId || h.homeId === null) continue;
+    const b = state.buildings.find((x) => x.id === h.homeId);
+    if (!b || !isHouse(b)) continue;
+    free.set(b.id, BUILDING_DEFS[b.type].housing - h.memberIds.length);
+  }
+  for (const b of emptyHouses(state, settlementId)) free.set(b.id, BUILDING_DEFS[b.type].housing);
+  return free;
+}
+
+/** Total beds in houses nobody lives in. */
+export function freeHouseBeds(state: SimulationState, settlementId: number): number {
+  return emptyHouses(state, settlementId).reduce((n, b) => n + BUILDING_DEFS[b.type].housing, 0);
+}
+
+/** Beds in the largest empty house (a newcomer household needs a house of its own). */
+export function largestFreeHouse(state: SimulationState, settlementId: number): number {
+  return emptyHouses(state, settlementId).reduce((n, b) => Math.max(n, BUILDING_DEFS[b.type].housing), 0);
+}
+
+/** A family (couple or parent with children) needs a house of its own; a single adult can lodge. */
+export function isFamilyHousehold(state: SimulationState, h: { memberIds: readonly number[] }): boolean {
+  return h.memberIds.length > 1 || h.memberIds.some((id) => state.citizens.find((c) => c.id === id)?.partnerId != null);
+}
+
+/**
+ * Houses households. A family gets a house of its own (room to raise
+ * children); single adults lodge together, several to a house, up to its
+ * beds. Households keep a home that still suits them; the rest — newly formed
+ * households, newcomers, those whose house is gone — move into a free house
+ * (families first, then larger households) or a lodging house with room, or
+ * else shelter in the communal hall. Returns how many households moved.
+ */
 export function assignHousing(state: SimulationState, settlementId: number): number {
+  const hall = state.buildings.find((b) => b.settlementId === settlementId && b.type === 'communal_hall' && isOperational(b));
   const houses = state.buildings.filter((b) => b.settlementId === settlementId && isHouse(b) && isOperational(b));
-  if (houses.length === 0) return 0;
-  const occupants = new Map<number, number>();
-  for (const c of state.citizens) if (c.homeId !== null) occupants.set(c.homeId, (occupants.get(c.homeId) ?? 0) + 1);
+  const households = state.households.filter((h) => h.settlementId === settlementId).sort((a, b) => a.id - b.id);
+  /** House id → 'family' (exclusive) or remaining lodging beds. */
+  const use = new Map<number, 'family' | number>();
+  const waiting: typeof households = [];
   let moves = 0;
-  for (const c of state.citizens) {
-    if (c.settlementId !== settlementId) continue;
-    if (isHouse(state.buildings.find((b) => b.id === c.homeId))) continue;
-    const free = houses.find((h) => (occupants.get(h.id) ?? 0) < BUILDING_DEFS[h.type].housing);
-    if (!free) break;
-    c.homeId = free.id;
-    occupants.set(free.id, (occupants.get(free.id) ?? 0) + 1);
-    moves++;
+
+  for (const h of households) {
+    const home = h.homeId === null ? undefined : houses.find((b) => b.id === h.homeId);
+    const beds = home ? BUILDING_DEFS[home.type].housing : 0;
+    const current = home ? use.get(home.id) : undefined;
+    if (home && isFamilyHousehold(state, h)) {
+      if (current === undefined && beds >= h.memberIds.length) {
+        use.set(home.id, 'family');
+        continue;
+      }
+    } else if (home) {
+      const left = current === undefined ? beds : current;
+      if (left !== 'family' && left >= h.memberIds.length) {
+        use.set(home.id, left - h.memberIds.length);
+        continue;
+      }
+    }
+    waiting.push(h);
+  }
+  waiting.sort(
+    (a, b) =>
+      Number(isFamilyHousehold(state, b)) - Number(isFamilyHousehold(state, a)) ||
+      b.memberIds.length - a.memberIds.length ||
+      a.id - b.id,
+  );
+  for (const h of waiting) {
+    const before = h.homeId;
+    const size = h.memberIds.length;
+    let home: number | null = null;
+    if (isFamilyHousehold(state, h)) {
+      const free = houses.find((b) => !use.has(b.id) && BUILDING_DEFS[b.type].housing >= size);
+      if (free) {
+        use.set(free.id, 'family');
+        home = free.id;
+      }
+    } else {
+      // Lodge where there's room, filling lodging houses before opening an empty one.
+      const lodging = houses.find((b) => {
+        const left = use.get(b.id);
+        return typeof left === 'number' && left >= size;
+      });
+      const target = lodging ?? houses.find((b) => !use.has(b.id) && BUILDING_DEFS[b.type].housing >= size);
+      if (target) {
+        const left = use.get(target.id);
+        use.set(target.id, (typeof left === 'number' ? left : BUILDING_DEFS[target.type].housing) - size);
+        home = target.id;
+      }
+    }
+    h.homeId = home ?? hall?.id ?? null;
+    if (h.homeId !== before) moves++;
+  }
+  for (const h of households) {
+    for (const id of h.memberIds) {
+      const c = state.citizens.find((x) => x.id === id);
+      if (c) c.homeId = h.homeId;
+    }
   }
   return moves;
-}
-
-/** Free beds in operating houses. */
-export function freeHouseBeds(state: SimulationState, settlementId: number): number {
-  const s = housingStatus(state, settlementId);
-  return Math.max(0, s.houseBeds - s.housed);
 }
 
 /**

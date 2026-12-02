@@ -127,6 +127,8 @@ export const LABOUR_POLICY = {
   food: PolicyId.FoodProduction,
   wood: PolicyId.ResourceGathering,
   stone: PolicyId.ResourceGathering,
+  /** Gathering fuel for heating and cooking. */
+  firewood: PolicyId.ResourceGathering,
   exploration: PolicyId.ResourceGathering,
   /** Hauling materials to, and building, houses, stores, farms and camps. */
   construction: PolicyId.HousingConstruction,

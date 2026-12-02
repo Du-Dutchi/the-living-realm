@@ -4,6 +4,57 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-02 — Phase 6: Settlement survival
+
+### Added
+- Population (`population/`):
+  - Births, ageing on compressed lifespans, and old-age deaths.
+  - Households: founding couples, marriage, grown children moving out.
+  - Children (never work, eat less), working-age adults and elders (slower, less willing).
+  - Births depend on food, health, happiness, stability and warmth.
+  - Immigration of single adults or couples, gated by an empty house, seasonal food stores, stability and heating.
+  - Emigration from failing settlements.
+- Needs (`citizens/needs.ts`):
+  - New needs: thirst, warmth, shelter, social satisfaction and sickness, alongside hunger, energy and health.
+  - Citizens drink at wells and riverbanks, warm up by heated hearths at home, socialise at the hall, and stay in bed when ill.
+  - Survival needs are ranked when several are critical.
+  - Deaths by cause: starvation, dehydration, cold, illness, exhaustion, old age.
+- Seasons (`climate/`):
+  - Smoothly blended temperatures with a day/night swing.
+  - Seasons affect farm yields, wild-food yield and regrowth, walking speed, and hunger and thirst rates.
+  - Daily spoilage, reduced by granaries and by winter.
+  - Firewood burnt per occupied home, rising in winter, with timber as fallback fuel.
+  - Autumn stockpiling of food and firewood.
+- Firewood: a good and a gathering category, stored at the hall, warehouses and lumber camps.
+- Settlement metrics (`wellbeing/metrics.ts`):
+  - Measures food security, housing availability, public health, happiness, employment, productivity, population growth and stability.
+  - Kept as a daily history; stability gates growth and drives emigration.
+- Settlement tab (P): stability, wellbeing meters, population structure, growth, deaths by cause, newcomers and birth conditions, plus a history chart.
+- Citizen inspector: all eight needs, life stage, sex, household and spouse, and illness.
+- On the map: a seasonal tint (snowy winter), smaller children, and new activity icons.
+- The top bar shows firewood, temperature and stability.
+- 28 tests:
+  - climate and seasons;
+  - each need and its AI response;
+  - survival ranking;
+  - households, housing and lodging;
+  - births, old age, marriage, immigration and emigration gates;
+  - removal consistency;
+  - metric ranges;
+  - goods conservation (no duplication);
+  - first-year survival, bounded growth and determinism.
+
+### Changed
+- Housing is household-based: one family per house, single adults lodge together, and everyone else shelters in the hall. The planner counts households, keeps one spare house, and wants wells when homes are far from water.
+- Gathering demand for food and firewood follows seasonal stock targets.
+- Households keep a larder: citizens eat at home or at the nearest store.
+- Performance: settlement-wide demand is memoised per tick, and the nearest drinking spot is precomputed (2.5× faster AI).
+
+### Removed
+- `PLANNING.SPARE_BEDS` (replaced by `SPARE_HOUSES`).
+- `Citizen.age` as a fixed value (now derived from `birthTick`).
+- "Explored" from the top bar (still in the governance panel).
+
 ## [0.5.0] — 2026-12-02 — Phase 5: Autonomous settlement planning and construction
 
 ### Added

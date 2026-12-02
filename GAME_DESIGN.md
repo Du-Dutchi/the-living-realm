@@ -140,7 +140,39 @@ Each need gets an urgency, and the planner ranks them by urgency × the weight o
 
 **Paths emerge.** Every footstep wears the ground. Well-trodden routes become footpaths, which are quicker to walk and so attract more traffic, while forgotten ones grow over. Later the Infrastructure policy will upgrade busy footpaths into dirt and paved roads.
 
-## Current state (Phase 5)
+## Survival: people, needs and seasons
+
+**People live whole lives.**
+- Founders arrive as couples and single adults. Singles marry, couples raise children in a house of their own, and grown children move out.
+- Children play and eat, but never work. Elders slow down, rest more, and eventually die of old age.
+- Lifespans are compressed (four years per year of the calendar), so generations turn over within a session.
+
+**Needs drive behaviour.**
+- Citizens get hungry, thirsty, tired and cold, need shelter and company, and fall ill. They respond on their own: eating at home or the stores, drinking at a well or riverbank, resting, warming up by the hearth, gathering at the hall, staying in bed when sick.
+- When several needs are critical at once, they deal with the deadliest first: water, then food, then warmth.
+
+**The year turns.**
+- Spring is muddy, summer warm and thirsty, and autumn brings the best harvest. Winter is cold, snowbound, hungry and nearly barren: fields lie almost fallow and wild food stops regrowing.
+- Each home burns firewood every day, much more in winter, so autumn is for filling the granary and the woodpile. Stored food spoils, slowly in a granary and in the cold.
+
+**Growth has to be earned.**
+- Children are born only into homes with room, in a settlement with food, health, contentment, stability and warm hearths.
+- Newcomers come only to a free house in a stable, well-fed, warm settlement. Failing settlements lose households.
+- Growth therefore levels off where the land, the harvest and the woods can no longer support more people. No hard cap is needed.
+
+**Reading the settlement.**
+- Stability blends food security, housing, health, happiness, warmth and water.
+- The Settlement tab shows it with population structure, growth, causes of death and history. The player responds through policy, never by commanding people.
+
+## Current state (Phase 6)
+
+Everything from Phase 5, plus:
+- The life course, households and migration.
+- Seven needs, plus health, with autonomous responses.
+- Seasons, spoilage and firewood.
+- Settlement metrics, stability and the Settlement tab.
+
+## Previous state (Phase 5)
 
 Implemented:
 - Geographic world generation, and automatic founding with a communal hall.

@@ -10,7 +10,8 @@ import { BUILDING_DEFS } from '../config/buildings';
 import type { SimulationState } from '../core/types';
 import { GOOD_NAMES } from '../resources';
 import { getTask } from '../tasks';
-import { ACTIVITY_LABELS, OCCUPATION_LABELS, type Citizen, type DecisionRecord, type Skills } from './types';
+import { stageOf } from '../wellbeing/metrics';
+import { ACTIVITY_LABELS, LIFE_STAGE_LABELS, OCCUPATION_LABELS, type Citizen, type DecisionRecord, type LifeStage, type Skills } from './types';
 
 export * from './types';
 export { generateSettlers, idleAction } from './generate';
@@ -25,8 +26,19 @@ export interface CitizenView {
   readonly occupation: string;
   readonly activity: string;
   readonly activityKey: string;
+  readonly sex: 'female' | 'male';
+  readonly lifeStage: LifeStage;
+  readonly lifeStageLabel: string;
+  /** "Fowler household (4): Alys, Bertram, …" */
+  readonly household: string;
+  readonly partner: string | null;
+  readonly sick: boolean;
   readonly hunger: number;
+  readonly thirst: number;
   readonly energy: number;
+  readonly warmth: number;
+  readonly shelter: number;
+  readonly social: number;
   readonly health: number;
   readonly happiness: number;
   readonly speed: number;
@@ -60,6 +72,17 @@ export interface CitizenView {
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 
+function householdText(state: SimulationState, c: Citizen): string {
+  const h = state.households.find((x) => x.id === c.householdId);
+  if (!h) return 'None';
+  const names = h.memberIds
+    .map((id) => state.citizens.find((x) => x.id === id))
+    .filter((x): x is Citizen => x !== undefined)
+    .map((x) => x.name.split(' ')[0])
+    .join(', ');
+  return `${h.family} household (${h.memberIds.length}): ${names}`;
+}
+
 export function describeCitizen(state: SimulationState, c: Citizen, tick: number): CitizenView {
   const home = state.buildings.find((b) => b.id === c.homeId);
   const task = getTask(state.board, c.action.taskId);
@@ -71,7 +94,17 @@ export function describeCitizen(state: SimulationState, c: Citizen, tick: number
   return {
     id: c.id,
     name: c.name,
-    age: c.age,
+    age: Math.floor(c.age),
+    sex: c.sex,
+    lifeStage: stageOf(c),
+    lifeStageLabel: LIFE_STAGE_LABELS[stageOf(c)],
+    household: householdText(state, c),
+    partner: state.citizens.find((x) => x.id === c.partnerId)?.name ?? null,
+    sick: c.sickTicks > 0,
+    thirst: r1(c.thirst),
+    warmth: r1(c.warmth),
+    shelter: r1(c.shelter),
+    social: r1(c.social),
     occupation: OCCUPATION_LABELS[c.occupation],
     activity: ACTIVITY_LABELS[c.activity],
     activityKey: c.activity,

@@ -48,6 +48,9 @@ See ARCHITECTURE.md for detail. The rules that must never be broken:
 - **Needs must count projects in progress** (planned and under construction), so the planner never answers the same shortage twice.
 - **Stock that is reserved is not available.** Use `availableGood` (stockpile minus reservations) whenever deciding whether goods can be used.
 - **Footprint changes invalidate routes through them** (`paths.invalidateTiles`); cost-only changes such as footpaths rely on cache expiry.
+- **Remove citizens only through `population.removeCitizen`** (death or departure) so tasks, cargo, households, partners and counters stay consistent.
+- **Every stock change goes through the ledger** (`depositGoods`, `consumeGoods`, `recordUse`; `takeGoods`/`returnGoods` only for hauling transfers). The conservation test (stock + in-transit = start + produced − consumed) must keep passing.
+- **Seasonal values are per-season tables in `config/balance.ts`**, read with `bySeason(table, tick)`. Never branch on season names in systems.
 - **Policies are data.** Add or change policies in `policies/registry.ts` (`POLICY_DEFS`, `LABOUR_POLICY`); gate them on a `Feature` and flip it on in `IMPLEMENTED_FEATURES` only when the system exists. The AI must read `state.policies.effective` (eased), never raw slider values, so changes stay gradual. Normalise over available policies only.
 
 ## Coding standards

@@ -62,8 +62,9 @@
 | `exploration/` | 🟡 basic | Explored grid, reveal, frontier fraction, scout target selection |
 | `economy/` | 🟡 | Reservations and available stock, store selection, capacities, housing and water, tools, farm yield, `ProductionSystem` (operate jobs, tool wear). Trade and treasury later |
 | `logistics/` | ⬜ | Per-building inventories and carting between stores |
-| `population/` | 🟡 | `ImmigrationSystem` (newcomers when beds, food and mood allow). Births, ageing later |
-| `wellbeing/` | ⬜ | Health and happiness |
+| `population/` | ✅ | Households (`households.ts`), `PopulationSystem` (ageing, old age, marriage, leaving home, births, emigration, immigration), `removeCitizen` |
+| `climate/` | ✅ | Temperature, seasonal tables, `ClimateSystem` (wild-food regrowth, spoilage, heating fuel) |
+| `wellbeing/` | ✅ metrics | `MetricsSystem`: daily settlement metrics, stability, history, counters (needs themselves live in `citizens/needs.ts`) |
 | `technology/` | ⬜ | Knowledge and unlocks |
 | `events/` | ⬜ | Seasonal and random world events |
 
@@ -198,6 +199,23 @@ The grid's entry cost is terrain cost × `FOOTPATHS.COST_FACTOR[level]`, and `Pa
 
 `BuildingRenderer` keeps one image (`building-<type>`, procedurally painted in `tiles/buildings.ts`) plus one Graphics overlay per building. It redraws only when stage, progress (2 % steps), deliveries or wear change. A footpath tilemap layer sits between terrain and resource overlays and is diffed on `mapRevision`.
 
+## Settlement survival (Phase 6)
+
+Tick order: `Policy → Needs → SettlementPlanner → Construction → Production → TaskPlanner → CitizenAI → CitizenActions → Footpaths → Climate → Population → Ledger → Metrics`.
+
+- **Needs** (every tick) update all seven needs, plus health and sickness, and remove the dead through `population.removeCitizen`. That keeps tasks, cargo, households, partners and counters consistent.
+- **Climate** runs daily (tick ≡ 1): regrowth, spoilage (recorded in `ledger.spoiled`), and the firewood burn, which sets `settlement.heating`.
+- **Population** runs daily (tick ≡ 50): ageing, then old age, marriages, leaving home, births, emigration, immigration, and finally `assignHousing`.
+- **Ledger** closes the day (tick ≡ 0), then **Metrics** takes its daily reading. Each tick, Metrics also counts employment (working vs idle working-age ticks).
+
+**Households** are state (`state.households`), with every member referencing its household. Housing assignment works per household: families get a house of their own, single adults lodge together up to a house's beds, and anyone else uses the hall.
+
+**AI** gains drink, warm and socialise options. Children skip work and exploration. Critical needs carry a survival rank, and `needsCriticalAttention` interrupts only lower-ranked actions. Settlement-wide demand values are memoised per tick while the AI system runs.
+
+**Static analysis** (`services.analysis`) adds `drinkingSpots` and `nearestDrinkingSpot` (a multi-source BFS over the map), so finding water costs O(1).
+
+**Conservation invariant:** stock + in-transit = start + produced − consumed for every good at all times. Spoilage, fuel, tools wear, eating, crafting inputs and construction use all go through the ledger. A test asserts this daily.
+
 ## Key decisions
 
 1. **Headless engine enforced by the compiler.** `tsconfig.engine.json` compiles `src/engine` with only the ES library — any DOM/Node/Phaser reference fails `npm run typecheck`. This keeps the path to a Web Worker open.
@@ -225,10 +243,16 @@ The grid's entry cost is terrain cost × `FOOTPATHS.COST_FACTOR[level]`, and `Pa
 23. **Needs count projects in progress**, so the planner reacts to shortages exactly once. A hard project limit from policy and one plan per pass stop runaway building.
 24. **Footpaths are an emergent cost layer, not a construction**, so they need no planner. Road levels above footpath are reserved for the Infrastructure system, and the decay logic never touches them.
 25. **Cache expiry instead of flushing.** Cost changes are spread across route refreshes, which keeps the cache hit rate high while still letting traffic follow new paths.
+26. **Compressed lifespans, real calendar.** Ageing runs four times faster than the calendar, so generations matter within a session, while seasons and food stay on the real clock.
+27. **Housing is per household.** Families need their own house, singles lodge together. That keeps room for children, keeps the house count (and winter fuel) sensible, and gives marriage a real effect on housing.
+28. **Growth is gated, not capped.** Births and arrivals depend on food, housing, warmth and stability, so the settlement levels off where its land and fuel give out. The 150-person cap is only a safety net.
+29. **Survival needs are ranked** (water > food > warmth > rest), and interrupts respect the rank, so simultaneous emergencies are resolved instead of thrashing.
 
 ## Known limitations
 
-- No births or ageing yet; growth is by immigration only.
+- Lifespans are compressed (4 years per calendar year); there's no infant care, inheritance or schooling yet.
+- Illness doesn't spread between people; there's no diet variety.
+- Households keep a larder abstractly (food is drawn from the pooled stock at home).
 - Storage is pooled: goods are dropped at the nearest store, but there's no carting between stores, and a workshop draws inputs from the pool without fetching them.
 - The planner never demolishes or relocates. A dropped plan is retried only when the need comes back.
 - Footpaths never become roads yet (the level and upgrade API exist).

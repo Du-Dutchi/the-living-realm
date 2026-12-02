@@ -15,12 +15,14 @@ import type { TilePoint } from '../world/WorldMap';
 export interface Ledger {
   /** Goods deposited into storage since founding. */
   readonly produced: Stockpile;
-  /** Goods taken out of storage (eaten, used) since founding. */
+  /** Goods taken out of storage (eaten, used, burnt, spoiled) since founding. */
   readonly consumed: Stockpile;
+  /** The part of `consumed` lost to spoilage. */
+  readonly spoiled: Stockpile;
   /** Totals at the start of the current day. */
-  dayStart: { produced: Stockpile; consumed: Stockpile };
+  dayStart: { produced: Stockpile; consumed: Stockpile; spoiled: Stockpile };
   /** Net movement during the last complete day, or null before day one ends. */
-  yesterday: { produced: Stockpile; consumed: Stockpile } | null;
+  yesterday: { produced: Stockpile; consumed: Stockpile; spoiled: Stockpile } | null;
 }
 
 export interface Settlement {
@@ -34,6 +36,8 @@ export interface Settlement {
   readonly stockpile: Stockpile;
   /** When the last newcomer arrived (null: none yet). */
   lastArrivalTick: number | null;
+  /** 0..1: how much of yesterday's firewood need was met (warmth at home scales with it). */
+  heating: number;
   readonly ledger: Ledger;
 }
 
@@ -53,10 +57,12 @@ export function foundSettlement(id: number, center: TilePoint, rng: Rng, tick = 
     storageBuildingId: null,
     stockpile: { ...SETTLERS.STARTING_STOCKPILE },
     lastArrivalTick: null,
+    heating: 1,
     ledger: {
       produced: emptyStockpile(),
       consumed: emptyStockpile(),
-      dayStart: { produced: emptyStockpile(), consumed: emptyStockpile() },
+      spoiled: emptyStockpile(),
+      dayStart: { produced: emptyStockpile(), consumed: emptyStockpile(), spoiled: emptyStockpile() },
       yesterday: null,
     },
   };
@@ -112,8 +118,12 @@ export class LedgerSystem implements SimSystem {
     if (tick % TIME.TICKS_PER_DAY !== 0) return;
     for (const s of state.settlements) {
       const l = s.ledger;
-      l.yesterday = { produced: diff(l.produced, l.dayStart.produced), consumed: diff(l.consumed, l.dayStart.consumed) };
-      l.dayStart = { produced: { ...l.produced }, consumed: { ...l.consumed } };
+      l.yesterday = {
+        produced: diff(l.produced, l.dayStart.produced),
+        consumed: diff(l.consumed, l.dayStart.consumed),
+        spoiled: diff(l.spoiled, l.dayStart.spoiled),
+      };
+      l.dayStart = { produced: { ...l.produced }, consumed: { ...l.consumed }, spoiled: { ...l.spoiled } };
     }
   }
 }

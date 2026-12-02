@@ -1,7 +1,9 @@
 import type { Building, BuildingType } from '../buildings';
 import type { PathNetwork } from '../infrastructure';
 import type { PlanningState } from '../planning/state';
-import type { Citizen } from '../citizens/types';
+import type { Citizen, DeathCause } from '../citizens/types';
+import type { Household } from '../population/households';
+import type { MetricsState, SettlementMetrics } from '../wellbeing/metrics';
 import type { PathService } from '../pathfinding';
 import type { PolicyId, PolicyState, PresetId } from '../policies';
 import type { Stockpile } from '../resources';
@@ -28,6 +30,9 @@ export interface SimulationState {
   /** Building id occupying each tile (0 = free). Same indexing as the world. */
   readonly occupancy: Int32Array;
   readonly citizens: Citizen[];
+  readonly households: Household[];
+  /** Daily settlement metrics, history and counters. */
+  readonly metrics: MetricsState;
   readonly board: TaskBoard;
   readonly policies: PolicyState;
   /** 1 = tile has been seen by a citizen. */
@@ -52,6 +57,10 @@ export interface SimServices {
 export interface WorldAnalysis {
   /** 4-neighbour tiles to the nearest fresh water (65535 = none). */
   readonly freshWaterDistance: Uint16Array;
+  /** Walkable land tiles beside fresh water near the settlement, where people can drink. */
+  readonly drinkingSpots: readonly number[];
+  /** For every tile, the index of the nearest drinking spot (−1 if none). */
+  readonly nearestDrinkingSpot: Int32Array;
 }
 
 export interface TickContext {
@@ -89,6 +98,10 @@ export interface SimSnapshot {
   /** Operating buildings and active projects (full detail: Simulation.getDevelopmentReport). */
   readonly buildings: number;
   readonly projects: number;
+  /** Air temperature now (°C). */
+  readonly temperature: number;
+  /** Latest daily metrics (null before the first day ends). */
+  readonly metrics: SettlementMetrics | null;
 }
 
 export interface SimEvents {
@@ -97,7 +110,11 @@ export interface SimEvents {
   /** The clock had to drop ticks because the machine fell behind. */
   overload: { droppedMs: number };
   /** A citizen died. */
-  citizenDied: { id: number; name: string; cause: 'starvation' | 'exhaustion' };
+  citizenDied: { id: number; name: string; cause: DeathCause };
+  /** A child was born. */
+  citizenBorn: { id: number; name: string; motherId: number };
+  /** A citizen emigrated. */
+  citizenLeft: { id: number; name: string };
   /** A policy changed. */
   policyChanged: { values: Readonly<Record<PolicyId, number>>; presetId: PresetId | null };
   /** The settlement planner decided to build something. */

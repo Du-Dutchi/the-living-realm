@@ -33,7 +33,8 @@ import { CONSTRUCTION, SETTLERS, TIME } from '../config/balance';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { assignHousing, availableGood } from '../economy';
 import { logPlanning } from '../planning/state';
-import { ALL_GOODS } from '../resources';
+import { ALL_GOODS, ResourceType } from '../resources';
+import { clearTile } from '../world/mutate';
 import { recordUse, returnGoods } from '../settlements';
 import { postJob, removeOpenTasksFor, type WorkTask } from '../tasks';
 import { TERRAIN_INFO, type Terrain } from '../world/terrain';
@@ -51,7 +52,7 @@ export function siteStillFree(state: SimulationState, b: Building): boolean {
       const i = y * world.width + x;
       if (occupancy[i] !== 0) return false;
       if (!TERRAIN_INFO[world.terrain[i] as Terrain].walkable) return false;
-      if (world.resource[i] !== 0) return false;
+      if (world.resource[i] !== ResourceType.None && world.resource[i] !== ResourceType.WildFood) return false;
     }
   }
   return true;
@@ -74,6 +75,7 @@ export function reserveSite(state: SimulationState, b: Building): boolean {
   if (!siteStillFree(state, b) || !canReserve(state, b)) return false;
   const { world, occupancy } = state;
   stampFootprint(occupancy, world.width, world.height, b);
+  for (let y = b.y; y < b.y + b.height; y++) for (let x = b.x; x < b.x + b.width; x++) clearTile(state, y * world.width + x);
   const access = findAccessTile(b, (x, y) => isWalkable(world, x, y), occupancy, world.width);
   if (!access) {
     // Would be sealed in: undo.

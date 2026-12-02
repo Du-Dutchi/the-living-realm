@@ -190,7 +190,15 @@ describe('development needs', () => {
     const before = needOf(sim, BuildingType.House);
     expect(before?.urgency).toBeGreaterThan(0.5);
     expect(before?.reason).toMatch(/communal hall/);
-    for (let n = 0; n < 3; n++) plan(sim, BuildingType.House); // 12 beds for 12 citizens
+    // Families need a house each; single adults lodge four to a house.
+    let planned = 0;
+    while (/communal hall/.test(needOf(sim, BuildingType.House)?.reason ?? '') && planned < 12) {
+      plan(sim, BuildingType.House);
+      planned++;
+    }
+    const households = sim.state.households.length;
+    expect(planned).toBeGreaterThan(0);
+    expect(planned).toBeLessThanOrEqual(households);
     expect(needOf(sim, BuildingType.House)?.reason ?? '').not.toMatch(/communal hall/);
   });
 
@@ -281,9 +289,11 @@ describe('construction process', () => {
     expect(workBeforeDelivery).toBe(0); // no building before everything arrived
     expect(completed).toBe(true);
     expect(house.construction).toBeNull();
-    // The new house is lived in.
-    expect(sim.state.citizens.filter((c) => c.homeId === house.id).length).toBe(BUILDING_DEFS.house.housing);
-    expect(housingStatus(sim.state, s.id).housed).toBeGreaterThanOrEqual(4);
+    // The new house is lived in, by one family or by lodgers, within its beds.
+    const residents = sim.state.citizens.filter((c) => c.homeId === house.id);
+    expect(residents.length).toBeGreaterThan(0);
+    expect(residents.length).toBeLessThanOrEqual(BUILDING_DEFS.house.housing);
+    expect(housingStatus(sim.state, s.id).housed).toBe(residents.length);
   });
 
   it('never lets reservations exceed what is in storage', () => {
@@ -306,9 +316,9 @@ describe('construction process', () => {
         const projects = sim.state.buildings.filter((b) => isProject(b)).length;
         expect(projects).toBeLessThanOrEqual(PLANNING.PROJECTS_MAX);
       }
+      // Never more houses than households, plus the spare and those started this round.
       const houses = sim.state.buildings.filter((b) => b.type === 'house').length;
-      const pop = sim.state.citizens.length;
-      expect(houses * BUILDING_DEFS.house.housing).toBeLessThanOrEqual(pop + PLANNING.SPARE_BEDS + BUILDING_DEFS.house.housing);
+      expect(houses).toBeLessThanOrEqual(sim.state.households.length + PLANNING.SPARE_HOUSES + PLANNING.PROJECTS_MAX);
     }
   });
 

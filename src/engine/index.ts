@@ -1,5 +1,5 @@
 /** Public surface of the simulation engine. Hosts import from here only. */
-export { Simulation, type SimulationOptions, type TileDetails } from './core/Simulation';
+export { Simulation, type SettlementReport, type SimulationOptions, type TileDetails } from './core/Simulation';
 export { SIM_SPEEDS, isSimSpeed, type SimSpeed } from './core/SimulationClock';
 export { tickToCalendar, formatCalendar, type CalendarDate } from './core/calendar';
 export type { SimSnapshot, SimulationState, SimEvents } from './core/types';
@@ -21,6 +21,8 @@ export {
 } from './buildings';
 export { PathLevel, PATH_LEVEL_NAMES } from './infrastructure';
 export type { DevelopmentNeed } from './planning';
+export type { MetricsSample, SettlementMetrics } from './wellbeing/metrics';
+export { LIFE_STAGE_LABELS, type DeathCause, type LifeStage } from './citizens';
 export type { BuildingCount, DevelopmentReport, ProjectView } from './planning/report';
 export {
   Activity,

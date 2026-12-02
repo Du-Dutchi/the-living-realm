@@ -28,7 +28,7 @@ export interface GameStore {
   setGovernanceTab: (tab: GovernanceTab) => void;
 }
 
-export type GovernanceTab = 'policies' | 'development';
+export type GovernanceTab = 'policies' | 'development' | 'settlement';
 
 export const useGameStore = create<GameStore>()((set) => ({
   snapshot: null,

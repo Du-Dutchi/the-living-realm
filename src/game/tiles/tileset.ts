@@ -311,6 +311,30 @@ export function createActivityIconsCanvas(activities: readonly string[]): { canv
         o(2, 5, 7, 2, '#3a3532'); o(4, 7, 3, 2, '#3a3532'); o(3, 9, 5, 1, '#3a3532'); o(2, 4, 6, 1, '#6e6660');
         o(7, 2, 1, 1, '#f2c45a'); o(8, 1, 1, 1, '#e08a50');
         break;
+      case 'collecting_firewood':
+        // Bundle of sticks.
+        o(2, 6, 7, 1, '#8a5a2a'); o(2, 4, 7, 1, '#9a6a34'); o(2, 8, 7, 1, '#7a4f1c'); o(4, 3, 1, 7, '#c9a46a'); o(7, 3, 1, 7, '#c9a46a');
+        break;
+      case 'drinking':
+        // Cup of water.
+        o(3, 3, 5, 6, '#9aa0a6'); o(4, 4, 3, 3, '#3a86c6'); o(8, 4, 1, 3, '#9aa0a6');
+        break;
+      case 'warming':
+        // Flame.
+        o(4, 2, 2, 2, '#f2c45a'); o(3, 4, 4, 3, '#e08a50'); o(4, 5, 2, 2, '#f2c45a'); o(2, 8, 7, 1, '#6a4426');
+        break;
+      case 'socialising':
+        // Two heads.
+        o(2, 3, 3, 3, '#c98a5a'); o(6, 3, 3, 3, '#c98a5a'); o(2, 7, 3, 2, '#3a6ea8'); o(6, 7, 3, 2, '#c0394a');
+        break;
+      case 'playing':
+        // Ball.
+        o(3, 3, 5, 5, '#c0394a'); o(4, 4, 2, 1, '#ffffff');
+        break;
+      case 'sick':
+        // Red cross.
+        o(4, 2, 3, 7, '#c0394a'); o(2, 4, 7, 3, '#c0394a');
+        break;
       case 'resting':
         o(2, 6, 3, 1, '#3a6ea8'); o(4, 5); o(3, 4, 2, 1, '#3a6ea8');
         o(6, 2, 3, 1, '#3a6ea8'); o(7, 3); o(6, 4, 3, 1, '#3a6ea8');

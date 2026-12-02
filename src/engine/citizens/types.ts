@@ -16,6 +16,12 @@ export const Activity = {
   Constructing: 'constructing',
   Farming: 'farming',
   Crafting: 'crafting',
+  CollectingFirewood: 'collecting_firewood',
+  Drinking: 'drinking',
+  Warming: 'warming',
+  Socialising: 'socialising',
+  Playing: 'playing',
+  Sick: 'sick',
 } as const;
 export type Activity = (typeof Activity)[keyof typeof Activity];
 export const ALL_ACTIVITIES = Object.values(Activity) as readonly Activity[];
@@ -34,12 +40,19 @@ export const ACTIVITY_LABELS: Readonly<Record<Activity, string>> = {
   constructing: 'Constructing',
   farming: 'Tending the fields',
   crafting: 'Crafting tools',
+  collecting_firewood: 'Collecting firewood',
+  drinking: 'Drinking',
+  warming: 'Warming by the fire',
+  socialising: 'Socialising',
+  playing: 'Playing',
+  sick: 'Sick in bed',
 };
 
 export const WORK_ACTIVITY: Readonly<Record<GatherCategory, Activity>> = {
   food: Activity.GatheringFood,
   wood: Activity.ChoppingWood,
   stone: Activity.GatheringStone,
+  firewood: Activity.CollectingFirewood,
 };
 
 export const Occupation = {
@@ -69,6 +82,7 @@ export const OCCUPATION_FOR_CATEGORY: Readonly<Record<LabourCategory, Occupation
   food: Occupation.Forager,
   wood: Occupation.Woodcutter,
   stone: Occupation.StoneGatherer,
+  firewood: Occupation.Woodcutter,
   exploration: Occupation.Scout,
   construction: Occupation.Builder,
   infrastructure: Occupation.Builder,
@@ -91,6 +105,7 @@ export const SKILL_FOR_CATEGORY: Readonly<Record<GatherCategory, keyof Skills>> 
   food: 'foraging',
   wood: 'woodcutting',
   stone: 'mining',
+  firewood: 'woodcutting',
 };
 
 /** Skill used for each kind of labour (hauling uses none). */
@@ -98,6 +113,7 @@ export const SKILL_FOR_LABOUR: Readonly<Record<LabourCategory, keyof Skills>> = 
   food: 'foraging',
   wood: 'woodcutting',
   stone: 'mining',
+  firewood: 'woodcutting',
   exploration: 'scouting',
   construction: 'building',
   infrastructure: 'building',
@@ -119,7 +135,19 @@ export interface Inventory {
  * build: a shift of labour on a construction or repair site.
  * operate: a shift at a farm or workshop, then carry the output to storage.
  */
-export type ActionKind = 'work' | 'haul' | 'build' | 'operate' | 'eat' | 'forage_eat' | 'rest' | 'explore' | 'idle';
+export type ActionKind =
+  | 'work'
+  | 'haul'
+  | 'build'
+  | 'operate'
+  | 'eat'
+  | 'forage_eat'
+  | 'drink'
+  | 'warm'
+  | 'socialise'
+  | 'rest'
+  | 'explore'
+  | 'idle';
 
 /**
  * Stages of an action. Travel stages follow `path`; timed stages count
@@ -134,6 +162,9 @@ export type ActionPhase =
   | 'to_storage'
   | 'depositing'
   | 'eating'
+  | 'drinking'
+  | 'warming'
+  | 'socialising'
   | 'resting'
   | 'idling'
   | 'done';
@@ -196,19 +227,50 @@ export interface CitizenStats {
   delivered: number;
 }
 
+export type Sex = 'female' | 'male';
+export type LifeStage = 'child' | 'adult' | 'elder';
+
+export const LIFE_STAGE_LABELS: Readonly<Record<LifeStage, string>> = { child: 'Child', adult: 'Adult', elder: 'Elder' };
+
+/** Why someone died. */
+export type DeathCause = 'starvation' | 'dehydration' | 'cold' | 'illness' | 'exhaustion' | 'old age';
+
 export interface Citizen {
   readonly id: number;
-  readonly name: string;
-  readonly age: number;
+  /** Given name + family name (changes on marriage). */
+  name: string;
+  readonly sex: Sex;
+  /** Tick of birth (negative for founders born before the settlement). */
+  readonly birthTick: number;
+  /** Age in years (updated daily from birthTick; see POPULATION.AGE_YEARS_PER_YEAR). */
+  age: number;
   readonly settlementId: number;
-  /** Building the citizen lives and rests in. */
+  /** Household the citizen belongs to. */
+  householdId: number | null;
+  /** Building the citizen lives and rests in (shared by the household), or null if homeless. */
   homeId: number | null;
+  readonly motherId: number | null;
+  readonly fatherId: number | null;
+  /** Spouse, if married. */
+  partnerId: number | null;
 
-  // Needs (see NEEDS in balance.ts)
+  // Needs (see NEEDS and WELLBEING in balance.ts)
+  /** 0 = full … 100 = starving. */
   hunger: number;
+  /** 0 = quenched … 100 = parched. */
+  thirst: number;
+  /** 100 = rested … 0 = exhausted. */
   energy: number;
+  /** 100 = warm … 0 = freezing. */
+  warmth: number;
+  /** 100 = well housed … 0 = sleeping rough. */
+  shelter: number;
+  /** 100 = content … 0 = lonely. */
+  social: number;
   health: number;
   happiness: number;
+  /** Ticks of illness left (0 = healthy). */
+  sickTicks: number;
 
   /** Base walking speed, tiles per second. */
   readonly speed: number;

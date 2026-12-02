@@ -32,7 +32,7 @@ import { PLANNING } from '../config/balance';
 import type { Rng } from '../core/rng';
 import type { SimulationState, WorldAnalysis } from '../core/types';
 import { PathLevel } from '../infrastructure';
-import { RESOURCE_FOR_CATEGORY } from '../resources';
+import { RESOURCE_FOR_CATEGORY, ResourceType } from '../resources';
 import { TERRAIN_INFO, Terrain } from '../world/terrain';
 import type { TilePoint } from '../world/WorldMap';
 
@@ -160,7 +160,9 @@ export function evaluateSite(ctx: SiteContext, type: BuildingType, centre: TileP
       if (x < 1 || y < 1 || x >= world.width - 1 || y >= world.height - 1) return null;
       const i = y * world.width + x;
       const terrain = world.terrain[i] as Terrain;
-      if (explored[i] !== 1 || occupancy[i] !== 0 || world.resource[i] !== 0) return null;
+      // Bushes can be cleared; timber and deposits cannot be built over.
+      if (explored[i] !== 1 || occupancy[i] !== 0) return null;
+      if (world.resource[i] !== ResourceType.None && world.resource[i] !== ResourceType.WildFood) return null;
       if (!TERRAIN_INFO[terrain].walkable || !req.allowed.includes(terrain)) return null;
       if ((world.buildSuitability[i] as number) < req.minSuitability) return null;
       suitability += world.buildSuitability[i] as number;

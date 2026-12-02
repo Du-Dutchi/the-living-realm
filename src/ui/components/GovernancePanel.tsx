@@ -2,6 +2,7 @@ import { POLICY_PRESETS, WORKFORCE_BUCKET_LABELS, type GovernanceReport, type Wo
 import { useGameSession } from '../../app/GameSession';
 import { useGameStore } from '../../state/gameStore';
 import { DevelopmentView } from './DevelopmentView';
+import { SettlementView } from './SettlementView';
 
 const BUCKET_COLOURS: Readonly<Record<WorkforceBucket, string>> = {
   food_production: '#c0394a',
@@ -128,12 +129,31 @@ export function GovernancePanel() {
         >
           Development
         </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'settlement'}
+          className={`gov-tab ${tab === 'settlement' ? 'is-active' : ''}`}
+          onClick={() => setTab('settlement')}
+          title="Settlement wellbeing and population (P)"
+        >
+          Settlement
+        </button>
       </div>
       <button type="button" className="btn btn--small" onClick={toggle} aria-label="Collapse governance panel" title="Collapse">
         ▾
       </button>
     </div>
   );
+
+  if (tab === 'settlement') {
+    return (
+      <section className="governance panel" aria-label="Settlement">
+        {header}
+        <SettlementView />
+      </section>
+    );
+  }
 
   if (tab === 'development') {
     return (

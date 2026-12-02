@@ -58,24 +58,32 @@ Phases are ordered; scope inside each will be refined as we go.
 - [x] Housing, water and happiness effects; immigration
 - [x] Organic footpaths from traffic (road levels ready)
 
-## Phase 5.5 — Growth and wellbeing
-- [ ] Births, ageing, households and emigration
-- [ ] Health (disease, diet variety) and happiness with real behavioural effects
+## Phase 6 — Settlement survival ✅ (v0.6.0)
+- [x] Births, ageing, deaths, households, children and elders, working-age population
+- [x] Growth driven by food, housing, health, happiness, stability and warmth; immigration and emigration
+- [x] Needs: hunger, thirst, energy, shelter, warmth, health, social satisfaction; sickness
+- [x] Seasons: temperature, farming, wild food, movement, needs; spoilage; firewood and winter stockpiling
+- [x] Settlement metrics and stability; growth bounded by land, food, fuel and stability
+- [x] Extended balance soaks (up to 400 days) with fixes recorded in BALANCE.md
+
+## Phase 6.5 — Wellbeing depth
+- [ ] Diet variety, contagion between neighbours, healers
+- [ ] Happiness with stronger behavioural effects (work pace, unrest)
 - [ ] Planner: demolition/relocation, district zoning hints, per-settlement overrides
 
-## Phase 6 — Economy and logistics
+## Phase 7 — Economy and logistics
 - [ ] Per-building inventories and carting between stores (replace pooled storage)
 - [ ] Infrastructure policy builds dirt and paved roads along footpaths; bridges
 - [ ] Longer production chains (planks, flour, bread); winter fuel
 - [ ] Economy overview and treasury/taxation
 
-## Phase 7 — The wider realm
+## Phase 8 — The wider realm
 - [ ] Fog of war, scouting, exploration
 - [ ] Expansion proposals and new settlements; inter-settlement trade
 - [ ] Technology/knowledge
 - [ ] Events: weather, fire, disease, bandits, merchants; security as a need
 
-## Phase 8 — Persistence, polish and scale
+## Phase 9 — Persistence, polish and scale
 - [ ] IndexedDB save/load with versioned migrations; autosave
 - [ ] Simulation in a Web Worker
 - [ ] Larger worlds (512²+) with tilemap chunk streaming

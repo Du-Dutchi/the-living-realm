@@ -56,7 +56,7 @@ export class SettlementPlannerSystem implements SimSystem {
     if (tick % PLANNING.INTERVAL_TICKS !== 0 || tick === 0) return;
 
     for (const settlement of state.settlements) {
-      const needs = prioritise(state.policies, assessNeeds(state, settlement.id, ctx.services.analysis));
+      const needs = prioritise(state.policies, assessNeeds(state, settlement.id, ctx.services.analysis, tick));
       const limit = projectLimit(state.policies.effective[PolicyId.HousingConstruction]);
       const active = activeProjects(state.buildings, settlement.id).length;
       state.planning.lastAssessedTick = tick;

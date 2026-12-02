@@ -21,6 +21,13 @@ type PanKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', 
 
 /** How often (ms) the map layers re-sync with world changes. */
 const MAP_SYNC_INTERVAL_MS = 250;
+/** Seasonal map tint: spring, summer, autumn, winter. */
+const SEASON_TINTS = [
+  { colour: 0xffffff, alpha: 0 },
+  { colour: 0xfff0a0, alpha: 0.05 },
+  { colour: 0xff9a3a, alpha: 0.09 },
+  { colour: 0xe8f0ff, alpha: 0.3 },
+] as const;
 /** Screen-pixel radius for clicking a citizen. */
 const PICK_RADIUS_PX = 12;
 /** A press that moves less than this is a click, not a drag. */
@@ -35,6 +42,8 @@ export class WorldScene extends Phaser.Scene {
   private keys: PanKeys | null = null;
   private cameraController: CameraController | null = null;
   private citizens: CitizenRenderer | null = null;
+  private seasonTint: Phaser.GameObjects.Rectangle | null = null;
+  private tintAlpha = 0;
   private buildings: BuildingRenderer | null = null;
   private readonly unsubscribers: Array<() => void> = [];
   private hoveredIndex = -1;
@@ -63,6 +72,11 @@ export class WorldScene extends Phaser.Scene {
     this.createMapLayers();
     this.buildings = new BuildingRenderer(this, this.simulation);
     this.buildings.update();
+    const { world } = this.simulation.state;
+    this.seasonTint = this.add
+      .rectangle(0, 0, world.width * TILE_SIZE, world.height * TILE_SIZE, 0xffffff, 0)
+      .setOrigin(0, 0)
+      .setDepth(25);
     this.drawSettlementLabels();
     this.citizens = new CitizenRenderer(this, this.simulation);
     this.citizens.update(null);
@@ -93,6 +107,7 @@ export class WorldScene extends Phaser.Scene {
       this.syncMapLayers();
     }
     this.buildings?.update();
+    this.updateSeasonTint(deltaMs);
     this.citizens?.update(useGameStore.getState().selectedCitizenId);
   }
 
@@ -185,6 +200,17 @@ export class WorldScene extends Phaser.Scene {
         this.fogLayer?.removeTileAt(x, y);
       }
     }
+  }
+
+  /** Eases a whole-map tint towards the season's: spring none, summer warm, autumn amber, winter snow. */
+  private updateSeasonTint(deltaMs: number): void {
+    const tint = this.seasonTint;
+    if (!tint) return;
+    const season = useGameStore.getState().snapshot?.calendar.seasonIndex ?? 0;
+    const target = SEASON_TINTS[season] ?? SEASON_TINTS[0];
+    if (!target) return;
+    this.tintAlpha += (target.alpha - this.tintAlpha) * Math.min(1, deltaMs / 2000);
+    tint.setFillStyle(target.colour, this.tintAlpha);
   }
 
   private drawSettlementLabels(): void {

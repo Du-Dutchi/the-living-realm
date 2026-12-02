@@ -6,7 +6,9 @@
  * Every step onto a new tile is recorded as foot traffic (footpaths).
  */
 import { BUILDING_DEFS, BuildingStage, fullyDelivered, outstanding, type Building } from '../buildings';
-import { AI, CONSTRUCTION, NEEDS, WORK } from '../config/balance';
+import { AI, CLIMATE, CONSTRUCTION, NEEDS, POPULATION, WELLBEING, WORK } from '../config/balance';
+import { bySeason } from '../climate';
+import { stageOf } from '../wellbeing/metrics';
 import { finishConstructionWork, settleCargo } from '../construction';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { canCraft, farmYield, nearestStore, settlementCapacity, toolSpeed } from '../economy';
@@ -50,9 +52,19 @@ export function storagePoint(state: SimulationState, settlementId: number): Tile
   return storage?.access ?? null;
 }
 
-/** Where a citizen goes to eat: the nearest food store (granary or hall). */
+/**
+ * Where a citizen goes to eat: home (households keep a larder stocked from the
+ * communal stores) or the nearest food store (granary or hall), whichever is
+ * nearer. Food always comes out of the pooled stockpile.
+ */
 export function foodPoint(state: SimulationState, c: Citizen): TilePoint | null {
-  return nearestStore(state, c.settlementId, tileOf(c), 'food')?.access ?? storagePoint(state, c.settlementId);
+  const here = tileOf(c);
+  const store = nearestStore(state, c.settlementId, here, 'food')?.access ?? storagePoint(state, c.settlementId);
+  const home = state.buildings.find((b) => b.id === c.homeId && b.type !== 'communal_hall')?.access ?? null;
+  if (!home) return store;
+  if (!store) return home;
+  const d = (p: TilePoint): number => Math.max(Math.abs(p.x - here.x), Math.abs(p.y - here.y));
+  return d(home) <= d(store) ? home : store;
 }
 
 /** Where a citizen drops a good: the nearest operating store that takes it. */
@@ -124,8 +136,17 @@ export function beginAction(c: Citizen, plan: ActionPlan, ctx: TickContext): boo
       break;
     }
     case 'eat':
+    case 'warm':
     case 'rest': {
-      const point = plan.kind === 'rest' ? homePoint(state, c) : foodPoint(state, c);
+      const point = plan.kind === 'eat' ? foodPoint(state, c) : homePoint(state, c);
+      if (!point) return false;
+      c.action = { ...base, phase: 'to_target', targetX: point.x, targetY: point.y };
+      c.activity = Activity.Walking;
+      break;
+    }
+    case 'drink':
+    case 'socialise': {
+      const point = plan.target ?? storagePoint(state, c.settlementId);
       if (!point) return false;
       c.action = { ...base, phase: 'to_target', targetX: point.x, targetY: point.y };
       c.activity = Activity.Walking;
@@ -146,7 +167,7 @@ export function beginAction(c: Citizen, plan: ActionPlan, ctx: TickContext): boo
     case 'idle': {
       const here = tileOf(c);
       c.action = { ...base, phase: 'idling', targetX: here.x, targetY: here.y };
-      c.activity = Activity.Idle;
+      c.activity = stageOf(c) === 'child' ? Activity.Playing : Activity.Idle;
       break;
     }
   }
@@ -176,7 +197,7 @@ function moveTowardTarget(c: Citizen, ctx: TickContext): MoveResult {
   const path = c.path;
   const startTileX = Math.floor(c.x);
   const startTileY = Math.floor(c.y);
-  let budget = c.speed * ctx.dtSeconds;
+  let budget = c.speed * ctx.dtSeconds * bySeason(CLIMATE.SEASON_MOVE, ctx.tick) * lifeSpeed(c);
   if (c.energy <= NEEDS.CRITICAL_ENERGY) budget *= NEEDS.EXHAUSTED_SPEED;
   if (c.inventory.amount > 0) budget *= NEEDS.CARRYING_SPEED;
 
@@ -232,9 +253,20 @@ function finish(c: Citizen): void {
   c.activity = Activity.Idle;
 }
 
-/** Skill and tools turn a nominal duration into this citizen's duration. */
+/** Walking speed by life stage. */
+function lifeSpeed(c: Citizen): number {
+  const stage = stageOf(c);
+  return stage === 'child' ? POPULATION.CHILD_SPEED : stage === 'elder' ? POPULATION.ELDER_SPEED : 1;
+}
+
+/** Work speed: elders and the sick are slower. */
+export function workSpeed(c: Citizen): number {
+  return (stageOf(c) === 'elder' ? POPULATION.ELDER_WORK_SPEED : 1) * (c.sickTicks > 0 ? WELLBEING.SICK_WORK_SPEED : 1);
+}
+
+/** Skill, tools, age and health turn a nominal duration into this citizen's duration. */
 function skilledDuration(c: Citizen, state: SimulationState, ticks: number, skill: number): number {
-  return Math.max(1, Math.round(ticks / ((0.6 + 0.8 * skill) * toolSpeed(state, c.settlementId))));
+  return Math.max(1, Math.round(ticks / ((0.6 + 0.8 * skill) * toolSpeed(state, c.settlementId) * workSpeed(c))));
 }
 
 function workDuration(c: Citizen, state: SimulationState, category: GatherCategory): number {
@@ -248,6 +280,15 @@ function practise(c: Citizen, category: LabourCategory | null, gain: number = WO
 }
 
 function handleUnreachable(c: Citizen, ctx: TickContext): void {
+  if (c.action.kind === 'drink') {
+    const hall = storagePoint(ctx.state, c.settlementId);
+    if (hall && (hall.x !== c.action.targetX || hall.y !== c.action.targetY)) {
+      c.action.targetX = hall.x;
+      c.action.targetY = hall.y;
+      c.path = null;
+      return;
+    }
+  }
   if (c.action.taskId !== null) markUnreachable(ctx.state.board, c.action.taskId, ctx.tick);
   if (c.inventory.forBuilding !== null) settleCargo(ctx.state, c, 'returned');
   c.action.taskId = null;
@@ -347,10 +388,32 @@ export function stepAction(c: Citizen, ctx: TickContext): void {
     }
 
     case 'resting': {
-      c.energy = Math.min(100, c.energy + NEEDS.ENERGY_REST_PER_TICK);
-      if (c.energy >= NEEDS.RESTED_ENERGY) finish(c);
+      // Sleeping rough (no home) is less restful.
+      const rough = c.homeId === null ? WELLBEING.ROUGH_SLEEP_REST : 1;
+      c.energy = Math.min(100, c.energy + NEEDS.ENERGY_REST_PER_TICK * rough);
+      a.phaseTicks++;
+      if (c.sickTicks > 0) c.activity = Activity.Sick;
+      // The sick stay in bed a while longer.
+      const sickStay = c.sickTicks > 0 && a.phaseTicks < TIME_IN_BED_WHEN_SICK;
+      if (c.energy >= NEEDS.RESTED_ENERGY && !sickStay) finish(c);
       return;
     }
+
+    case 'drinking':
+      a.phaseTicks++;
+      c.thirst = Math.max(0, c.thirst - 100 / WELLBEING.DRINK_TICKS);
+      if (a.phaseTicks >= WELLBEING.DRINK_TICKS) finish(c);
+      return;
+
+    case 'warming':
+      a.phaseTicks++;
+      if (c.warmth >= WELLBEING.WARM_ENOUGH || a.phaseTicks >= MAX_WARMING_TICKS) finish(c);
+      return;
+
+    case 'socialising':
+      a.phaseTicks++;
+      if (c.social >= 95 || a.phaseTicks >= WELLBEING.SOCIALISE_TICKS) finish(c);
+      return;
 
     case 'idling': {
       a.phaseTicks++;
@@ -441,6 +504,17 @@ function onArrive(c: Citizen, ctx: TickContext): void {
     case 'eat':
       depositAll(c, state);
       startPhase(c, 'eating', Activity.Eating);
+      return;
+    case 'drink':
+      startPhase(c, 'drinking', Activity.Drinking);
+      return;
+    case 'warm':
+      depositAll(c, state);
+      startPhase(c, 'warming', Activity.Warming);
+      return;
+    case 'socialise':
+      depositAll(c, state);
+      startPhase(c, 'socialising', Activity.Socialising);
       return;
     case 'rest':
       depositAll(c, state);
@@ -601,7 +675,8 @@ function finishGathering(c: Citizen, ctx: TickContext): void {
   const production = base ? BUILDING_DEFS[base.type].production : null;
   const bonus = production?.kind === 'gather_base' ? production.yieldBonus : 1;
   const room = c.inventory.capacity - (c.inventory.good === category ? c.inventory.amount : 0);
-  const taken = harvestTile(state, task.tileIndex, Math.min(Math.round(WORK.YIELD[category] * bonus), room));
+  const season = category === 'food' ? bySeason(CLIMATE.WILD_FOOD_YIELD, ctx.tick) : 1;
+  const taken = harvestTile(state, task.tileIndex, Math.max(1, Math.min(Math.round(WORK.YIELD[category] * bonus * season), room)));
   if (taken > 0) {
     if (c.inventory.good !== category) c.inventory.amount = 0;
     c.inventory.good = category;
@@ -625,6 +700,11 @@ function finishForaging(c: Citizen, ctx: TickContext): void {
   c.stats.mealsEaten += eaten;
   finish(c);
 }
+
+/** Longest a citizen sits by the fire in one go (a cold hearth warms slowly). */
+const MAX_WARMING_TICKS = 300;
+/** Minimum ticks a sick citizen stays in bed once resting. */
+const TIME_IN_BED_WHEN_SICK = 200;
 
 /** Executes every citizen's current action. */
 export class CitizenActionSystem implements SimSystem {

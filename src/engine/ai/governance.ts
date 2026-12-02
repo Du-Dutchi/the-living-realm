@@ -21,7 +21,7 @@ import {
   type PolicyEntryView,
   type PresetId,
 } from '../policies';
-import type { Stockpile } from '../resources';
+import { emptyStockpile, type Stockpile } from '../resources';
 import { evaluateOptions, type CandidateOption } from './index';
 
 /** Where a citizen's time goes: a policy area, their own needs, or nothing. */
@@ -93,6 +93,9 @@ export function currentBucket(c: Citizen): WorkforceBucket {
       return LABOUR_POLICY.exploration;
     case 'eat':
     case 'forage_eat':
+    case 'drink':
+    case 'warm':
+    case 'socialise':
     case 'rest':
       return 'personal_needs';
     case 'idle':
@@ -111,6 +114,9 @@ function optionBucket(o: CandidateOption): WorkforceBucket {
       return LABOUR_POLICY.exploration;
     case 'eat':
     case 'forage_eat':
+    case 'drink':
+    case 'warm':
+    case 'socialise':
     case 'rest':
       return 'personal_needs';
     case 'idle':
@@ -150,7 +156,7 @@ export function settlementStats(state: SimulationState, explored: number, analys
   const food = settlement?.stockpile.food ?? 0;
   return {
     population: pop,
-    stockpile: settlement ? { ...settlement.stockpile } : { food: 0, wood: 0, stone: 0, tools: 0 },
+    stockpile: settlement ? { ...settlement.stockpile } : emptyStockpile(),
     foodDays: pop === 0 ? Infinity : food / (pop * FOOD_PER_CITIZEN_PER_DAY),
     yesterday: settlement?.ledger.yesterday
       ? { produced: { ...settlement.ledger.yesterday.produced }, consumed: { ...settlement.ledger.yesterday.consumed } }
@@ -162,7 +168,7 @@ export function settlementStats(state: SimulationState, explored: number, analys
     housed: settlement ? housingStatus(state, settlement.id).housed : 0,
     unhoused: settlement ? housingStatus(state, settlement.id).unhoused : 0,
     water: settlement && analysis ? waterCapacity(state, settlement.id, analysis) : Infinity,
-    storageCapacity: settlement ? settlementCapacity(state, settlement.id) : { food: 0, wood: 0, stone: 0, tools: 0 },
+    storageCapacity: settlement ? settlementCapacity(state, settlement.id) : emptyStockpile(),
   };
 }
 

@@ -11,6 +11,9 @@ export function TopBar() {
       <div className="top-bar__centre">
         <span className="settlement-name">{snapshot.settlementName}</span>
         <span className="calendar">{formatCalendar(snapshot.calendar)}</span>
+        <span className="temperature" title="Air temperature">
+          {Math.round(snapshot.temperature)}°C
+        </span>
         <span className="day-bar" aria-hidden="true">
           <span className="day-bar__fill" style={{ width: `${snapshot.calendar.dayProgress * 100}%` }} />
         </span>
@@ -24,9 +27,11 @@ export function TopBar() {
         <span title="Population">
           Pop. <strong>{snapshot.population}</strong>
         </span>
-        <span title="Share of the realm your citizens have explored">
-          Explored <strong>{(snapshot.explored * 100).toFixed(1)}%</strong>
-        </span>
+        {snapshot.metrics && (
+          <span title="Settlement stability (P for details)">
+            Stability <strong>{Math.round(snapshot.metrics.stability)}</strong>
+          </span>
+        )}
       </div>
     </header>
   );

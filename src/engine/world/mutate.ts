@@ -19,6 +19,14 @@ export interface MutableWorldState {
  * Removes up to `amount` of the tile's resource. Returns what was actually
  * taken. Depletes the tile when it reaches zero.
  */
+/** Clears a renewable resource (e.g. bushes) off a tile to make room for a building. */
+export function clearTile(state: MutableWorldState, index: number): void {
+  if (state.world.resource[index] === ResourceType.None) return;
+  state.world.resource[index] = ResourceType.None;
+  state.world.resourceAmount[index] = 0;
+  state.mapRevision++;
+}
+
 export function harvestTile(state: MutableWorldState, index: number, amount: number): number {
   const { world } = state;
   const available = world.resourceAmount[index] as number;
@@ -33,6 +41,8 @@ export function harvestTile(state: MutableWorldState, index: number, amount: num
 
 function depleteTile(world: WorldMap, index: number): void {
   const resource = world.resource[index] as ResourceType;
+  // Bushes picked clean regrow (climate module); everything else is gone.
+  if (resource === ResourceType.WildFood) return;
   world.resource[index] = ResourceType.None;
   let terrain = world.terrain[index] as Terrain;
   if (resource === ResourceType.Timber && isForest(terrain)) {

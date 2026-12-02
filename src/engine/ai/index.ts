@@ -8,8 +8,14 @@
  *              for construction jobs `demand` comes from the project's planner priority)
  *   explore = EXPLORE_BASE × policy × frontier × skill × needs ÷ (1 + other scouts)
  *   eat     = curve(hunger)          (+ SURVIVAL_OVERRIDE when critical)
- *   rest    = curve(fatigue)         (+ SURVIVAL_OVERRIDE when critical)
- *   idle    = IDLE_SCORE
+ *   drink   = curve(thirst)          (+ SURVIVAL_OVERRIDE when critical)
+ *   warm    = curve(cold) × heating  (+ SURVIVAL_OVERRIDE when critical)
+ *   rest    = curve(fatigue)         (+ SURVIVAL_OVERRIDE when critical; more when sick)
+ *   socialise = curve(loneliness)
+ *   idle    = IDLE_SCORE             (children play)
+ *
+ * Children never work or explore; elders and the sick are less inclined to
+ * (work × ELDER_WORK_INCLINATION / × 0.4).
  *
  * `policy` is the *effective* government weight for that labour (see
  * src/engine/policies): 1.0 for an even split, higher when emphasised, 0 when
@@ -43,7 +49,9 @@ import {
   type DecisionRecord,
   type ScoredOption,
 } from '../citizens/types';
-import { AI, CONSTRUCTION, NEEDS, PRODUCTION, WORK } from '../config/balance';
+import { AI, CONSTRUCTION, FOOD, FUEL, NEEDS, POPULATION, PRODUCTION, WELLBEING, WORK } from '../config/balance';
+import { bySeason, dailyFuelNeed } from '../climate';
+import { dailyFoodNeed, stageOf } from '../wellbeing/metrics';
 import { canCraft, nearestStore, pendingMaterialNeeds, settlementCapacity } from '../economy';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { frontierFraction, pickExploreTarget } from '../exploration';
@@ -89,25 +97,104 @@ export function fatigueScore(energy: number): number {
  * Materials for projects still waiting on them raise the target, so planned
  * buildings pull gatherers towards what they need.
  */
-function stockTarget(state: SimulationState, category: GatherCategory, settlementId: number): number {
+function stockTarget(state: SimulationState, category: GatherCategory, settlementId: number, tick: number): number {
   if (category === 'food') {
-    const pop = state.citizens.filter((c) => c.settlementId === settlementId).length;
-    return Math.max(1, pop * WORK.FOOD_TARGET_PER_CITIZEN);
+    // Days of food wanted rise in autumn: stockpiling for winter.
+    return Math.max(1, dailyFoodNeed(state, settlementId) * bySeason(FOOD.TARGET_DAYS, tick));
+  }
+  if (category === 'firewood') {
+    // Fuel for the coming days; autumn lays in a winter store.
+    const need = Math.max(dailyFuelNeed(state, settlementId, tick), bySeason(FUEL.PER_HOME_PER_DAY, tick));
+    return Math.max(5, need * bySeason(FUEL.TARGET_DAYS, tick));
   }
   const pending = pendingMaterialNeeds(state, settlementId)[category];
   return (category === 'wood' ? WORK.WOOD_TARGET : WORK.STONE_TARGET) + pending;
 }
 
 /** 0 when the stores for it are full; otherwise DEMAND_FLOOR (surplus) … 1.2 (empty). */
-export function demandFactor(state: SimulationState, category: GatherCategory, settlementId: number): number {
+/**
+ * Settlement-wide demand values are the same for every citizen deciding in
+ * one tick, so the AI system memoises them per tick (they read totals over
+ * buildings and citizens, which would otherwise be recomputed per task).
+ */
+const demandMemo = { active: false, tick: -1, values: new Map<string, number>() };
+
+function memo(key: string, tick: number, compute: () => number): number {
+  if (!demandMemo.active) return compute();
+  if (demandMemo.tick !== tick) {
+    demandMemo.tick = tick;
+    demandMemo.values.clear();
+  }
+  const hit = demandMemo.values.get(key);
+  if (hit !== undefined) return hit;
+  const value = compute();
+  demandMemo.values.set(key, value);
+  return value;
+}
+
+export function demandFactor(state: SimulationState, category: GatherCategory, settlementId: number, tick = 0): number {
+  return memo(`d:${settlementId}:${category}`, tick, () => computeDemand(state, category, settlementId, tick));
+}
+
+function computeDemand(state: SimulationState, category: GatherCategory, settlementId: number, tick: number): number {
   const settlement = state.settlements.find((s) => s.id === settlementId);
   const stock = settlement?.stockpile[category] ?? 0;
   if (stock >= settlementCapacity(state, settlementId)[category]) return 0;
-  return clamp(1.2 - stock / stockTarget(state, category, settlementId), AI.DEMAND_FLOOR, 1.2);
+  return clamp(1.2 - stock / stockTarget(state, category, settlementId, tick), AI.DEMAND_FLOOR, 1.2);
+}
+
+export function thirstScore(thirst: number): number {
+  if (thirst < WELLBEING.DRINK_MIN_THIRST) return 0;
+  const t = clamp((thirst - WELLBEING.DRINK_MIN_THIRST) / (WELLBEING.CRITICAL_THIRST - WELLBEING.DRINK_MIN_THIRST), 0, 1);
+  return 0.25 + Math.pow(t, 1.5);
+}
+
+export function coldScore(warmth: number): number {
+  if (warmth > WELLBEING.WARM_MIN_WARMTH) return 0;
+  const t = clamp((WELLBEING.WARM_MIN_WARMTH - warmth) / (WELLBEING.WARM_MIN_WARMTH - WELLBEING.CRITICAL_WARMTH), 0, 1);
+  return 0.2 + Math.pow(t, 1.5);
+}
+
+export function lonelinessScore(social: number): number {
+  if (social >= WELLBEING.SOCIALISE_MIN_NEED) return 0;
+  return 0.08 + 0.45 * ((WELLBEING.SOCIALISE_MIN_NEED - social) / WELLBEING.SOCIALISE_MIN_NEED);
+}
+
+/** How inclined a citizen is to work at all (children 0, elders and the sick less). */
+export function workInclination(c: Citizen): number {
+  const stage = stageOf(c);
+  if (stage === 'child') return 0;
+  return (stage === 'elder' ? POPULATION.ELDER_WORK_INCLINATION : 1) * (c.sickTicks > 0 ? 0.4 : 1);
+}
+
+/** Nearest place to drink: a working well, or the bank of a river or lake. */
+export function nearestWaterPoint(state: SimulationState, analysis: { nearestDrinkingSpot: Int32Array }, c: Citizen): TilePoint | null {
+  const here = tileOf(c);
+  let best: TilePoint | null = null;
+  let bestD = Infinity;
+  for (const b of state.buildings) {
+    if (b.settlementId !== c.settlementId || b.type !== 'well' || b.stage !== 'operating' || b.condition <= 0 || !b.access) continue;
+    const d = octile(here, b.access);
+    if (d < bestD) {
+      bestD = d;
+      best = b.access;
+    }
+  }
+  const w = state.world.width;
+  const spot = analysis.nearestDrinkingSpot[here.y * w + here.x] ?? -1;
+  if (spot >= 0) {
+    const p = { x: spot % w, y: Math.floor(spot / w) };
+    if (octile(here, p) < bestD) best = p;
+  }
+  return best;
 }
 
 /** Demand for tools: high when citizens lack them, 0 when stores are full. */
-export function toolDemand(state: SimulationState, settlementId: number): number {
+export function toolDemand(state: SimulationState, settlementId: number, tick = 0): number {
+  return memo(`t:${settlementId}`, tick, () => computeToolDemand(state, settlementId));
+}
+
+function computeToolDemand(state: SimulationState, settlementId: number): number {
   const settlement = state.settlements.find((s) => s.id === settlementId);
   const pop = state.citizens.filter((c) => c.settlementId === settlementId).length;
   if (!settlement || pop === 0) return 0;
@@ -132,9 +219,11 @@ export function staminaFactor(c: Citizen, tripTiles: number, workTicks: number):
   const ticks = walkTicks + workTicks;
   const hungerAfter = c.hunger + ticks * NEEDS.HUNGER_PER_TICK;
   const energyAfter = c.energy - walkTicks * NEEDS.ENERGY_DRAIN_WALK - workTicks * NEEDS.ENERGY_DRAIN_WORK;
+  const thirstAfter = c.thirst + ticks * WELLBEING.THIRST_PER_TICK;
   const hungerOver = Math.max(0, hungerAfter - AI.STAMINA_HUNGER_LIMIT) / 30;
+  const thirstOver = Math.max(0, thirstAfter - AI.STAMINA_THIRST_LIMIT) / 30;
   const energyUnder = Math.max(0, AI.STAMINA_ENERGY_LIMIT - energyAfter) / 30;
-  return clamp(1 - Math.max(hungerOver, energyUnder), AI.STAMINA_FLOOR, 1);
+  return clamp(1 - Math.max(hungerOver, thirstOver, energyUnder), AI.STAMINA_FLOOR, 1);
 }
 
 /** Nearest explored wild-food tile not reserved by someone else. */
@@ -146,7 +235,8 @@ function nearestWildFood(state: SimulationState, from: TilePoint, radius = 40): 
   for (let y = Math.max(0, from.y - radius); y <= Math.min(world.height - 1, from.y + radius); y++) {
     for (let x = Math.max(0, from.x - radius); x <= Math.min(world.width - 1, from.x + radius); x++) {
       const i = y * world.width + x;
-      if (world.resource[i] !== ResourceType.WildFood || explored[i] !== 1 || reserved.has(i)) continue;
+      if (world.resource[i] !== ResourceType.WildFood || (world.resourceAmount[i] as number) <= 0) continue;
+      if (explored[i] !== 1 || reserved.has(i)) continue;
       const d = (x - from.x) ** 2 + (y - from.y) ** 2;
       if (d < bestD) {
         bestD = d;
@@ -230,7 +320,7 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
   const hunger = hungerScore(c.hunger);
   if (hunger > 0) {
     const critical = c.hunger >= NEEDS.CRITICAL_HUNGER;
-    const override = critical ? AI.SURVIVAL_OVERRIDE : 0;
+    const override = critical ? AI.SURVIVAL_OVERRIDE + AI.SURVIVAL_RANK.eat : 0;
     const hasStock = (settlement?.stockpile.food ?? 0) >= 1;
     if (hasStock && foodPoint(state, c)) {
       options.push({
@@ -258,8 +348,56 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
     }
   }
 
+  // ── Survival: drinking ──────────────────────────────────────────────
+  const thirst = thirstScore(c.thirst);
+  if (thirst > 0) {
+    const water = nearestWaterPoint(state, ctx.services.analysis, c);
+    if (water) {
+      const critical = c.thirst >= WELLBEING.CRITICAL_THIRST;
+      const distance = 1 / (1 + octile(here, water) / (2 * AI.DISTANCE_HALF));
+      const score = thirst * (0.6 + 0.4 * distance) + (critical ? AI.SURVIVAL_OVERRIDE + AI.SURVIVAL_RANK.drink : 0);
+      options.push({
+        key: 'drink',
+        label: 'Fetch a drink of water',
+        score,
+        factors: { thirst: round(c.thirst), need: round(thirst), distance: round(distance), critical: critical ? 1 : 0 },
+        plan: { kind: 'drink', label: `Drink at ${water.x}, ${water.y}`, score, target: water },
+        critical,
+      });
+    }
+  }
+
+  // ── Survival: warming up ────────────────────────────────────────────
+  const chill = coldScore(c.warmth);
+  if (chill > 0 && home) {
+    const critical = c.warmth <= WELLBEING.CRITICAL_WARMTH;
+    const heating = settlement?.heating ?? 1;
+    const score = chill * (0.4 + 0.6 * heating) + (critical ? AI.SURVIVAL_OVERRIDE + AI.SURVIVAL_RANK.warm : 0);
+    options.push({
+      key: 'warm',
+      label: 'Warm up by the fire',
+      score,
+      factors: { warmth: round(c.warmth), need: round(chill), heating: round(heating), critical: critical ? 1 : 0 },
+      plan: { kind: 'warm', label: 'Warm up by the fire at home', score },
+      critical,
+    });
+  }
+
+  // ── Social ──────────────────────────────────────────────────────────
+  const lonely = lonelinessScore(c.social);
+  if (lonely > 0 && storage) {
+    options.push({
+      key: 'socialise',
+      label: 'Gather with others at the hall',
+      score: lonely,
+      factors: { social: round(c.social), need: round(lonely) },
+      plan: { kind: 'socialise', label: 'Gather with others at the hall', score: lonely, target: storage },
+      critical: false,
+    });
+  }
+
   // ── Survival: resting ───────────────────────────────────────────────
-  const fatigue = fatigueScore(c.energy);
+  const fatigue = Math.max(fatigueScore(c.energy), c.sickTicks > 0 ? 0.6 : 0);
   if (fatigue > 0 && home) {
     const critical = c.energy <= NEEDS.CRITICAL_ENERGY;
     const score = fatigue + (critical ? AI.SURVIVAL_OVERRIDE : 0);
@@ -276,7 +414,8 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
   }
 
   // ── Work from the task board ────────────────────────────────────────
-  if (storage) {
+  const inclination = workInclination(c);
+  if (storage && inclination > 0) {
     for (const task of state.board.tasks) {
       if (task.settlementId !== c.settlementId) continue;
       if (task.reservedBy !== null && task.reservedBy !== c.id) continue; // reserved by someone else
@@ -298,7 +437,7 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
           const tripTiles = octile(here, site) + octile(site, drop);
           inputs = {
             ...common,
-            demand: demandFactor(state, task.category, c.settlementId),
+            demand: demandFactor(state, task.category, c.settlementId, tick),
             needs: staminaFactor(c, tripTiles, WORK.WORK_TICKS[task.category] / (0.6 + 0.8 * skillLevel)),
             skillLevel,
             tripTiles,
@@ -354,7 +493,7 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
           const tripTiles = octile(here, site) + octile(site, drop);
           inputs = {
             ...common,
-            demand: production.kind === 'farm' ? demandFactor(state, 'food', c.settlementId) : toolDemand(state, c.settlementId),
+            demand: production.kind === 'farm' ? demandFactor(state, 'food', c.settlementId, tick) : toolDemand(state, c.settlementId, tick),
             needs: staminaFactor(c, tripTiles, production.workTicks / (0.6 + 0.8 * skillLevel)),
             skillLevel,
             tripTiles,
@@ -367,7 +506,9 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
         }
       }
       if (!inputs) continue;
-      const { score, factors } = scoreWork(inputs);
+      const scored = scoreWork(inputs);
+      const score = scored.score * inclination;
+      const factors = inclination === 1 ? scored.factors : { ...scored.factors, inclination: round(inclination) };
       const label = `${verb} at ${task.x}, ${task.y}`;
       options.push({
         key: actionKey(kind, task.id),
@@ -381,7 +522,7 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
   }
 
   // ── Exploration ─────────────────────────────────────────────────────
-  const exploreP = weightOf('exploration');
+  const exploreP = weightOf('exploration') * inclination;
   if (exploreP > 0 && home) {
     const frontier = frontierFraction(state, home);
     if (frontier > 0) {
@@ -402,12 +543,13 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
     }
   }
 
+  const playing = stageOf(c) === 'child';
   options.push({
     key: 'idle',
-    label: 'Idle',
+    label: playing ? 'Play' : 'Idle',
     score: AI.IDLE_SCORE,
     factors: {},
-    plan: { kind: 'idle', label: 'Idle — nothing worth doing', score: AI.IDLE_SCORE },
+    plan: { kind: 'idle', label: playing ? 'Playing near home' : 'Idle — nothing worth doing', score: AI.IDLE_SCORE },
     critical: false,
   });
 
@@ -420,21 +562,36 @@ const WORK_VERB: Readonly<Record<GatherCategory, string>> = {
   food: 'Gather wild food',
   wood: 'Chop trees',
   stone: 'Gather stone',
+  firewood: 'Collect firewood',
 };
 
 type Trigger = 'finished' | 'critical' | 'reassess';
 
+/** Survival rank of what the citizen is doing now (−1 = not a survival action). */
+function currentSurvivalRank(c: Citizen): number {
+  const ranks: Readonly<Record<string, number>> = AI.SURVIVAL_RANK;
+  return ranks[c.action.kind] ?? -1;
+}
+
+/**
+ * A critical need interrupts the current action unless that action already
+ * serves a need of equal or higher rank (so needs don't keep interrupting
+ * one another).
+ */
 function needsCriticalAttention(c: Citizen): boolean {
-  const kind = c.action.kind;
-  const eating = kind === 'eat' || kind === 'forage_eat';
-  if (c.hunger >= NEEDS.CRITICAL_HUNGER && !eating) return true;
-  if (c.energy <= NEEDS.CRITICAL_ENERGY && kind !== 'rest' && !eating) return true;
+  const current = currentSurvivalRank(c);
+  const R = AI.SURVIVAL_RANK;
+  if (c.thirst >= WELLBEING.CRITICAL_THIRST && current < R.drink) return true;
+  if (c.hunger >= NEEDS.CRITICAL_HUNGER && current < R.eat) return true;
+  if (c.warmth <= WELLBEING.CRITICAL_WARMTH && current < R.warm) return true;
+  if (c.energy <= NEEDS.CRITICAL_ENERGY && current < R.rest) return true;
   return false;
 }
 
 /** Work, haul, build and operate trips are committed; only idle, exploring and resting are reconsidered on the timer. */
 function isInterruptible(c: Citizen): boolean {
-  return c.action.kind === 'idle' || c.action.kind === 'explore' || c.action.kind === 'rest';
+  const k = c.action.kind;
+  return k === 'idle' || k === 'explore' || k === 'rest' || k === 'socialise';
 }
 
 /** Runs the decision for one citizen if one is due. Exported for tests. */
@@ -511,6 +668,16 @@ export class CitizenAISystem implements SimSystem {
   readonly id = 'ai.citizens';
 
   update(ctx: TickContext): void {
+    demandMemo.active = true;
+    demandMemo.tick = -1;
+    try {
+      this.decide(ctx);
+    } finally {
+      demandMemo.active = false;
+    }
+  }
+
+  private decide(ctx: TickContext): void {
     for (const c of ctx.state.citizens) {
       thinkFor(c, ctx);
       withExploreTarget(c, ctx);

@@ -152,7 +152,7 @@ export const SETTLERS = {
   CARRY_CAPACITY: 10,
   START_HUNGER_MAX: 25,
   START_ENERGY_MIN: 70,
-  STARTING_STOCKPILE: { food: 40, wood: 0, stone: 0, tools: 0 },
+  STARTING_STOCKPILE: { food: 40, wood: 0, stone: 0, tools: 0, firewood: 10 },
 } as const;
 
 /** Needs: hunger 0 = full … 100 = starving; energy 100 = rested … 0 = exhausted. Rates per tick. */
@@ -187,9 +187,9 @@ export const NEEDS = {
 
 /** Gathering work. Durations are at skill 0.5; skill scales speed 0.6×–1.4×. */
 export const WORK = {
-  WORK_TICKS: { food: 40, wood: 60, stone: 80 },
+  WORK_TICKS: { food: 40, wood: 60, stone: 80, firewood: 40 },
   /** Units harvested per trip. */
-  YIELD: { food: 6, wood: 8, stone: 6 },
+  YIELD: { food: 6, wood: 8, stone: 6, firewood: 8 },
   DEPOSIT_TICKS: 8,
   /** Skill gained per tick of work. */
   SKILL_GAIN_PER_TICK: 0.0004,
@@ -204,7 +204,7 @@ export const TASKS = {
   /** Planner refresh interval. */
   PLANNER_INTERVAL_TICKS: 20,
   /** Open gather tasks kept per category. */
-  MAX_OPEN: { food: 6, wood: 6, stone: 4 },
+  MAX_OPEN: { food: 6, wood: 6, stone: 4, firewood: 6 },
   /** Only explored tiles within this many tiles of storage get tasks. */
   WORK_RADIUS: 32,
   /** A task that proved unreachable is skipped for this long. */
@@ -220,11 +220,18 @@ export const AI = {
   COMMITMENT_BONUS: 0.3,
   /** Added to survival actions at critical need levels, so they always win. */
   SURVIVAL_OVERRIDE: 10,
+  /**
+   * When several needs are critical at once, the deadliest and quickest to
+   * fix goes first: drink, eat, warm up, rest (added to the override).
+   */
+  SURVIVAL_RANK: { drink: 1.5, eat: 1, forage_eat: 1, warm: 0.5, rest: 0 },
   WORK_BASE: 0.9,
   /** Demand never falls below this (surplus goods still attract a little work). */
   DEMAND_FLOOR: 0.02,
   /** Trips projected to end beyond these need levels are discouraged… */
   STAMINA_HUNGER_LIMIT: 65,
+  /** Thirst can be quenched at any riverbank on the way, so its limit is looser. */
+  STAMINA_THIRST_LIMIT: 90,
   STAMINA_ENERGY_LIMIT: 30,
   /** …down to this multiplier. */
   STAMINA_FLOOR: 0.1,
@@ -314,15 +321,17 @@ export const PLANNING = {
   /** Distance (tiles) to the hall at which the distance score halves. */
   DISTANCE_HALF: 10,
   /** Citizens one farm is expected to feed (drives farm demand). */
-  FARM_FEEDS: 6,
+  FARM_FEEDS: 5,
   /** A gather base (lumber camp / quarry) is wanted once population reaches this. */
   GATHER_BASE_MIN_POP: 8,
   /** Resource amount within a camp's radius considered "plenty". */
   CAMP_RESOURCE_SATURATION: 3000,
   /** Storage fill fraction at which more storage is wanted. */
   STORAGE_PRESSURE: 0.7,
-  /** Spare house beds the planner likes to keep for newcomers. */
-  SPARE_BEDS: 2,
+  /** Empty houses the planner likes to keep for newcomers and new couples. */
+  SPARE_HOUSES: 1,
+  /** Homes should be within this many tiles of a well or riverbank. */
+  WELL_REACH: 12,
 } as const;
 
 /** Construction sites and building upkeep. */
@@ -355,7 +364,7 @@ export const CONSTRUCTION = {
  */
 export const PRODUCTION = {
   /** Seasonal farm yield multipliers: spring, summer, autumn, winter. */
-  FARM_SEASON: [1.0, 1.2, 1.3, 0.4],
+  FARM_SEASON: [0.8, 1.2, 1.4, 0.25],
   /** Farm yield = def.yield × (FERTILITY_BASE + average footprint fertility). */
   FARM_FERTILITY_BASE: 0.5,
   /** Work speed bonus at full tool coverage (one tool per citizen). */
@@ -380,10 +389,169 @@ export const HOUSING = {
 
 export const IMMIGRATION = {
   /** Arrivals are considered once a day, at least this many days apart. */
-  MIN_DAYS_BETWEEN: 2,
+  MIN_DAYS_BETWEEN: 5,
   MIN_FOOD_DAYS: 5,
   MIN_HAPPINESS: 45,
-  MAX_POPULATION: 80,
+  /** Settlement stability (0–100) newcomers require. */
+  MIN_STABILITY: 55,
+  /** Share of the fuel need that must be met (nobody moves into a cold settlement). */
+  MIN_HEATING: 0.7,
+  /** Chance a newcomer household is a couple rather than a single adult. */
+  COUPLE_CHANCE: 0.4,
+  /** Hard safety cap; real limits come from food, housing, water and land. */
+  MAX_POPULATION: 150,
+} as const;
+
+/**
+ * Life course. Lifespans are compressed: a citizen ages AGE_YEARS_PER_YEAR
+ * years for every calendar year (40 days), so generations turn over within a
+ * playable session (a child grows up in about 160 days).
+ */
+export const POPULATION = {
+  AGE_YEARS_PER_YEAR: 4,
+  /** Life stages by age. */
+  ADULT_AGE: 16,
+  ELDER_AGE: 55,
+  /** Marriage, child-bearing and leaving home. */
+  MARRY_MIN_AGE: 18,
+  FERTILE_MIN_AGE: 18,
+  FERTILE_MAX_AGE: 42,
+  /** Daily chance two unattached adults of a settlement pair up. */
+  MARRIAGE_CHANCE_PER_DAY: 0.08,
+  /** Daily chance of a birth for a couple when conditions are perfect. */
+  BIRTH_CHANCE_PER_DAY: 0.08,
+  /** Days a mother waits after a birth before another. */
+  BIRTH_COOLDOWN_DAYS: 30,
+  /** Natural death: daily hazard = OLD_AGE_HAZARD × e^((age − OLD_AGE_START) / OLD_AGE_SCALE), elders only. */
+  OLD_AGE_START: 62,
+  OLD_AGE_SCALE: 5,
+  OLD_AGE_HAZARD: 0.004,
+  /** Life-stage modifiers. */
+  CHILD_NEED_RATE: 0.65,
+  ELDER_WORK_SPEED: 0.75,
+  /** Elders still work, but prefer rest: work scores are scaled by this. */
+  ELDER_WORK_INCLINATION: 0.6,
+  CHILD_SPEED: 0.8,
+  ELDER_SPEED: 0.85,
+  /** Founders' age range (adults). */
+  FOUNDER_AGE_MIN: 18,
+  FOUNDER_AGE_MAX: 44,
+} as const;
+
+/** Leaving: households abandon a failing settlement. */
+export const EMIGRATION = {
+  /** Below this stability, households may leave… */
+  STABILITY_THRESHOLD: 30,
+  /** …each with this daily chance (scaled by how far below). */
+  CHANCE_PER_DAY: 0.08,
+  /** Grace period after founding before anyone gives up. */
+  GRACE_DAYS: 10,
+} as const;
+
+/**
+ * Climate. Temperatures in °C; a daily cycle makes nights colder. Seasons
+ * are indexed spring, summer, autumn, winter.
+ */
+export const CLIMATE = {
+  SEASON_TEMPERATURE: [11, 21, 9, -3],
+  /** ± this much over the day (coldest at night). */
+  DAILY_SWING: 4,
+  /** Comfortable temperature: below it, warmth drains outdoors. */
+  COMFORT_TEMPERATURE: 14,
+  /** Walking speed: spring mud, winter snow. */
+  SEASON_MOVE: [0.92, 1, 1, 0.8],
+  /** Hunger and thirst rate multipliers by season. */
+  SEASON_HUNGER: [1, 1, 1, 1.2],
+  SEASON_THIRST: [1, 1.3, 1, 0.8],
+  /** Wild food regrowth per day per bush (units), by season; winter: none. */
+  WILD_FOOD_REGROWTH: [3, 2, 1, 0],
+  WILD_FOOD_MAX: 80,
+  /** Wild food harvests yield less in winter (stores of nuts and roots only). */
+  WILD_FOOD_YIELD: [1, 1, 1.2, 0.5],
+} as const;
+
+/** Thirst, warmth, shelter, social needs and sickness (hunger, energy and health are in NEEDS). Rates per tick. */
+export const WELLBEING = {
+  // Thirst: 0 = quenched … 100 = parched.
+  THIRST_PER_TICK: 0.22,
+  DRINK_MIN_THIRST: 35,
+  CRITICAL_THIRST: 85,
+  DRINK_TICKS: 8,
+  DEHYDRATION_DAMAGE: 0.15,
+  // Warmth: 100 = warm … 0 = freezing.
+  /** Warmth lost per tick per °C below comfort, outdoors. */
+  WARMTH_LOSS_PER_DEGREE: 0.008,
+  /** Exertion keeps workers warmer. */
+  WORKING_WARMTH_FACTOR: 0.7,
+  /** Indoors without a fire: loss is cut to this fraction. */
+  UNHEATED_SHELTER_FACTOR: 0.35,
+  /** Warming by a fire at home, per tick (scaled by how well homes are heated). */
+  WARMING_PER_TICK: 0.9,
+  /** Recovery outdoors when it is mild. */
+  MILD_WARMING_PER_TICK: 0.05,
+  WARM_MIN_WARMTH: 35,
+  WARM_ENOUGH: 90,
+  CRITICAL_WARMTH: 12,
+  HYPOTHERMIA_DAMAGE: 0.06,
+  // Shelter: how well housed (drifts towards a target set by the home).
+  SHELTER_HOUSE: 100,
+  SHELTER_HALL: 75,
+  SHELTER_HALL_CROWDED: 45,
+  SHELTER_NONE: 10,
+  SHELTER_DRIFT: 0.1,
+  /** Resting without a home restores energy at this fraction. */
+  ROUGH_SLEEP_REST: 0.6,
+  // Social satisfaction: 100 = content … 0 = lonely.
+  SOCIAL_DECAY: 0.05,
+  /** Gain per tick while near others and not busy working. */
+  SOCIAL_GAIN_NEAR_OTHERS: 0.04,
+  /** Gain per tick while socialising at the hall (×2 with company). */
+  SOCIAL_GAIN_GATHERING: 0.3,
+  SOCIAL_RADIUS: 3,
+  SOCIALISE_MIN_NEED: 45,
+  SOCIALISE_TICKS: 50,
+  // Sickness.
+  /** Daily chance of falling ill, before risk factors. */
+  SICK_BASE_CHANCE: 0.004,
+  SICK_DAYS_MIN: 2,
+  SICK_DAYS_MAX: 5,
+  SICK_DAMAGE: 0.025,
+  /** Sick citizens work at this speed and prefer rest. */
+  SICK_WORK_SPEED: 0.6,
+  /** Risk multipliers (added to 1). */
+  SICK_RISK: { waterShortage: 3, crowding: 2, cold: 2, hungry: 1, elder: 1.5, child: 1 },
+} as const;
+
+/** Firewood: heating and cooking fuel burnt daily by every occupied home. */
+export const FUEL = {
+  /** Firewood per occupied dwelling per day: spring, summer, autumn, winter. */
+  PER_HOME_PER_DAY: [1, 0.3, 1.5, 4],
+  /** Days of fuel the settlement wants in store, by season (autumn: stock up for winter). */
+  TARGET_DAYS: [4, 6, 14, 8],
+  /** Timber kept back from the fire when firewood runs out (for building). */
+  WOOD_RESERVE: 20,
+} as const;
+
+/** Food: stock targets, spoilage and winter stockpiling. */
+export const FOOD = {
+  /** Days of food the settlement wants in store, by season (autumn: stock up for winter). */
+  TARGET_DAYS: [6, 9, 16, 10],
+  /** Fraction of stored food that spoils per day, by season. */
+  SPOILAGE_PER_DAY: [0.015, 0.025, 0.015, 0.004],
+  /** Granaries protect this fraction of the food they can hold. */
+  GRANARY_PROTECTION: 0.8,
+} as const;
+
+/** Settlement metrics and stability. */
+export const METRICS = {
+  /** Days of history kept for charts. */
+  HISTORY_DAYS: 200,
+  /** Stability = weighted sum of these 0..1 scores × 100. */
+  STABILITY_WEIGHTS: { food: 0.25, housing: 0.15, health: 0.2, happiness: 0.2, warmth: 0.1, water: 0.1 },
+  /** Food security counts as full at this many days of stores. */
+  FOOD_SECURE_DAYS: 10,
+  /** Goods weights for productivity (units per working-age citizen per day). */
+  PRODUCTIVITY_WEIGHTS: { food: 1, wood: 1, stone: 1.2, tools: 3, firewood: 0.8 },
 } as const;
 
 /**

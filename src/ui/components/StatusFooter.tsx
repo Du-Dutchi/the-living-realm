@@ -8,7 +8,7 @@ export function StatusFooter() {
     <>
       {paused && <div className="paused-banner">Paused</div>}
       <footer className="status-footer panel">
-        <span>Click citizen to observe · G policies · B development · Drag/WASD pan · Scroll zoom · H home · Space pause · 1–4 speed</span>
+        <span>Click citizen to observe · G policies · B development · P settlement · Drag/WASD pan · Scroll zoom · H home · Space pause · 1–4 speed</span>
         {seed !== undefined && (
           <span className="seed" title="Reload with ?seed=… to revisit this world">
             Seed {seed}

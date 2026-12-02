@@ -10,7 +10,10 @@ import { FootpathSystem, PATH_LEVEL_NAMES, createPathNetwork, type PathLevel } f
 import { PathService, createWorldGrid } from '../pathfinding';
 import { SettlementPlannerSystem, createPlanningState } from '../planning';
 import { buildDevelopmentReport, buildingStatusText, type DevelopmentReport } from '../planning/report';
-import { ImmigrationSystem } from '../population';
+import { ClimateSystem, dailyFuelNeed, temperatureAt } from '../climate';
+import { waterCapacity } from '../economy';
+import { PopulationSystem, birthConditions, foundHouseholds, immigrationCheck } from '../population';
+import { MetricsSystem, createMetricsState, type MetricsSample, type MetricsState, type SettlementMetrics } from '../wellbeing/metrics';
 import {
   PolicySystem,
   applyPreset,
@@ -27,6 +30,7 @@ import { findStartSite } from '../world/StartSite';
 import { generateWorld } from '../world/WorldGenerator';
 import { distanceField } from '../world/grid';
 import { TERRAIN_INFO, type Terrain } from '../world/terrain';
+import { emptyStockpile } from '../resources';
 import { getTileInfo, isWalkable, type TileInfo } from '../world/WorldMap';
 import { tickToCalendar } from './calendar';
 import { EventBus } from './EventBus';
@@ -36,6 +40,55 @@ import type { SimEvents, SimServices, SimSnapshot, SimSystem, SimulationState, T
 
 export interface SimulationOptions {
   seed: number | string;
+}
+
+/** Walkable land beside fresh water within reach of the settlement: natural drinking places. */
+function findDrinkingSpots(world: import('../world/WorldMap').WorldMap, freshWaterDistance: Uint16Array, centre: { x: number; y: number }): number[] {
+  const spots: number[] = [];
+  const r = 48;
+  for (let y = Math.max(0, centre.y - r); y <= Math.min(world.height - 1, centre.y + r); y++) {
+    for (let x = Math.max(0, centre.x - r); x <= Math.min(world.width - 1, centre.x + r); x++) {
+      const i = y * world.width + x;
+      const info = TERRAIN_INFO[world.terrain[i] as Terrain];
+      if (info.walkable && !info.isWater && freshWaterDistance[i] === 1) spots.push(i);
+    }
+  }
+  return spots;
+}
+
+/** Multi-source BFS: for each tile, the index of the nearest source tile (4-neighbour steps), or −1. */
+function nearestSourceField(width: number, height: number, sources: readonly number[]): Int32Array {
+  const nearest = new Int32Array(width * height).fill(-1);
+  const queue = new Int32Array(width * height);
+  let tail = 0;
+  for (const s of sources) {
+    nearest[s] = s;
+    queue[tail++] = s;
+  }
+  for (let head = 0; head < tail; head++) {
+    const i = queue[head] as number;
+    const x = i % width;
+    const y = (i - x) / width;
+    const src = nearest[i] as number;
+    if (x > 0 && nearest[i - 1] === -1) (nearest[i - 1] = src), (queue[tail++] = i - 1);
+    if (x < width - 1 && nearest[i + 1] === -1) (nearest[i + 1] = src), (queue[tail++] = i + 1);
+    if (y > 0 && nearest[i - width] === -1) (nearest[i - width] = src), (queue[tail++] = i - width);
+    if (y < height - 1 && nearest[i + width] === -1) (nearest[i + width] = src), (queue[tail++] = i + width);
+  }
+  return nearest;
+}
+
+export interface SettlementReport {
+  readonly metrics: SettlementMetrics | null;
+  readonly history: readonly MetricsSample[];
+  readonly totals: MetricsState['totals'];
+  readonly temperature: number;
+  readonly heating: number;
+  readonly fuelNeedPerDay: number;
+  readonly spoiledYesterday: number;
+  readonly immigration: string;
+  /** 0..1 how favourable conditions are for births. */
+  readonly birthConditions: number;
 }
 
 /** Tile details for the inspector: terrain data plus what people have made of it. */
@@ -78,6 +131,8 @@ export class Simulation {
       buildings: [],
       occupancy,
       citizens: [],
+      households: [],
+      metrics: createMetricsState(),
       board: createTaskBoard(),
       policies: createPolicyState(),
       explored: new Uint8Array(world.width * world.height),
@@ -86,11 +141,13 @@ export class Simulation {
       mapRevision: 0,
       nextEntityId: 1,
     };
+    const freshWaterDistance = distanceField(world.width, world.height, (i) => TERRAIN_INFO[world.terrain[i] as Terrain].isFreshWater);
     this.services = {
       paths: new PathService(createWorldGrid(world, occupancy, roads)),
-      analysis: {
-        freshWaterDistance: distanceField(world.width, world.height, (i) => TERRAIN_INFO[world.terrain[i] as Terrain].isFreshWater),
-      },
+      analysis: (() => {
+        const drinkingSpots = findDrinkingSpots(world, freshWaterDistance, startSite.location);
+        return { freshWaterDistance, drinkingSpots, nearestDrinkingSpot: nearestSourceField(world.width, world.height, drinkingSpots) };
+      })(),
     };
 
     // ── Founding ────────────────────────────────────────────────────────
@@ -112,13 +169,17 @@ export class Simulation {
       homeId: hall.id,
       origin: hall.access ?? { x: startSite.location.x, y: startSite.location.y + 2 },
       nextId: () => this.state.nextEntityId++,
+      tick: 0,
     });
     this.state.citizens.push(...settlers);
+    foundHouseholds(this.state, this.rng, capital.id, 0);
 
     // Order matters: policy weights ease, needs change, the settlement
     // planner decides what to build, construction and production post their
     // jobs, the task planner posts gathering, citizens decide, then act;
-    // footpaths and arrivals update, and the books are closed.
+    // footpaths update, the day's climate effects (regrowth, spoilage,
+    // heating) and life events (ageing, births, deaths, migration) happen,
+    // the books are closed and the day's metrics are taken.
     this.systems = [
       new PolicySystem(),
       new NeedsSystem(),
@@ -129,8 +190,10 @@ export class Simulation {
       new CitizenAISystem(),
       new CitizenActionSystem(),
       new FootpathSystem(),
-      new ImmigrationSystem(),
+      new ClimateSystem(),
+      new PopulationSystem(),
       new LedgerSystem(),
+      new MetricsSystem((state, id) => waterCapacity(state, id, this.services.analysis)),
     ];
   }
 
@@ -214,12 +277,14 @@ export class Simulation {
       calendar: tickToCalendar(this.clock.tick),
       population: this.state.citizens.length,
       settlementName: settlement?.name ?? 'Unnamed',
-      stockpile: settlement ? { ...settlement.stockpile } : { food: 0, wood: 0, stone: 0, tools: 0 },
+      stockpile: settlement ? { ...settlement.stockpile } : emptyStockpile(),
       policies: this.clonePolicies(),
       mapRevision: this.state.mapRevision,
       explored: this.exploredFraction(),
       buildings: this.state.buildings.filter((b) => !isProject(b)).length,
       projects: this.state.buildings.filter((b) => isProject(b) || b.construction !== null).length,
+      temperature: Math.round(temperatureAt(this.clock.tick) * 10) / 10,
+      metrics: this.state.metrics.latest,
     };
   }
 
@@ -237,6 +302,25 @@ export class Simulation {
       building: b ? { id: b.id, name: BUILDING_DEFS[b.type].name, status: buildingStatusText(b) } : null,
       path: level > 0 ? PATH_LEVEL_NAMES[level] : null,
       traffic: Math.round((this.state.roads.traffic[i] as number) * 10) / 10,
+    };
+  }
+
+  /** Everything the settlement panel shows: metrics, history, population, climate. */
+  getSettlementReport(): SettlementReport {
+    const s = this.state.settlements[0];
+    const tick = this.clock.tick;
+    const sid = s?.id ?? -1;
+    const m = this.state.metrics;
+    return {
+      metrics: m.latest,
+      history: m.history.slice(),
+      totals: { ...m.totals, deathsByCause: { ...m.totals.deathsByCause } },
+      temperature: Math.round(temperatureAt(tick) * 10) / 10,
+      heating: s?.heating ?? 1,
+      fuelNeedPerDay: Math.round(dailyFuelNeed(this.state, sid, tick) * 10) / 10,
+      spoiledYesterday: Math.round((s?.ledger.yesterday?.spoiled.food ?? 0) * 10) / 10,
+      immigration: immigrationCheck(this.state, sid, tick).reason,
+      birthConditions: Math.round(birthConditions(this.state, sid) * 100) / 100,
     };
   }
 

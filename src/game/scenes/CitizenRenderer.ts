@@ -47,7 +47,7 @@ export class CitizenRenderer {
       alive.add(c.id);
       const sprite = this.sprites.get(c.id) ?? this.create(c.id);
       const { x, y } = CitizenRenderer.positionOf(c, alpha);
-      sprite.body.setPosition(x, y);
+      sprite.body.setPosition(x, y).setSize(c.age < 16 ? 4 : 5, c.age < 16 ? 5 : 7);
       sprite.icon.setPosition(x, y - 10).setFrame(c.activity);
       const carrying = c.inventory.good !== null && c.inventory.amount > 0;
       sprite.cargo.setVisible(carrying).setPosition(x + 3, y + 1);

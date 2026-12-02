@@ -1,87 +1,234 @@
 /**
- * Personal needs: hunger rises, energy drains with effort, health suffers
- * from starvation or exhaustion and recovers when needs are met. Happiness
- * drifts towards a target set by how well needs are met, whether the citizen
- * has a proper home, and whether the settlement has enough water.
+ * Personal needs, every tick:
+ *
+ *   hunger   rises (faster in winter; children slower)               → eat
+ *   thirst   rises (faster in summer; children slower)               → drink
+ *   energy   drains with effort                                      → rest
+ *   warmth   drains outdoors below comfort temperature; a heated
+ *            home restores it (heating = firewood the settlement burnt) → warm up
+ *   shelter  drifts towards what the home offers (house > hall > none)
+ *   social   decays; recovers near other people and at gatherings     → socialise
+ *   health   suffers from starvation, dehydration, cold, exhaustion and
+ *            illness; recovers when needs are met
+ *   sickness daily chance, raised by water shortage, crowding, cold,
+ *            hunger and age; passes after a few days (faster in bed)
+ *   happiness drifts towards a target set by all of the above
+ *
+ * Deaths go through population's `removeCitizen`.
  */
-import { HOUSING, NEEDS } from '../config/balance';
-import { settleCargo } from '../construction';
-import type { SimSystem, TickContext } from '../core/types';
-import { isHouse, waterCapacity } from '../economy';
-import { releaseAllFor } from '../tasks';
-import { Activity, type Citizen } from './types';
+import { HOUSING, NEEDS, WELLBEING, CLIMATE, POPULATION, TIME } from '../config/balance';
+import { bySeason, coldness } from '../climate';
+import type { SimSystem, SimulationState, TickContext } from '../core/types';
+import { housingStatus, isHouse, waterCapacity } from '../economy';
+import { removeCitizen } from '../population';
+import { stageOf } from '../wellbeing/metrics';
+import { Activity, type Citizen, type DeathCause } from './types';
 
 const clamp = (v: number, min = 0, max = 100): number => (v < min ? min : v > max ? max : v);
 
+const WORK_ACTIVITIES: ReadonlySet<Activity> = new Set<Activity>([
+  Activity.GatheringFood,
+  Activity.ChoppingWood,
+  Activity.GatheringStone,
+  Activity.CollectingFirewood,
+  Activity.Constructing,
+  Activity.Farming,
+  Activity.Crafting,
+]);
+
 function energyDrain(c: Citizen): number {
+  if (WORK_ACTIVITIES.has(c.activity)) return NEEDS.ENERGY_DRAIN_WORK;
   switch (c.activity) {
-    case Activity.GatheringFood:
-    case Activity.ChoppingWood:
-    case Activity.GatheringStone:
-    case Activity.Constructing:
-    case Activity.Farming:
-    case Activity.Crafting:
-      return NEEDS.ENERGY_DRAIN_WORK;
     case Activity.Walking:
     case Activity.Exploring:
     case Activity.Carrying:
+    case Activity.Playing:
       return NEEDS.ENERGY_DRAIN_WALK;
     case Activity.Resting:
+    case Activity.Sick:
       return 0; // restoration handled by the resting action
     default:
       return NEEDS.ENERGY_DRAIN_IDLE;
   }
 }
 
-/** Settlement conditions that colour everyone's mood. */
+/** Indoors at home (or by the hall fire) right now? */
+function isIndoors(c: Citizen): boolean {
+  const p = c.action.phase;
+  return p === 'resting' || p === 'warming';
+}
+
+/** Settlement conditions that colour everyone's mood and health. */
 export interface MoodContext {
   /** 0 (enough water) … 1 (none for anyone). */
   readonly waterShortage: number;
+  /** 0..1 firewood need met. */
+  readonly heating: number;
+  /** Communal hall residents beyond its beds. */
+  readonly hallCrowded: boolean;
 }
 
-export function happinessTarget(c: Citizen, housed = false, mood: MoodContext = { waterShortage: 0 }): number {
+const CALM: MoodContext = { waterShortage: 0, heating: 1, hallCrowded: false };
+
+export function happinessTarget(c: Citizen, housed = false, mood: MoodContext = CALM): number {
   return clamp(
     70 -
       Math.max(0, c.hunger - 50) * 0.6 -
+      Math.max(0, c.thirst - 50) * 0.6 -
       Math.max(0, 40 - c.energy) * 0.5 -
-      (100 - c.health) * 0.3 +
+      Math.max(0, 40 - c.warmth) * 0.5 -
+      (100 - c.shelter) * 0.12 -
+      Math.max(0, 50 - c.social) * 0.4 -
+      (100 - c.health) * 0.3 -
+      (c.sickTicks > 0 ? 8 : 0) +
       (c.occupation !== 'settler' ? 5 : 0) +
       (housed ? HOUSING.HOUSE_HAPPINESS : 0) -
       mood.waterShortage * HOUSING.WATER_SHORTAGE_HAPPINESS,
   );
 }
 
+function shelterTarget(state: SimulationState, c: Citizen, mood: MoodContext): number {
+  const home = state.buildings.find((b) => b.id === c.homeId);
+  if (!home) return WELLBEING.SHELTER_NONE;
+  if (isHouse(home)) return WELLBEING.SHELTER_HOUSE;
+  return mood.hallCrowded ? WELLBEING.SHELTER_HALL_CROWDED : WELLBEING.SHELTER_HALL;
+}
+
+/** Daily chance of falling ill. */
+export function sicknessChance(c: Citizen, mood: MoodContext, crowded: boolean): number {
+  const r = WELLBEING.SICK_RISK;
+  const stage = stageOf(c);
+  const risk =
+    1 +
+    r.waterShortage * mood.waterShortage +
+    (crowded ? r.crowding : 0) +
+    (c.warmth < 30 ? r.cold : 0) +
+    (c.hunger > 60 ? r.hungry : 0) +
+    (stage === 'elder' ? r.elder : 0) +
+    (stage === 'child' ? r.child : 0);
+  return WELLBEING.SICK_BASE_CHANCE * risk;
+}
+
+/** Marks citizens who have someone nearby (spatial buckets, refreshed every SOCIAL_CHECK ticks). */
+function companyMap(state: SimulationState): Set<number> {
+  const cell = WELLBEING.SOCIAL_RADIUS;
+  const buckets = new Map<number, number[]>();
+  const key = (x: number, y: number): number => Math.floor(y / cell) * 4096 + Math.floor(x / cell);
+  for (const c of state.citizens) {
+    const k = key(c.x, c.y);
+    const list = buckets.get(k);
+    if (list) list.push(c.id);
+    else buckets.set(k, [c.id]);
+  }
+  const company = new Set<number>();
+  for (const c of state.citizens) {
+    const cx = Math.floor(c.x / cell);
+    const cy = Math.floor(c.y / cell);
+    let n = 0;
+    for (let dy = -1; dy <= 1 && n < 2; dy++) for (let dx = -1; dx <= 1 && n < 2; dx++) n += buckets.get((cy + dy) * 4096 + cx + dx)?.length ?? 0;
+    if (n >= 2) company.add(c.id);
+  }
+  return company;
+}
+
+const SOCIAL_CHECK = 10;
+
 export class NeedsSystem implements SimSystem {
   readonly id = 'citizens.needs';
+  private company = new Set<number>();
 
   update(ctx: TickContext): void {
-    const { state } = ctx;
+    const { state, tick } = ctx;
     const moods = new Map<number, MoodContext>();
     for (const s of state.settlements) {
       const pop = state.citizens.filter((c) => c.settlementId === s.id).length;
       const water = waterCapacity(state, s.id, ctx.services.analysis);
-      moods.set(s.id, { waterShortage: pop === 0 ? 0 : Math.max(0, pop - water) / pop });
+      moods.set(s.id, {
+        waterShortage: pop === 0 ? 0 : Math.max(0, pop - water) / pop,
+        heating: s.heating,
+        hallCrowded: tick % TIME.TICKS_PER_DAY === 2 || tick % 50 === 0 ? housingStatus(state, s.id).hallOvercrowding > 0 : (this.crowded.get(s.id) ?? false),
+      });
+      this.crowded.set(s.id, moods.get(s.id)?.hallCrowded ?? false);
     }
-    for (let k = state.citizens.length - 1; k >= 0; k--) {
-      const c = state.citizens[k] as Citizen;
-      c.hunger = clamp(c.hunger + NEEDS.HUNGER_PER_TICK);
+    if (tick % SOCIAL_CHECK === 0) this.company = companyMap(state);
+
+    const cold = coldness(tick);
+    const hungerRate = NEEDS.HUNGER_PER_TICK * bySeason(CLIMATE.SEASON_HUNGER, tick);
+    const thirstRate = WELLBEING.THIRST_PER_TICK * bySeason(CLIMATE.SEASON_THIRST, tick);
+    const dailyCheck = tick % TIME.TICKS_PER_DAY === 2;
+
+    for (const c of [...state.citizens]) {
+      const mood = moods.get(c.settlementId) ?? CALM;
+      const child = stageOf(c) === 'child';
+      const rate = child ? POPULATION.CHILD_NEED_RATE : 1;
+      c.hunger = clamp(c.hunger + hungerRate * rate);
+      c.thirst = clamp(c.thirst + thirstRate * rate);
       c.energy = clamp(c.energy - energyDrain(c));
 
-      if (c.hunger >= 100) c.health -= NEEDS.STARVATION_DAMAGE;
-      else if (c.energy <= 0) c.health -= NEEDS.EXHAUSTION_DAMAGE;
-      else if (c.hunger < 60 && c.energy > 20) c.health += NEEDS.HEALTH_REGEN;
+      // Warmth.
+      const home = state.buildings.find((b) => b.id === c.homeId);
+      if (isIndoors(c) && home) {
+        const lossIndoors = cold * WELLBEING.WARMTH_LOSS_PER_DEGREE * WELLBEING.UNHEATED_SHELTER_FACTOR * (1 - mood.heating);
+        c.warmth = clamp(c.warmth + WELLBEING.WARMING_PER_TICK * mood.heating - lossIndoors);
+      } else if (cold > 0) {
+        const exertion = WORK_ACTIVITIES.has(c.activity) ? WELLBEING.WORKING_WARMTH_FACTOR : 1;
+        c.warmth = clamp(c.warmth - cold * WELLBEING.WARMTH_LOSS_PER_DEGREE * exertion);
+      } else {
+        c.warmth = clamp(c.warmth + WELLBEING.MILD_WARMING_PER_TICK);
+      }
+
+      // Shelter and social.
+      c.shelter = clamp(c.shelter + Math.sign(shelterTarget(state, c, mood) - c.shelter) * WELLBEING.SHELTER_DRIFT);
+      const busy = WORK_ACTIVITIES.has(c.activity) || c.activity === Activity.Exploring;
+      if (c.action.phase === 'socialising') {
+        c.social = clamp(c.social + WELLBEING.SOCIAL_GAIN_GATHERING * (this.company.has(c.id) ? 2 : 1));
+      } else if (!busy && this.company.has(c.id)) {
+        c.social = clamp(c.social + WELLBEING.SOCIAL_GAIN_NEAR_OTHERS);
+      } else {
+        c.social = clamp(c.social - WELLBEING.SOCIAL_DECAY);
+      }
+
+      // Sickness.
+      if (c.sickTicks > 0) {
+        c.sickTicks = Math.max(0, c.sickTicks - (c.action.phase === 'resting' ? 2 : 1));
+      } else if (dailyCheck) {
+        const crowded = !home || (!isHouse(home) && mood.hallCrowded);
+        if (ctx.rng.next() < sicknessChance(c, mood, crowded)) {
+          c.sickTicks = ctx.rng.int(WELLBEING.SICK_DAYS_MIN, WELLBEING.SICK_DAYS_MAX + 1) * TIME.TICKS_PER_DAY;
+        }
+      }
+
+      // Health.
+      let cause: DeathCause | null = null;
+      if (c.thirst >= 100) {
+        c.health -= WELLBEING.DEHYDRATION_DAMAGE;
+        cause = 'dehydration';
+      }
+      if (c.hunger >= 100) {
+        c.health -= NEEDS.STARVATION_DAMAGE;
+        cause ??= 'starvation';
+      }
+      if (c.warmth <= 0) {
+        c.health -= WELLBEING.HYPOTHERMIA_DAMAGE;
+        cause ??= 'cold';
+      }
+      if (c.sickTicks > 0) {
+        c.health -= WELLBEING.SICK_DAMAGE * (c.action.phase === 'resting' ? 0.5 : 1);
+        cause ??= 'illness';
+      }
+      if (c.energy <= 0) {
+        c.health -= NEEDS.EXHAUSTION_DAMAGE;
+        cause ??= 'exhaustion';
+      }
+      if (cause === null && c.hunger < 60 && c.thirst < 60 && c.energy > 20 && c.warmth > 30) c.health += NEEDS.HEALTH_REGEN;
       c.health = clamp(c.health);
 
-      const housed = isHouse(state.buildings.find((b) => b.id === c.homeId));
-      const target = happinessTarget(c, housed, moods.get(c.settlementId));
+      const target = happinessTarget(c, isHouse(home), mood);
       c.happiness = clamp(c.happiness + Math.sign(target - c.happiness) * NEEDS.HAPPINESS_DRIFT);
 
-      if (c.health <= 0) {
-        settleCargo(state, c, 'lost');
-        releaseAllFor(state.board, c.id);
-        state.citizens.splice(k, 1);
-        ctx.emit('citizenDied', { id: c.id, name: c.name, cause: c.hunger >= 100 ? 'starvation' : 'exhaustion' });
-      }
+      if (c.health <= 0) removeCitizen(ctx, c, { died: cause ?? 'illness' });
     }
   }
+
+  private readonly crowded = new Map<number, boolean>();
 }

@@ -54,7 +54,8 @@ export function CitizenInspector() {
         <div className="citizen-inspector__name">
           <strong>{view.name}</strong>
           <span>
-            {view.occupation} · age {view.age}
+            {view.lifeStageLabel} · {view.sex === 'female' ? '♀' : '♂'} · {view.lifeStage === 'child' ? 'too young to work' : view.occupation} ·
+            age {view.age}
           </span>
         </div>
         <button type="button" className="btn btn--small" onClick={() => cycle(1)} aria-label="Next citizen">
@@ -65,11 +66,18 @@ export function CitizenInspector() {
         </button>
       </div>
 
-      <div className={`activity-badge activity-badge--${view.activityKey}`}>{view.activity}</div>
+      <div className={`activity-badge activity-badge--${view.activityKey}`}>
+        {view.activity}
+        {view.sick && <span className="sick-badge"> · ill</span>}
+      </div>
 
       <div className="needs">
         <Bar label="Hunger" value={view.hunger} invert />
+        <Bar label="Thirst" value={view.thirst} invert />
         <Bar label="Energy" value={view.energy} />
+        <Bar label="Warmth" value={view.warmth} />
+        <Bar label="Shelter" value={view.shelter} />
+        <Bar label="Social" value={view.social} />
         <Bar label="Health" value={view.health} />
         <Bar label="Happiness" value={view.happiness} />
       </div>
@@ -94,6 +102,11 @@ export function CitizenInspector() {
         <dd>{view.inventory}</dd>
         <dt>Home</dt>
         <dd>{view.home}</dd>
+        <dt>Family</dt>
+        <dd>
+          {view.household}
+          {view.partner && ` · married to ${view.partner.split(' ')[0]}`}
+        </dd>
         <dt>Location</dt>
         <dd>
           {view.location.x}, {view.location.y}

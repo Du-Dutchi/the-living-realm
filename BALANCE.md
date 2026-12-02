@@ -109,7 +109,7 @@ If no site qualifies, the best-scoring compromise is used (`meetsAllRequirements
 | `SPECIALTY_BONUS` | +0.30 | One specialty each, spread evenly across the group. |
 | `CARRY_CAPACITY` | 10 | Units of one good. |
 | Starting needs | hunger 0–25, energy 70–100, health 100, happiness 55–70 | |
-| `STARTING_STOCKPILE` | 40 food, 0 wood, 0 stone | |
+| `STARTING_STOCKPILE` | 40 food, 0 wood, 0 stone, 0 tools, 10 firewood | |
 
 ## Needs (`NEEDS`) — per tick (10 ticks = 1 s at 1x; 200 ticks = 1 day)
 
@@ -130,9 +130,10 @@ If no site qualifies, the best-scoring compromise is used (`meetsAllRequirements
 
 | Category | Work ticks (skill 0.5) | Yield per trip | Stock target |
 |---|---|---|---|
-| Wild food | 40 | 6 | 8 × population |
-| Wood | 60 | 8 | 60 |
-| Stone | 80 | 6 | 40 |
+| Wild food | 40 | 6 (× season: winter 0.5, autumn 1.2) | daily food need × `FOOD.TARGET_DAYS` (season) |
+| Wood | 60 | 8 | 60 + pending project needs |
+| Stone | 80 | 6 | 40 + pending project needs |
+| Firewood | 40 | 8 | daily fuel need × `FUEL.TARGET_DAYS` (season), at least 5 |
 
 Skill scales work speed by `0.6 + 0.8·skill` and grows by 0.0004 per working tick. Depositing takes 8 ticks.
 
@@ -141,7 +142,7 @@ Skill scales work speed by `0.6 + 0.8·skill` and grows by 0.0004 per working ti
 | Constant | Value |
 |---|---|
 | `PLANNER_INTERVAL_TICKS` | 20 |
-| `MAX_OPEN` | food 6, wood 6, stone 4 |
+| `MAX_OPEN` | food 6, wood 6, stone 4, firewood 6 |
 | `WORK_RADIUS` | 32 tiles from storage (explored tiles only) |
 | `UNREACHABLE_COOLDOWN_TICKS` | 1200 |
 
@@ -164,7 +165,8 @@ idle    = 0.05
 | urgency | `1 + min(0.5, ticksUnclaimed / 4000)` |
 | availability | `min(1, tileAmount / yield)` |
 | occupation | ×1.15 for one's current trade |
-| needs (stamina) | Projects hunger/energy at the end of the trip; ×1 if hunger stays ≤ 65 and energy ≥ 30, falling linearly to ×0.1 |
+| needs (stamina) | Projects hunger, thirst and energy at the end of the trip; ×1 if hunger ≤ 65, thirst ≤ 90 (`STAMINA_THIRST_LIMIT`; water can be found on the way) and energy ≥ 30, falling linearly to ×0.1 |
+| inclination | Children ×0 (never work), elders ×0.6, the sick ×0.4 |
 | frontier | Unexplored fraction within 48 tiles of home |
 
 | Constant | Value | Purpose |
@@ -224,12 +226,12 @@ Values for unavailable policies are stored and take effect when those systems sh
 
 | Building | Size | Cost | Labour | Builders | Workers | Storage | Beds | Water | Production | Terrain | Repair |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Communal hall | 3×3 | 60 wood, 20 stone | 900 | 4 | 0 | food 200, wood 150, stone 150, tools 40 | 12 | 0 | — | open ground, suit ≥ 60 | 6 wood, 2 stone |
+| Communal hall | 3×3 | 60 wood, 20 stone | 900 | 4 | 0 | food 200, wood 150, stone 150, tools 40, firewood 100 | 12 | 0 | — | open ground, suit ≥ 60 | 6 wood, 2 stone |
 | House | 2×2 | 20 wood, 4 stone | 240 | 2 | 0 | — | 4 | 0 | — | open ground/hills, suit ≥ 40 | 3 wood |
 | Farm | 4×3 | 12 wood | 160 | 2 | 2 | — | 0 | 0 | 7 food/shift × (0.5 + fertility) × season, 90-tick shift | fertile/grass, avg fertility ≥ 0.45 | 2 wood |
-| Lumber camp | 2×2 | 15 wood | 150 | 2 | 3 | wood 60 | 0 | 0 | gather base, radius 10, ×1.25 yield | ≥ 800 timber within 8 | 2 wood |
+| Lumber camp | 2×2 | 15 wood | 150 | 2 | 3 | wood 60 | 0 | 0 | gather base, radius 10, ×1.25 yield (storage also firewood 40) | ≥ 800 timber within 8 | 2 wood |
 | Stone quarry | 2×2 | 18 wood, 4 stone | 180 | 2 | 3 | stone 60 | 0 | 0 | gather base, radius 10, ×1.25 yield | ≥ 300 stone within 8 | 2 wood |
-| Warehouse | 3×2 | 30 wood, 10 stone | 300 | 3 | 0 | wood 250, stone 250, tools 80 | 0 | 0 | — | open ground, suit ≥ 50 | 4 wood |
+| Warehouse | 3×2 | 30 wood, 10 stone | 300 | 3 | 0 | wood 250, stone 250, tools 80, firewood 200 | 0 | 0 | — | open ground, suit ≥ 50 | 4 wood |
 | Well | 1×1 | 4 wood, 12 stone | 120 | 1 | 0 | — | 0 | 10 | — | open ground, moisture ≥ 0.3 | 2 stone |
 | Granary | 2×2 | 25 wood, 8 stone | 260 | 2 | 0 | food 300 | 0 | 0 | — | open ground, suit ≥ 50 | 3 wood |
 | Workshop | 2×2 | 25 wood, 10 stone | 280 | 2 | 2 | — | 0 | 0 | 3 wood + 1 stone → 2 tools, 120-tick shift | open ground, suit ≥ 50 | 3 wood, 1 stone |
@@ -248,10 +250,11 @@ Labour is in work points: a builder of building skill 0.5 adds 1 per tick (0.6×
 | `SITE_JITTER` | 0.03 | random term in site scores |
 | `SITE_WEIGHTS` | terrain 0.15, resources 0.25, cluster 0.2, distance 0.15, space 0.1, risk 0.05, infrastructure 0.1 | |
 | `CLUSTER_FALLOFF` / `DISTANCE_HALF` | 6 / 10 tiles | |
-| `FARM_FEEDS` | 6 citizens per farm | |
+| `FARM_FEEDS` | 5 citizens per farm | farms also wanted when stores are below 60 % of the season's target |
 | `GATHER_BASE_MIN_POP` | 8 | camps/quarries: 1 + ⌊pop/20⌋ max |
 | `STORAGE_PRESSURE` | 0.7 | fill (incl. pending needs) that triggers storage |
-| `SPARE_BEDS` | 2 | free beds kept for newcomers |
+| `SPARE_HOUSES` | 1 | empty houses kept for newcomers and new couples |
+| `WELL_REACH` | 12 tiles | homes farther from a well or riverbank create a well need |
 
 Need urgencies:
 - **House:** 0.5 + 0.7 × (unhoused share); 0.25 for spare beds.
@@ -280,13 +283,13 @@ Need urgencies:
 
 | Constant | Value |
 |---|---|
-| `PRODUCTION.FARM_SEASON` | spring 1.0, summer 1.2, autumn 1.3, winter 0.4 |
+| `PRODUCTION.FARM_SEASON` | spring 0.8, summer 1.2, autumn 1.4, winter 0.25 |
 | `PRODUCTION.TOOL_SPEED_BONUS` | +25 % at one tool per citizen |
 | `PRODUCTION.TOOL_WEAR_PER_DAY` | 3 % |
 | `HOUSING.HOUSE_HAPPINESS` | +6 happiness target in a house |
 | `HOUSING.WATER_SHORTAGE_HAPPINESS` | −12 × shortfall share |
 | `HOUSING.NATURAL_WATER` | 8 people if fresh water within 10 tiles of the hall |
-| `IMMIGRATION` | one newcomer/day at most every 2 days, needs a free house bed, ≥ 5 food-days, mood ≥ 45, pop < 80 |
+| `IMMIGRATION` | see **Population** below |
 
 ## Footpaths (`FOOTPATHS`)
 
@@ -296,6 +299,109 @@ Need urgencies:
 | `DAILY_RETENTION` | 0.85 (traffic steady state ≈ 6.7 × daily steps) |
 | `FOOTPATH_AT` / `FOOTPATH_FADE_BELOW` | 10 / 4 (hysteresis) |
 | `COST_FACTOR` | none 1, footpath 0.8, dirt road 0.65, paved 0.5 |
+
+## Population (`POPULATION`, `IMMIGRATION`, `EMIGRATION`)
+
+**Assumption — compressed lifespans.** A citizen ages `AGE_YEARS_PER_YEAR` = 4 years per calendar year (40 days), i.e. one year every 10 days. A child grows up in ~160 days and an elder lives ~80–110 days past 55. This lets generations turn over within a play session; seasons and food still run on the real calendar.
+
+| Constant | Value | Notes |
+|---|---|---|
+| `ADULT_AGE` / `ELDER_AGE` | 16 / 55 | children never work; elders work slower (×0.75) and less willingly (×0.6) |
+| `MARRY_MIN_AGE` | 18 | unattached adults pair up at `MARRIAGE_CHANCE_PER_DAY` 0.08 (age gap ≤ 15) |
+| `FERTILE_MIN_AGE`–`FERTILE_MAX_AGE` | 18–42 | mother's age |
+| `BIRTH_CHANCE_PER_DAY` | 0.08 × conditions | per couple with a spare bed in their own house; 30-day cooldown |
+| Birth conditions | food × health × happiness × stability × warmth | food `(days − 2)/8`, health `(avg − 50)/40`, happiness `(avg − 35)/40`, stability `(s − 40)/40`, warmth `0.3 + heating` (each clamped 0..1) |
+| Old age | daily hazard `0.004 × e^((age − 62)/5)` for elders | ~0.4 %/day at 62, ~3 % at 72, ~30 % at 85 |
+| `CHILD_NEED_RATE` | 0.65 | children's hunger and thirst rates |
+| `CHILD_SPEED` / `ELDER_SPEED` | 0.8 / 0.85 | walking |
+| Founders | ages 18–44; ~¾ of the possible couples are married | |
+| `IMMIGRATION` | a single adult (or a couple, 40 %) at most every 5 days | needs an empty house, food ≥ the season's target days, mood ≥ 45, stability ≥ 55, heating ≥ 0.7; safety cap 150 |
+| `EMIGRATION` | below stability 30, each household leaves with daily chance `0.08 × (30 − s)/30` | not in the first 10 days |
+
+**Households.** Families (couples, or households with children) need a house of their own; single adults lodge together, up to a house's 4 beds; everyone else shelters in the communal hall (12 beds, crowded beyond). Unmarried grown children (20+) move out when a house is free.
+
+## Climate (`CLIMATE`)
+
+| Constant | Spring | Summer | Autumn | Winter |
+|---|---|---|---|---|
+| `SEASON_TEMPERATURE` (°C, mid-season; blended between) | 11 | 21 | 9 | −3 |
+| `SEASON_MOVE` (walking speed) | 0.92 (mud) | 1 | 1 | 0.8 (snow) |
+| `SEASON_HUNGER` | 1 | 1 | 1 | 1.2 |
+| `SEASON_THIRST` | 1 | 1.3 | 1 | 0.8 |
+| `WILD_FOOD_REGROWTH` (units/bush/day, max 80) | 3 | 2 | 1 | 0 |
+| `WILD_FOOD_YIELD` | 1 | 1 | 1.2 | 0.5 |
+| `FARM_SEASON` (farm yield) | 0.8 | 1.2 | 1.4 | 0.25 |
+| `FOOD.TARGET_DAYS` (stock wanted) | 6 | 9 | 16 | 10 |
+| `FOOD.SPOILAGE_PER_DAY` | 1.5 % | 2.5 % | 1.5 % | 0.4 % |
+| `FUEL.PER_HOME_PER_DAY` (firewood) | 1 | 0.3 | 1.5 | 4 |
+| `FUEL.TARGET_DAYS` (stock wanted) | 4 | 6 | 14 | 8 |
+
+Daily swing ±4 °C (coldest at midnight). Comfort is 14 °C. Granaries protect 80 % of the food they can hold from spoilage. When firewood runs out, homes burn timber above a 20-unit reserve.
+
+## Needs (`WELLBEING`) — per tick
+
+| Need | Rate | Wants to act at | Critical at | Damage when maxed |
+|---|---|---|---|---|
+| Hunger (NEEDS) | 0.15 × season × stage | 30 | 80 | 0.1 health/tick at 100 |
+| Thirst | 0.22 × season × stage (≈ 44/day) | 35 | 85 | 0.15 at 100 (dehydration) |
+| Energy (NEEDS) | −0.2 work / −0.12 walk | 70 | 15 | 0.02 at 0 |
+| Warmth | −0.008 × °C below comfort outdoors (× 0.7 while working); +0.9 × heating indoors | 35 | 12 | 0.06 at 0 (cold) |
+| Shelter | drifts 0.1/tick to 100 (house), 75 (hall), 45 (crowded hall), 10 (none) | — | — | (mood, sickness risk) |
+| Social | −0.05; +0.04 near others when not busy; +0.3 (×2 with company) at a gathering | 45 | — | (mood) |
+
+- **Survival rank** when several needs are critical: drink (+1.5), eat (+1), warm up (+0.5), rest (0), added to `SURVIVAL_OVERRIDE` 10. A critical need interrupts only actions of a lower rank.
+- **Sickness:** daily chance 0.4 % × (1 + 3·water shortage + 2·crowded + 2·cold + 1·hungry + 1.5·elder + 1·child). It lasts 2–5 days at −0.025 health/tick (half while resting; recovery twice as fast in bed). Work speed ×0.6.
+- **Happiness target:** 70, then:
+  - −0.6 per point of hunger or thirst over 50;
+  - −0.5 per point of energy or warmth under 40;
+  - −0.12 × (100 − shelter);
+  - −0.4 per point of social under 50;
+  - −0.3 × (100 − health);
+  - −8 if sick;
+  - +5 for having a trade;
+  - +6 for a house;
+  - −12 × water shortage.
+
+## Settlement metrics (`METRICS`)
+
+| Metric | Definition |
+|---|---|
+| Food security | 0.75 × min(1, food days / 10) + 0.25 × yesterday's net-food trend |
+| Housing availability | (house beds + 0.7 × hall residents up to its beds) / population |
+| Public health | avg health × (1 − ½ sick share) × (0.7 + 0.3 × water coverage) |
+| Happiness | avg happiness / 100 |
+| Employment | working-age ticks on productive work / (productive + idle); personal needs excluded |
+| Productivity | weighted goods produced yesterday per working-age citizen (food 1, wood 1, stone 1.2, firewood 0.8, tools 3) |
+| Growth | births, deaths, arrivals, departures yesterday; 10-day growth rate |
+| **Stability** | 100 × (0.25 food + 0.15 housing + 0.2 health + 0.2 happiness + 0.1 heating + 0.1 water) |
+
+## Observed behaviour — Phase 6 (extended soaks, no player input)
+
+Balancing issues found by the extended runs (4 seeds; 120, 240 and 400 days) and how they were addressed:
+
+| Run | Issue found | Fix |
+|---|---|---|
+| 120 d | **Late-winter famine every year:** food hit 0–1 at the end of winter (hunger avg 73). | Autumn stock target 12 → 16 days, winter farms 0.15 → 0.25, `FARM_FEEDS` 6 → 5, farms also planned when stores fall short of the seasonal target, newcomers only when stores meet the season's target. |
+| 120 d | **Growth almost entirely by immigration** (26 arrivals vs 2 births); social need pinned at 100. | Birth chance 0.05 → 0.08, arrivals every 3 → 5 days; social gain 0.12 → 0.04 near others. |
+| 120 d | **Dehydration deaths (1–4 per seed).** Probe showed simultaneous critical needs pre-empting each other in winter, and unreachable riverbanks. | Ranked survival (drink > eat > warm > rest) with rank-aware interrupts; thirst 0.28 → 0.22; warmth loss 0.012 → 0.008; unreachable drinking spot falls back to the hall; trip stamina includes thirst. |
+| 120 d | **No births (0–3):** housing packed couples with singles so no house had a spare bed. | One family per house; single adults lodge together; planner counts households; grown children move out. |
+| 120 d | **Over-building and a fuel crash** (19–21 houses for 31–38 people; 8 cottages each burning winter fuel → 5 cold/hunger deaths on seed 12345). | Lodging (above). |
+| 100 d | **Commuting:** a third of citizens' time spent walking to stores to eat and home to rest (river between homes and hall). | Households keep a larder: eat at home or the nearest store. |
+| 240 d | **Performance:** 200 ms per simulated day at 82 people; AI 82 % of the time. | Per-tick memo of settlement-wide demand; precomputed nearest-drinking-spot field (2.5× faster). |
+| 400 d | **Chronic under-heating** (heating 0.25–0.4) with timber unused; growth continuing while cold. | Burn timber when firewood runs out; newcomers require heating ≥ 0.7; heating in birth conditions. |
+| 320 d | **Dehydration in big towns** (homes far from water). | Well need when homes are > 12 tiles from water. |
+| all | **Resource duplication:** none — stock + in-transit = start + produced − consumed to within 1e-9 on every seed, every day. | (Invariant test added.) |
+
+Final 320-day soak (8 years) after these changes:
+
+| Seed | Pop. d80 | d160 | d240 | d320 | Births | Arrivals | Deaths (cause) | Left | Stability d320 |
+|---|---|---|---|---|---|---|---|---|---|
+| construction-a | 28 | 44 | 48 | 43 | 19 | 21 | 9 (8 old age, 1 dehydration) | 0 | 84 |
+| riverlands | 34 | 63 | 84 | 102 | 43 | 62 | 15 (14 old age, 1 cold) | 0 | 77 |
+| highlands | 33 | 58 | 77 | 74 | 27 | 40 | 5 (old age) | 0 | 85 |
+| 12345 | 14 | 21 | 32 | 48 | 19 | 20 | 3 (old age) | 0 | 73 |
+
+Growth levels off where land, food and fuel give out: highlands stops at 6 farms (fertile land used up), construction-a at about 45 people. riverlands is still growing slowly at 102, with food security near 0.4 and heating dipping to 0.75–0.9 in winter. Nobody starved. Stores dip each late winter and refill in summer and autumn.
 
 ## Observed behaviour — Phase 5 (30-day soak, 4 seeds, no player input)
 
@@ -324,6 +430,7 @@ No deaths. Food never dropped below the starting 40. Stockpiles settle near thei
 | Wheel step | ×1.2 per notch |
 
 ## Change log
+- 2026-12-02 — Phase 6 (survival): `POPULATION`, `EMIGRATION`, `CLIMATE`, `WELLBEING`, `FUEL`, `FOOD`, `METRICS` added; firewood good and gather category; `IMMIGRATION` reworked (households, stability and heating gates); `PLANNING.SPARE_BEDS` → `SPARE_HOUSES`, `WELL_REACH` added, `FARM_FEEDS` 6 → 5; `FARM_SEASON` winter 0.4 → 0.25; `AI.STAMINA_THIRST_LIMIT` and `AI.SURVIVAL_RANK` added. Tuning history in the Phase 6 table above.
 - 2026-12-02 — Phase 5 (construction): building catalogue, `PLANNING`, `CONSTRUCTION`, `PRODUCTION`, `HOUSING`, `IMMIGRATION` and `FOOTPATHS` added; `PATHFINDING.CACHE_MAX_AGE_TICKS` added; `SETTLERS.STARTING_STOCKPILE` gains tools. Housing & construction and Infrastructure policies became available (multipliers now over 4 policies). Footpath threshold tuned 30 → 14 → 10 (with retention 0.8 → 0.85) after soaks showed only 6–10 path tiles by day 30.
 - 2026-12-02 — Phase 4 (policies): labour priority levels (0/0.5/1/1.6) replaced by six normalised 0–100 sliders with eased effective weights; `POLICY` constants added; AI factors renamed `distance → accessibility`, `stamina → needs`.
 - 2026-12-02 — Phase 3 (citizens): settlers, needs, work, task, AI and pathfinding constants added. Tuning: walking speed 1.0–1.4 → 1.6–2.2 and starting reveal 14 → 24, because stone trips took ~4 days; stamina factor added after soak runs showed hungry citizens starting long trips; demand floor 0.2 → 0.02 after wood piled up past 1,000 with nothing to use it.
