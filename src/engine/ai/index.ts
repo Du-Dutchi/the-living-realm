@@ -1,8 +1,354 @@
 /**
- * Citizen AI module — NOT YET IMPLEMENTED (placeholder for Phase 2).
+ * Citizen AI — utility-based decision making (no external AI services).
  *
- * Utility-based decision making: scores candidate actions from needs, policy weights, distance and skills, then picks the best. Survival needs always outrank policy preferences.
+ * Each option a citizen could take is scored as a product of factors:
  *
- * See ARCHITECTURE.md for the module contract and ROADMAP.md for scheduling.
+ *   work    = WORK_BASE × policy × demand × skill × distance × urgency × availability × occupation × stamina
+ *   explore = EXPLORE_BASE × policy × frontier × skill × stamina ÷ (1 + other scouts)
+ *   eat     = curve(hunger)          (+ SURVIVAL_OVERRIDE when critical)
+ *   rest    = curve(fatigue)         (+ SURVIVAL_OVERRIDE when critical)
+ *   idle    = IDLE_SCORE
+ *
+ * Tasks reserved by someone else are never considered. Policies scale work
+ * and exploration only — they cannot suppress eating or resting.
+ *
+ * Stability: work trips are committed until delivered (only a critical need
+ * interrupts them). Other activities are reconsidered every
+ * REASSESS_INTERVAL ticks, and the current activity's score gets a
+ * COMMITMENT_BONUS so citizens don't flip between near-equal options.
  */
-export {};
+import {
+  abandonAction,
+  beginAction,
+  homePoint,
+  isActive,
+  storagePoint,
+  tileOf,
+  type ActionPlan,
+} from '../citizens/actions';
+import { SKILL_FOR_CATEGORY, type Citizen, type DecisionRecord, type ScoredOption } from '../citizens/types';
+import { AI, NEEDS, WORK } from '../config/balance';
+import type { SimSystem, SimulationState, TickContext } from '../core/types';
+import { frontierFraction, pickExploreTarget } from '../exploration';
+import { PRIORITY_MULTIPLIER } from '../policies';
+import { RESOURCE_FOR_CATEGORY, ResourceType, type GatherCategory } from '../resources';
+import type { TilePoint } from '../world/WorldMap';
+
+/** An option plus what's needed to start it. */
+export interface CandidateOption extends ScoredOption {
+  readonly plan: ActionPlan;
+  readonly critical: boolean;
+}
+
+const clamp = (v: number, min: number, max: number): number => (v < min ? min : v > max ? max : v);
+const round = (v: number): number => Math.round(v * 1000) / 1000;
+
+function octile(a: TilePoint, b: TilePoint): number {
+  const dx = Math.abs(a.x - b.x);
+  const dy = Math.abs(a.y - b.y);
+  return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
+}
+
+export function actionKey(kind: string, taskId?: number | null): string {
+  return kind === 'work' ? `work:${taskId ?? '?'}` : kind;
+}
+
+export function hungerScore(hunger: number): number {
+  if (hunger < NEEDS.EAT_MIN_HUNGER) return 0;
+  const t = clamp((hunger - NEEDS.EAT_MIN_HUNGER) / (NEEDS.CRITICAL_HUNGER - NEEDS.EAT_MIN_HUNGER), 0, 1);
+  return 0.2 + Math.pow(t, 1.5);
+}
+
+export function fatigueScore(energy: number): number {
+  if (energy > NEEDS.REST_MAX_ENERGY) return 0;
+  const t = clamp((NEEDS.REST_MAX_ENERGY - energy) / (NEEDS.REST_MAX_ENERGY - NEEDS.CRITICAL_ENERGY), 0, 1);
+  return 0.15 + Math.pow(t, 1.5);
+}
+
+/** Desired stock level for a good, used to turn stockpiles into demand. */
+function stockTarget(state: SimulationState, category: GatherCategory, settlementId: number): number {
+  if (category === 'food') {
+    const pop = state.citizens.filter((c) => c.settlementId === settlementId).length;
+    return Math.max(1, pop * WORK.FOOD_TARGET_PER_CITIZEN);
+  }
+  return category === 'wood' ? WORK.WOOD_TARGET : WORK.STONE_TARGET;
+}
+
+/** DEMAND_FLOOR (surplus) … 1.2 (empty). */
+export function demandFactor(state: SimulationState, category: GatherCategory, settlementId: number): number {
+  const settlement = state.settlements.find((s) => s.id === settlementId);
+  const stock = settlement?.stockpile[category] ?? 0;
+  return clamp(1.2 - stock / stockTarget(state, category, settlementId), AI.DEMAND_FLOOR, 1.2);
+}
+
+/**
+ * 1 when the citizen can finish the trip comfortably; falls towards
+ * STAMINA_FLOOR when the estimated trip would push hunger or fatigue past the
+ * point where they'd want to stop — so tired, hungry people don't set off on
+ * long hauls. Survival options themselves are unaffected.
+ */
+export function staminaFactor(c: Citizen, tripTiles: number, workTicks: number): number {
+  const walkTicks = (tripTiles / c.speed) * 10 * 1.4; // ×1.4 for rough terrain
+  const ticks = walkTicks + workTicks;
+  const hungerAfter = c.hunger + ticks * NEEDS.HUNGER_PER_TICK;
+  const energyAfter = c.energy - walkTicks * NEEDS.ENERGY_DRAIN_WALK - workTicks * NEEDS.ENERGY_DRAIN_WORK;
+  const hungerOver = Math.max(0, hungerAfter - AI.STAMINA_HUNGER_LIMIT) / 30;
+  const energyUnder = Math.max(0, AI.STAMINA_ENERGY_LIMIT - energyAfter) / 30;
+  return clamp(1 - Math.max(hungerOver, energyUnder), AI.STAMINA_FLOOR, 1);
+}
+
+/** Nearest explored wild-food tile not reserved by someone else. */
+function nearestWildFood(state: SimulationState, from: TilePoint, radius = 40): TilePoint | null {
+  const { world, explored, board } = state;
+  const reserved = new Set(board.tasks.filter((t) => t.reservedBy !== null).map((t) => t.tileIndex));
+  let best: TilePoint | null = null;
+  let bestD = Infinity;
+  for (let y = Math.max(0, from.y - radius); y <= Math.min(world.height - 1, from.y + radius); y++) {
+    for (let x = Math.max(0, from.x - radius); x <= Math.min(world.width - 1, from.x + radius); x++) {
+      const i = y * world.width + x;
+      if (world.resource[i] !== ResourceType.WildFood || explored[i] !== 1 || reserved.has(i)) continue;
+      const d = (x - from.x) ** 2 + (y - from.y) ** 2;
+      if (d < bestD) {
+        bestD = d;
+        best = { x, y };
+      }
+    }
+  }
+  return best;
+}
+
+/** Scores every option open to a citizen, best first. */
+export function evaluateOptions(c: Citizen, ctx: TickContext): CandidateOption[] {
+  const { state, tick } = ctx;
+  const here = tileOf(c);
+  const storage = storagePoint(state, c.settlementId);
+  const home = homePoint(state, c) ?? storage;
+  const settlement = state.settlements.find((s) => s.id === c.settlementId);
+  const policy = state.policies.labour;
+  const options: CandidateOption[] = [];
+
+  // ── Survival: eating ────────────────────────────────────────────────
+  const hunger = hungerScore(c.hunger);
+  if (hunger > 0) {
+    const critical = c.hunger >= NEEDS.CRITICAL_HUNGER;
+    const override = critical ? AI.SURVIVAL_OVERRIDE : 0;
+    const hasStock = (settlement?.stockpile.food ?? 0) >= 1;
+    if (hasStock && storage) {
+      options.push({
+        key: 'eat',
+        label: 'Eat from communal storage',
+        score: hunger + override,
+        factors: { hunger: round(c.hunger), need: round(hunger), critical: critical ? 1 : 0 },
+        plan: { kind: 'eat', label: 'Eat at the communal hall', score: hunger + override },
+        critical,
+      });
+    } else {
+      const bush = nearestWildFood(state, here);
+      if (bush) {
+        const distance = 1 / (1 + octile(here, bush) / AI.DISTANCE_HALF);
+        const score = hunger * 0.9 * distance + override;
+        options.push({
+          key: 'forage_eat',
+          label: 'Forage wild food to eat (storage empty)',
+          score,
+          factors: { hunger: round(c.hunger), need: round(hunger), distance: round(distance), critical: critical ? 1 : 0 },
+          plan: { kind: 'forage_eat', label: `Forage to eat at ${bush.x}, ${bush.y}`, score, target: bush },
+          critical,
+        });
+      }
+    }
+  }
+
+  // ── Survival: resting ───────────────────────────────────────────────
+  const fatigue = fatigueScore(c.energy);
+  if (fatigue > 0 && home) {
+    const critical = c.energy <= NEEDS.CRITICAL_ENERGY;
+    const score = fatigue + (critical ? AI.SURVIVAL_OVERRIDE : 0);
+    options.push({
+      key: 'rest',
+      label: 'Rest in the communal hall',
+      score,
+      factors: { energy: round(c.energy), need: round(fatigue), critical: critical ? 1 : 0 },
+      plan: { kind: 'rest', label: 'Rest at the communal hall', score },
+      critical,
+    });
+  }
+
+  // ── Work from the task board ────────────────────────────────────────
+  if (storage) {
+    for (const task of state.board.tasks) {
+      if (task.settlementId !== c.settlementId) continue;
+      if (task.reservedBy !== null && task.reservedBy !== c.id) continue; // reserved by someone else
+      const p = PRIORITY_MULTIPLIER[policy[task.category]];
+      if (p === 0) continue;
+      const amount = state.world.resourceAmount[task.tileIndex] as number;
+      if (state.world.resource[task.tileIndex] !== RESOURCE_FOR_CATEGORY[task.category] || amount <= 0) continue;
+
+      const site = { x: task.x, y: task.y };
+      const demand = demandFactor(state, task.category, c.settlementId);
+      const skillLevel = c.skills[SKILL_FOR_CATEGORY[task.category]];
+      const skill = 0.7 + 0.6 * skillLevel;
+      const tripTiles = octile(here, site) + octile(site, storage);
+      const distance = 1 / (1 + tripTiles / (2 * AI.DISTANCE_HALF));
+      const stamina = staminaFactor(c, tripTiles, WORK.WORK_TICKS[task.category] / (0.6 + 0.8 * skillLevel));
+      const urgency = 1 + Math.min(AI.URGENCY_MAX_BONUS, (tick - task.createdTick) / AI.URGENCY_GROWTH_TICKS);
+      const availability = Math.min(1, amount / WORK.YIELD[task.category]);
+      const occupation = c.occupation === occupationFor(task.category) ? AI.OCCUPATION_BONUS : 1;
+      const score = AI.WORK_BASE * p * demand * skill * distance * urgency * availability * occupation * stamina;
+      options.push({
+        key: actionKey('work', task.id),
+        label: `${WORK_VERB[task.category]} at ${task.x}, ${task.y}`,
+        score,
+        factors: {
+          policy: p,
+          demand: round(demand),
+          skill: round(skill),
+          distance: round(distance),
+          urgency: round(urgency),
+          availability: round(availability),
+          occupation: occupation,
+          stamina: round(stamina),
+        },
+        plan: { kind: 'work', label: `${WORK_VERB[task.category]} at ${task.x}, ${task.y}`, score, taskId: task.id, category: task.category },
+        critical: false,
+      });
+    }
+  }
+
+  // ── Exploration ─────────────────────────────────────────────────────
+  const exploreP = PRIORITY_MULTIPLIER[policy.exploration];
+  if (exploreP > 0 && home) {
+    const frontier = frontierFraction(state, home);
+    if (frontier > 0) {
+      const scouts = state.citizens.filter((o) => o.id !== c.id && o.action.kind === 'explore' && isActive(o.action)).length;
+      const skill = 0.7 + 0.6 * c.skills.scouting;
+      const occupation = c.occupation === 'scout' ? AI.OCCUPATION_BONUS : 1;
+      // A scouting trip is roughly out to the frontier and back.
+      const stamina = staminaFactor(c, AI.EXPLORE_RADIUS * 1.5, 0);
+      const score = (AI.EXPLORE_BASE * exploreP * frontier * skill * occupation * stamina) / (1 + scouts);
+      options.push({
+        key: 'explore',
+        label: 'Explore nearby terrain',
+        score,
+        factors: { policy: exploreP, frontier: round(frontier), skill: round(skill), otherScouts: scouts, occupation, stamina: round(stamina) },
+        plan: { kind: 'explore', label: 'Explore nearby terrain', score },
+        critical: false,
+      });
+    }
+  }
+
+  options.push({
+    key: 'idle',
+    label: 'Idle',
+    score: AI.IDLE_SCORE,
+    factors: {},
+    plan: { kind: 'idle', label: 'Idle — nothing worth doing', score: AI.IDLE_SCORE },
+    critical: false,
+  });
+
+  // Stable order: score desc, then key.
+  options.sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  return options;
+}
+
+const WORK_VERB: Readonly<Record<GatherCategory, string>> = {
+  food: 'Gather wild food',
+  wood: 'Chop trees',
+  stone: 'Gather stone',
+};
+
+function occupationFor(category: GatherCategory): string {
+  return category === 'food' ? 'forager' : category === 'wood' ? 'woodcutter' : 'stone_gatherer';
+}
+
+type Trigger = 'finished' | 'critical' | 'reassess';
+
+function needsCriticalAttention(c: Citizen): boolean {
+  const kind = c.action.kind;
+  const eating = kind === 'eat' || kind === 'forage_eat';
+  if (c.hunger >= NEEDS.CRITICAL_HUNGER && !eating) return true;
+  if (c.energy <= NEEDS.CRITICAL_ENERGY && kind !== 'rest' && !eating) return true;
+  return false;
+}
+
+/** Work trips are committed; only idle, exploring and resting are reconsidered on the timer. */
+function isInterruptible(c: Citizen): boolean {
+  return c.action.kind === 'idle' || c.action.kind === 'explore' || c.action.kind === 'rest';
+}
+
+/** Runs the decision for one citizen if one is due. Exported for tests. */
+export function thinkFor(c: Citizen, ctx: TickContext): void {
+  let trigger: Trigger | null = null;
+  if (!isActive(c.action)) trigger = 'finished';
+  else if (needsCriticalAttention(c)) trigger = 'critical';
+  else if (ctx.tick >= c.nextReassessTick && isInterruptible(c)) trigger = 'reassess';
+  if (!trigger) return;
+
+  const options = evaluateOptions(c, ctx);
+  const currentKey = actionKey(c.action.kind, c.action.taskId);
+  const current = isActive(c.action) ? options.find((o) => o.key === currentKey) : undefined;
+
+  for (const option of options) {
+    let reason: string;
+    if (trigger === 'reassess' && current) {
+      // Hysteresis: only switch for a clearly better option.
+      const held = current.score * (1 + AI.COMMITMENT_BONUS);
+      if (option.key === current.key || option.score <= held) {
+        c.nextReassessTick = ctx.tick + AI.REASSESS_INTERVAL_TICKS + ctx.rng.int(0, AI.REASSESS_JITTER_TICKS + 1);
+        record(c, ctx, current, `Reassessed and kept "${current.label}" (commitment bonus +${AI.COMMITMENT_BONUS * 100}%)`, options);
+        return;
+      }
+      reason = `Switched: "${option.label}" clearly beat "${current.label}"`;
+    } else if (trigger === 'critical') {
+      reason = option.critical ? 'Survival need is critical — overrides all work' : 'Critical need, but no way to meet it';
+    } else if (trigger === 'reassess') {
+      reason = 'Reassessed: previous activity no longer applies';
+    } else {
+      reason = 'Previous activity finished';
+    }
+
+    if (trigger === 'critical' && isActive(c.action)) abandonAction(c, ctx.state);
+    if (beginAction(c, option.plan, ctx)) {
+      record(c, ctx, option, reason, options);
+      return;
+    }
+    // Could not start (e.g. task just taken) — try the next best.
+  }
+}
+
+function record(c: Citizen, ctx: TickContext, chosen: ScoredOption, reason: string, options: readonly CandidateOption[]): void {
+  const decision: DecisionRecord = {
+    tick: ctx.tick,
+    chosen: chosen.label,
+    score: round(chosen.score),
+    reason,
+    options: options.slice(0, 6).map(({ key, label, score, factors }) => ({ key, label, score: round(score), factors })),
+  };
+  c.lastDecision = decision;
+}
+
+/** Explore needs a concrete target; resolved lazily when exploration wins. */
+function withExploreTarget(c: Citizen, ctx: TickContext): void {
+  if (c.action.kind !== 'explore' || !isActive(c.action) || c.action.phase !== 'to_target') return;
+  if (c.action.targetX !== -1) return;
+  const home = homePoint(ctx.state, c);
+  const target = home ? pickExploreTarget(ctx.state, tileOf(c), home, ctx.rng) : null;
+  if (!target) {
+    c.action.phase = 'done';
+    return;
+  }
+  c.action.targetX = target.x;
+  c.action.targetY = target.y;
+}
+
+/** The decision system: lets each citizen think when a decision is due. */
+export class CitizenAISystem implements SimSystem {
+  readonly id = 'ai.citizens';
+
+  update(ctx: TickContext): void {
+    for (const c of ctx.state.citizens) {
+      thinkFor(c, ctx);
+      withExploreTarget(c, ctx);
+    }
+  }
+}

@@ -23,13 +23,21 @@ Phases are ordered; scope inside each will be refined as we go.
 - [x] Start-site scoring (water, fertile land, timber, stone, flatness, space) + communal hall
 - [x] Tilemap renderer, smooth camera with bounds, minimap, Home button, tile inspector
 
-## Phase 3 — Living citizens
+## Phase 3 — Living citizens ✅ (v0.3.0)
+- [x] 12 settlers with identity, needs, skills, occupation, inventory, home
+- [x] A* pathfinding with LRU path cache and per-tick search budget
+- [x] Utility AI: policy, needs, demand, skill, distance, urgency, availability, reservations, stamina
+- [x] Task board with reservations; planner on explored land near storage
+- [x] Walking, exploring, gathering food, chopping trees, gathering stone, carrying, depositing, eating, resting, idling
+- [x] Survival override, work-trip commitment, reassessment with hysteresis
+- [x] Physical depletion (forests clear to grassland); fog of war
+- [x] Labour priority policies; citizen inspector with reasoning; status icons
+
+## Phase 3.5 — Polish of the living settlement
 - [ ] Fish in shallows/lakes; river banks and widening for large rivers
-- [ ] A* pathfinding on the tile grid (move costs from terrain), path caching
-- [ ] Citizen needs (hunger, rest, warmth) and utility AI
-- [ ] Task board: gather, haul, eat, sleep
-- [ ] Physical resources and a first stockpile
-- [ ] Citizen inspector (read-only)
+- [ ] Day/night cycle with sleep at night; warmth need in winter
+- [ ] Wild food regrowth; forest regrowth
+- [ ] Spread citizens around the hall door; simple walk animation
 
 ## Phase 4 — Governance and growth
 - [ ] Policy system (labour priorities, rationing) wired into AI weights

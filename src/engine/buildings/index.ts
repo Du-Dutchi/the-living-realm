@@ -21,6 +21,10 @@ export interface BuildingDef {
   readonly width: number;
   readonly height: number;
   readonly description: string;
+  /** Goods can be deposited here. */
+  readonly storage: boolean;
+  /** Citizens can rest here. */
+  readonly shelter: boolean;
 }
 
 export const BUILDING_DEFS: Readonly<Record<BuildingType, BuildingDef>> = {
@@ -30,6 +34,8 @@ export const BUILDING_DEFS: Readonly<Record<BuildingType, BuildingDef>> = {
     width: 3,
     height: 3,
     description: 'The heart of a young settlement: shared shelter, meeting place and first store.',
+    storage: true,
+    shelter: true,
   },
 };
 
@@ -43,6 +49,8 @@ export interface Building {
   readonly width: number;
   readonly height: number;
   readonly constructed: boolean;
+  /** Walkable tile citizens stand on to use the building (its door). */
+  access: TilePoint | null;
 }
 
 /** Tile under the centre of a building's footprint. */
@@ -81,5 +89,31 @@ export function placeBuilding(
     width: def.width,
     height: def.height,
     constructed: params.constructed,
+    access: null,
   };
+}
+
+/**
+ * Picks the building's door: the walkable, unoccupied tile just below the
+ * centre of its south wall if possible, else the first such tile around the
+ * footprint (south, east, west, north). Null if it is completely enclosed.
+ */
+export function findAccessTile(
+  b: Building,
+  isWalkable: (x: number, y: number) => boolean,
+  occupancy: Int32Array,
+  mapWidth: number,
+): TilePoint | null {
+  const cx = b.x + Math.floor(b.width / 2);
+  const cy = b.y + Math.floor(b.height / 2);
+  const candidates: TilePoint[] = [{ x: cx, y: b.y + b.height }];
+  for (let x = b.x - 1; x <= b.x + b.width; x++) candidates.push({ x, y: b.y + b.height });
+  for (let y = b.y; y < b.y + b.height; y++) candidates.push({ x: b.x + b.width, y }, { x: b.x - 1, y });
+  for (let x = b.x - 1; x <= b.x + b.width; x++) candidates.push({ x, y: b.y - 1 });
+  // Prefer tiles nearest the centre line.
+  candidates.sort((p, q) => Math.abs(p.x - cx) + Math.abs(p.y - cy) * 0.01 - (Math.abs(q.x - cx) + Math.abs(q.y - cy) * 0.01));
+  for (const c of candidates) {
+    if (isWalkable(c.x, c.y) && occupancy[c.y * mapWidth + c.x] === 0) return c;
+  }
+  return null;
 }

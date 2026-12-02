@@ -1,5 +1,7 @@
 import { PhaserGame } from '../game/PhaserGame';
+import { CitizenInspector } from '../ui/components/CitizenInspector';
 import { Minimap } from '../ui/components/Minimap';
+import { PoliciesPanel } from '../ui/components/PoliciesPanel';
 import { StatusFooter } from '../ui/components/StatusFooter';
 import { TileInspector } from '../ui/components/TileInspector';
 import { TimeControls } from '../ui/components/TimeControls';
@@ -16,6 +18,8 @@ export function App({ session }: { session: GameSession }) {
         <PhaserGame simulation={session.simulation} cameraBridge={session.camera} />
         <div className="hud">
           <TopBar />
+          <CitizenInspector />
+          <PoliciesPanel />
           <TileInspector />
           <Minimap />
           <TimeControls />

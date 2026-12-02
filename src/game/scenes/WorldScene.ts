@@ -5,6 +5,7 @@ import { CameraController, DEFAULT_CAMERA_SETTINGS } from '../camera/CameraContr
 import type { CameraBridge } from '../CameraBridge';
 import { COLOURS, TILE_SIZE } from '../palette';
 import {
+  FOG_TILE_INDEX,
   TILE_MARGIN,
   TILE_SPACING,
   createCommunalHallCanvas,
@@ -13,19 +14,38 @@ import {
   terrainTileIndex,
   tileHash,
 } from '../tiles/tileset';
+import { CitizenRenderer } from './CitizenRenderer';
 
 type PanKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
+
+/** How often (ms) the map layers re-sync with world changes. */
+const MAP_SYNC_INTERVAL_MS = 250;
+/** Screen-pixel radius for clicking a citizen. */
+const PICK_RADIUS_PX = 12;
+/** A press that moves less than this is a click, not a drag. */
+const CLICK_SLOP_PX = 5;
 
 /**
  * Renders the simulation. Strictly read-only: it never mutates simulation
  * state and never advances the clock (the SimulationDriver does that).
+ * Clicking a citizen only selects it for observation.
  */
 export class WorldScene extends Phaser.Scene {
-  private readonly citizenSprites = new Map<number, Phaser.GameObjects.Rectangle>();
   private keys: PanKeys | null = null;
   private cameraController: CameraController | null = null;
+  private citizens: CitizenRenderer | null = null;
   private readonly unsubscribers: Array<() => void> = [];
   private hoveredIndex = -1;
+
+  private terrainLayer: Phaser.Tilemaps.TilemapLayer | null = null;
+  private overlayLayer: Phaser.Tilemaps.TilemapLayer | null = null;
+  private fogLayer: Phaser.Tilemaps.TilemapLayer | null = null;
+  /** Renderer-side copies used to diff against the world on change. */
+  private shownTerrain: Uint8Array | null = null;
+  private shownResource: Uint8Array | null = null;
+  private shownExplored: Uint8Array | null = null;
+  private shownRevision = -1;
+  private sinceMapSync = 0;
 
   constructor(
     private readonly simulation: Simulation,
@@ -35,11 +55,13 @@ export class WorldScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.createTextures();
-    this.createTerrainLayers();
+    this.textures.addCanvas('tileset', createTilesetCanvas());
+    this.textures.addCanvas('communal-hall', createCommunalHallCanvas());
+    this.createMapLayers();
     this.drawBuildings();
     this.drawSettlementLabels();
-    this.syncCitizens();
+    this.citizens = new CitizenRenderer(this, this.simulation);
+    this.citizens.update(null);
     this.setUpCamera();
     this.setUpInput();
 
@@ -60,45 +82,91 @@ export class WorldScene extends Phaser.Scene {
     }
     controller.update(deltaMs);
     this.publishView();
-    this.syncCitizens();
+
+    this.sinceMapSync += deltaMs;
+    if (this.sinceMapSync >= MAP_SYNC_INTERVAL_MS) {
+      this.sinceMapSync = 0;
+      this.syncMapLayers();
+    }
+    this.citizens?.update(useGameStore.getState().selectedCitizenId);
   }
 
   // ── Map ────────────────────────────────────────────────────────────────
 
-  private createTextures(): void {
-    this.textures.addCanvas('tileset', createTilesetCanvas());
-    this.textures.addCanvas('communal-hall', createCommunalHallCanvas());
-  }
-
-  /**
-   * Two Phaser tilemaps: terrain, then a sparse resource overlay. Tilemaps
-   * cull off-screen tiles, so this scales far better than one huge texture.
-   */
-  private createTerrainLayers(): void {
-    const { world } = this.simulation.state;
+  /** Terrain, resource-overlay and fog tilemaps. Phaser culls off-screen tiles. */
+  private createMapLayers(): void {
+    const { world, explored } = this.simulation.state;
     const terrainData: number[][] = [];
     const overlayData: number[][] = [];
+    const fogData: number[][] = [];
     for (let y = 0; y < world.height; y++) {
       const terrainRow: number[] = [];
       const overlayRow: number[] = [];
+      const fogRow: number[] = [];
       for (let x = 0; x < world.width; x++) {
         const i = y * world.width + x;
-        const variant = tileHash(x, y);
-        terrainRow.push(terrainTileIndex(world.terrain[i] ?? 0, variant));
-        overlayRow.push(overlayTileIndex(world.resource[i] ?? 0, variant >>> 2));
+        terrainRow.push(this.terrainIndexAt(i, x, y));
+        overlayRow.push(this.overlayIndexAt(i, x, y));
+        fogRow.push(explored[i] === 1 ? -1 : FOG_TILE_INDEX);
       }
       terrainData.push(terrainRow);
       overlayData.push(overlayRow);
+      fogData.push(fogRow);
     }
+    this.terrainLayer = this.makeLayer(terrainData, 0);
+    this.overlayLayer = this.makeLayer(overlayData, 1);
+    this.fogLayer = this.makeLayer(fogData, 30);
+    this.shownTerrain = new Uint8Array(world.terrain);
+    this.shownResource = new Uint8Array(world.resource);
+    this.shownExplored = new Uint8Array(explored);
+    this.shownRevision = this.simulation.state.mapRevision;
+  }
 
-    const makeLayer = (data: number[][], depth: number): void => {
-      const map = this.make.tilemap({ data, tileWidth: TILE_SIZE, tileHeight: TILE_SIZE });
-      const tiles = map.addTilesetImage('tileset', 'tileset', TILE_SIZE, TILE_SIZE, TILE_MARGIN, TILE_SPACING);
-      if (!tiles) throw new Error('Failed to create tileset');
-      map.createLayer(0, tiles, 0, 0)?.setDepth(depth);
-    };
-    makeLayer(terrainData, 0);
-    makeLayer(overlayData, 1);
+  private makeLayer(data: number[][], depth: number): Phaser.Tilemaps.TilemapLayer {
+    const map = this.make.tilemap({ data, tileWidth: TILE_SIZE, tileHeight: TILE_SIZE });
+    const tiles = map.addTilesetImage('tileset', 'tileset', TILE_SIZE, TILE_SIZE, TILE_MARGIN, TILE_SPACING);
+    if (!tiles) throw new Error('Failed to create tileset');
+    const layer = map.createLayer(0, tiles, 0, 0);
+    if (!layer) throw new Error('Failed to create tilemap layer');
+    return layer.setDepth(depth);
+  }
+
+  private terrainIndexAt(i: number, x: number, y: number): number {
+    return terrainTileIndex(this.simulation.state.world.terrain[i] ?? 0, tileHash(x, y));
+  }
+
+  private overlayIndexAt(i: number, x: number, y: number): number {
+    return overlayTileIndex(this.simulation.state.world.resource[i] ?? 0, tileHash(x, y) >>> 2);
+  }
+
+  /** Applies harvested/cleared tiles and newly explored land. Only diffs when the world changed. */
+  private syncMapLayers(): void {
+    const { world, explored, mapRevision } = this.simulation.state;
+    if (mapRevision === this.shownRevision) return;
+    this.shownRevision = mapRevision;
+    const shownTerrain = this.shownTerrain;
+    const shownResource = this.shownResource;
+    const shownExplored = this.shownExplored;
+    if (!shownTerrain || !shownResource || !shownExplored) return;
+
+    for (let i = 0; i < world.terrain.length; i++) {
+      const x = i % world.width;
+      const y = (i - x) / world.width;
+      if (world.terrain[i] !== shownTerrain[i]) {
+        shownTerrain[i] = world.terrain[i] as number;
+        this.terrainLayer?.putTileAt(this.terrainIndexAt(i, x, y), x, y);
+      }
+      if (world.resource[i] !== shownResource[i]) {
+        shownResource[i] = world.resource[i] as number;
+        const index = this.overlayIndexAt(i, x, y);
+        if (index < 0) this.overlayLayer?.removeTileAt(x, y);
+        else this.overlayLayer?.putTileAt(index, x, y);
+      }
+      if (explored[i] !== shownExplored[i]) {
+        shownExplored[i] = explored[i] as number;
+        this.fogLayer?.removeTileAt(x, y);
+      }
+    }
   }
 
   private drawBuildings(): void {
@@ -124,22 +192,6 @@ export class WorldScene extends Phaser.Scene {
         .setOrigin(0.5, 1)
         .setResolution(2)
         .setDepth(20);
-    }
-  }
-
-  private syncCitizens(): void {
-    const alpha = this.simulation.clock.alpha;
-    for (const c of this.simulation.state.citizens) {
-      let sprite = this.citizenSprites.get(c.id);
-      if (!sprite) {
-        sprite = this.add.rectangle(0, 0, 5, 7, COLOURS.citizenBody).setStrokeStyle(1, COLOURS.citizenOutline);
-        sprite.setDepth(10);
-        this.citizenSprites.set(c.id, sprite);
-      }
-      // Interpolate between the previous and current tick for smooth motion.
-      const x = c.prevX + (c.x - c.prevX) * alpha;
-      const y = c.prevY + (c.y - c.prevY) * alpha;
-      sprite.setPosition(x * TILE_SIZE, y * TILE_SIZE);
     }
   }
 
@@ -179,6 +231,14 @@ export class WorldScene extends Phaser.Scene {
       if (!controller) return;
       if (pointer.isDown) controller.dragBy(pointer.x - pointer.prevPosition.x, pointer.y - pointer.prevPosition.y);
       this.updateHover(pointer);
+    });
+    // Click (not drag) selects the citizen under the cursor for observation, or clears selection.
+    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      const controller = this.cameraController;
+      if (!controller || !this.citizens || pointer.getDistance() > CLICK_SLOP_PX) return;
+      const p = controller.screenToWorld(pointer.x, pointer.y);
+      const radius = PICK_RADIUS_PX / Math.max(0.5, this.cameras.main.zoom);
+      useGameStore.getState().selectCitizen(this.citizens.pick(p.x, p.y, radius));
     });
     this.input.on('gameout', () => this.setHovered(-1));
     this.input.on('wheel', (pointer: Phaser.Input.Pointer, _objects: unknown, _dx: number, dy: number) => {

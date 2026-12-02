@@ -67,13 +67,34 @@ Every tile carries elevation, moisture, fertility, movement cost, resources and 
 
 In keeping with "govern, don't command", the realm chooses its own founding site. It looks for flat, open ground near (but not on) fresh water, with fertile land, timber and stone close by, away from the map edge. A **communal hall** — shared shelter, meeting place and first store — is raised there.
 
-## Current state (Phase 2)
+## Citizens
 
-Implemented: geographic world generation (above), automatic founding with a communal hall, eight placeholder wandering citizens, calendar, pause and four speeds, smooth camera with minimap and Home button, tile inspector, HUD.
+Twelve founding settlers arrive at the hall. Each is an individual with a name, an age, walking speed, four skills (foraging, woodcutting, mining, scouting) with one specialty, and needs: **hunger, energy, health and happiness**. They carry one kind of good at a time, live in the communal hall, and pick up an **occupation** (forager, woodcutter, stone gatherer, scout) from the work they actually do.
+
+### What they do (all autonomous)
+
+- **Gather** wild food, chop trees and gather stone. They walk to the site, work it, carry the harvest home and deposit it in communal storage. Every unit physically travels.
+- **Explore** the unknown around the settlement. New land reveals new resources, and the realm only posts work on land it knows.
+- **Eat** from storage when hungry, or **forage** directly from bushes if storage is empty.
+- **Rest** in the hall when tired.
+- **Idle** when nothing is worth doing.
+
+### How they decide
+
+Each citizen weighs every option with a transparent utility score built from government policy, personal needs, how much the settlement needs that good, their skill, travel distance, how long the job has waited, how much is left at the site, their trade, and whether they have the stamina for the trip. Jobs already taken by someone else are off the table. **Survival comes first**: at critical hunger or exhaustion a citizen drops whatever they're doing. Otherwise they finish what they start, and only reconsider idle time, exploration and rest periodically. A new option must be clearly better before they change their mind.
+
+### The player's role
+
+The player sets **labour priorities** (Forbidden / Low / Normal / High) for food, wood, stone and exploration. These make kinds of work more or less attractive; they never order anyone, and they can't stop people eating or resting. The player can click any citizen to observe them: needs, task, inventory, skills and the reasoning behind their current choice. Selection is purely for observation.
+
+## Current state (Phase 3)
+
+Implemented: geographic world generation, automatic founding with a communal hall, 12 autonomous settlers with needs, a utility AI with task reservations, gathering and hauling to storage, eating, resting, exploring with fog of war, labour-priority policies, a citizen inspector with reasoning, status icons, a smooth camera, a minimap, the tile inspector and the HUD.
 
 ## Open design questions
 
 - Policy granularity: realm-wide vs per-settlement policies (leaning: realm-wide defaults with per-settlement overrides).
 - Win/lose conditions vs. sandbox: likely sandbox with optional goals/scenarios.
-- How visible the utility AI's reasoning should be to the player (citizen "thought" tooltips?).
+- How visible the utility AI's reasoning should be in normal play (the inspector currently shows the full factor breakdown — great for debugging, maybe too much for players).
+- Whether surplus goods should spoil or cost upkeep, so stockpiling has a downside.
 - Scale target: how many citizens before needing the worker + LOD simulation.

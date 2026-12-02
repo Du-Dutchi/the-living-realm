@@ -1,8 +1,12 @@
 import { useEffect } from 'react';
 import { SIM_SPEEDS } from '../engine';
 import type { GameSession } from '../app/GameSession';
+import { useGameStore } from '../state/gameStore';
 
-/** Global hotkeys: Space toggles pause, 1–4 select speed, H / Home returns to the settlement. */
+/**
+ * Global hotkeys: Space pause, 1–4 speed, H / Home return to the settlement,
+ * Esc close the inspector, F centre on the observed citizen.
+ */
 export function useKeyboardShortcuts(session: GameSession): void {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -17,6 +21,17 @@ export function useKeyboardShortcuts(session: GameSession): void {
       }
       if (e.code === 'KeyH' || e.code === 'Home') {
         session.camera.returnHome();
+        return;
+      }
+      if (e.code === 'Escape') {
+        useGameStore.getState().selectCitizen(null);
+        return;
+      }
+      if (e.code === 'KeyF') {
+        // Centre the camera on the observed citizen.
+        const id = useGameStore.getState().selectedCitizenId;
+        const c = session.simulation.state.citizens.find((x) => x.id === id);
+        if (c) session.camera.focusTile(Math.floor(c.x), Math.floor(c.y));
         return;
       }
       const digit = /^Digit([1-9])$/.exec(e.code)?.[1];

@@ -40,6 +40,10 @@ See ARCHITECTURE.md for detail. The rules that must never be broken:
 - Prefer flat typed arrays / plain objects for state so it stays serialisable and worker-transferable. No classes with hidden state inside `SimulationState`.
 - **World generation is deterministic per layer.** Each noise layer gets its own `subSeed(seed, layer)`; add new layers with a new layer id rather than reusing one, so existing seeds keep their geography.
 - **Test 65k-tile invariants by collecting violations** and asserting once — per-tile `expect()` is far too slow.
+- **Citizen AI rules.** New behaviours are new options in `evaluateOptions` with named factors (so the inspector can explain them). Policies may only multiply work/exploration scores — never survival options. Tasks held by another citizen must never be scored. Work that spans several steps should be committed and only interruptible by a critical need.
+- **Never path-find per frame.** Request a path once per journey leg through `ctx.services.paths` (cached + budgeted), handle `deferred` by waiting a tick, and `unreachable` by giving up/cooling down the task.
+- **World changes go through `harvestTile`** (or a similar helper) that bumps `state.mapRevision`; renderers rely on it to refresh.
+- **Selection is observation only.** No UI path may move or command an individual citizen.
 
 ## Coding standards
 
@@ -66,7 +70,8 @@ Update with every meaningful change:
 ```
 npm install        # once
 npm run dev        # dev server at http://localhost:5173 (add ?seed=anything)
-                   # controls: drag/WASD pan, wheel zoom, H home, Space pause, 1–4 speed
+                   # controls: drag/WASD pan, wheel zoom, H home, Space pause, 1–4 speed,
+                   # click citizen to observe (F centre, Esc close)
 npm run typecheck  # app + headless-engine checks
 npm test           # Vitest
 npm run build      # typecheck + production bundle in dist/

@@ -137,12 +137,121 @@ export const START_SITE = {
   },
 } as const;
 
-/** Placeholder wanderers used until the real citizen AI exists. */
-export const PLACEHOLDER_CITIZENS = {
-  COUNT: 8,
-  SPEED_TILES_PER_SECOND: 1.2,
-  WANDER_RADIUS: 7,
-  /** Ticks a citizen idles after reaching a target, min/max. */
-  IDLE_TICKS_MIN: 10,
-  IDLE_TICKS_MAX: 40,
+/** Founding population and individual attribute ranges. */
+export const SETTLERS = {
+  COUNT: 12,
+  AGE_MIN: 18,
+  AGE_MAX: 48,
+  /** Base walking speed on open grass, tiles per second. */
+  SPEED_MIN: 1.6,
+  SPEED_MAX: 2.2,
+  /** Skill range (0..1) before the specialty bonus. */
+  SKILL_MIN: 0.15,
+  SKILL_MAX: 0.55,
+  SPECIALTY_BONUS: 0.3,
+  CARRY_CAPACITY: 10,
+  START_HUNGER_MAX: 25,
+  START_ENERGY_MIN: 70,
+  STARTING_STOCKPILE: { food: 40, wood: 0, stone: 0 },
+} as const;
+
+/** Needs: hunger 0 = full … 100 = starving; energy 100 = rested … 0 = exhausted. Rates per tick. */
+export const NEEDS = {
+  HUNGER_PER_TICK: 0.15, // ≈30 per day; starving after ~3 days without food
+  ENERGY_DRAIN_WORK: 0.2,
+  ENERGY_DRAIN_WALK: 0.12,
+  ENERGY_DRAIN_IDLE: 0.04,
+  ENERGY_REST_PER_TICK: 1.2,
+  /** Rest ends at this energy. */
+  RESTED_ENERGY: 95,
+  /** Survival overrides kick in at these levels. */
+  CRITICAL_HUNGER: 80,
+  CRITICAL_ENERGY: 15,
+  /** Below this hunger a citizen has no wish to eat. */
+  EAT_MIN_HUNGER: 30,
+  /** Above this energy a citizen has no wish to rest. */
+  REST_MAX_ENERGY: 70,
+  /** Hunger removed per unit of food eaten. */
+  FOOD_SATIATION: 30,
+  /** Stop eating once hunger falls below this. */
+  SATED_HUNGER: 10,
+  EAT_TICKS_PER_UNIT: 10,
+  STARVATION_DAMAGE: 0.1,
+  EXHAUSTION_DAMAGE: 0.02,
+  HEALTH_REGEN: 0.05,
+  HAPPINESS_DRIFT: 0.02,
+  /** Walking speed multiplier when exhausted / carrying. */
+  EXHAUSTED_SPEED: 0.7,
+  CARRYING_SPEED: 0.85,
+} as const;
+
+/** Gathering work. Durations are at skill 0.5; skill scales speed 0.6×–1.4×. */
+export const WORK = {
+  WORK_TICKS: { food: 40, wood: 60, stone: 80 },
+  /** Units harvested per trip. */
+  YIELD: { food: 6, wood: 8, stone: 6 },
+  DEPOSIT_TICKS: 8,
+  /** Skill gained per tick of work. */
+  SKILL_GAIN_PER_TICK: 0.0004,
+  /** Desired stock per citizen (food) or flat (wood/stone); drives demand. */
+  FOOD_TARGET_PER_CITIZEN: 8,
+  WOOD_TARGET: 60,
+  STONE_TARGET: 40,
+} as const;
+
+/** Task board and planner. */
+export const TASKS = {
+  /** Planner refresh interval. */
+  PLANNER_INTERVAL_TICKS: 20,
+  /** Open gather tasks kept per category. */
+  MAX_OPEN: { food: 6, wood: 6, stone: 4 },
+  /** Only explored tiles within this many tiles of storage get tasks. */
+  WORK_RADIUS: 32,
+  /** A task that proved unreachable is skipped for this long. */
+  UNREACHABLE_COOLDOWN_TICKS: 1200,
+} as const;
+
+/** Utility AI weights. Scores are unitless; the highest wins. */
+export const AI = {
+  /** Ticks between reassessments of an interruptible activity (+ up to JITTER). */
+  REASSESS_INTERVAL_TICKS: 60,
+  REASSESS_JITTER_TICKS: 20,
+  /** The current activity's score is boosted by this fraction when reassessing. */
+  COMMITMENT_BONUS: 0.3,
+  /** Added to survival actions at critical need levels, so they always win. */
+  SURVIVAL_OVERRIDE: 10,
+  WORK_BASE: 0.9,
+  /** Demand never falls below this (surplus goods still attract a little work). */
+  DEMAND_FLOOR: 0.02,
+  /** Trips projected to end beyond these need levels are discouraged… */
+  STAMINA_HUNGER_LIMIT: 65,
+  STAMINA_ENERGY_LIMIT: 30,
+  /** …down to this multiplier. */
+  STAMINA_FLOOR: 0.1,
+  EXPLORE_BASE: 0.45,
+  IDLE_SCORE: 0.05,
+  OCCUPATION_BONUS: 1.15,
+  /** Distance (tiles, round trip) at which the distance factor halves. */
+  DISTANCE_HALF: 20,
+  /** Task urgency grows with time unclaimed, up to +MAX. */
+  URGENCY_GROWTH_TICKS: 4000,
+  URGENCY_MAX_BONUS: 0.5,
+  IDLE_TICKS: 40,
+  /** Scouts beyond this many tiles from home lose interest. */
+  EXPLORE_RADIUS: 48,
+  EXPLORE_MIN_DISTANCE: 8,
+  /** Tiles revealed around a citizen (and around a scout). */
+  VISION_RADIUS: 4,
+  SCOUT_VISION_RADIUS: 6,
+  /** Tiles revealed around the hall at founding: the area the founders surveyed (matches START_SITE.STONE_MAX_DISTANCE). */
+  STARTING_REVEAL_RADIUS: 24,
+} as const;
+
+export const PATHFINDING = {
+  /** A* searches allowed per tick; extra requests wait a tick (cache hits are free). */
+  MAX_SEARCHES_PER_TICK: 4,
+  /** Node expansion cap per search (unreachable targets fail fast). */
+  MAX_EXPANSIONS: 40000,
+  /** Cached paths (LRU). */
+  CACHE_SIZE: 256,
 } as const;

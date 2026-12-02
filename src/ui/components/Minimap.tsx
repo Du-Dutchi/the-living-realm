@@ -1,5 +1,6 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
 import { buildingCentre, type WorldMap } from '../../engine';
+import { useGameStore } from '../../state/gameStore';
 import { useGameSession } from '../../app/GameSession';
 import { COLOURS, RESOURCE_MINIMAP_COLOURS, TERRAIN_COLOURS } from '../../game/palette';
 
@@ -10,8 +11,13 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-/** One pixel per tile; drawn once because terrain is static. */
-function paintTerrain(canvas: HTMLCanvasElement, world: WorldMap): void {
+/** Unexplored land is shown at this brightness. */
+const FOG_SHADE = 0.4;
+/** Minimum ms between terrain repaints as the world changes. */
+const REPAINT_INTERVAL_MS = 1000;
+
+/** One pixel per tile; repainted (throttled) when resources deplete or land is explored. */
+function paintTerrain(canvas: HTMLCanvasElement, world: WorldMap, explored: Uint8Array): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const image = ctx.createImageData(world.width, world.height);
@@ -23,7 +29,7 @@ function paintTerrain(canvas: HTMLCanvasElement, world: WorldMap): void {
   for (let i = 0; i < world.width * world.height; i++) {
     const rgb = resourceRgb.get(world.resource[i] ?? 0) ?? terrainRgb.get(world.terrain[i] ?? 0) ?? [0, 0, 0];
     // Subtle relief shading so hills read on the minimap.
-    const shade = 0.85 + 0.3 * (world.elevation[i] ?? 0.5);
+    const shade = (0.85 + 0.3 * (world.elevation[i] ?? 0.5)) * (explored[i] === 1 ? 1 : FOG_SHADE);
     image.data[i * 4] = Math.min(255, rgb[0] * shade);
     image.data[i * 4 + 1] = Math.min(255, rgb[1] * shade);
     image.data[i * 4 + 2] = Math.min(255, rgb[2] * shade);
@@ -34,14 +40,25 @@ function paintTerrain(canvas: HTMLCanvasElement, world: WorldMap): void {
 
 export function Minimap() {
   const session = useGameSession();
-  const { world, buildings } = session.simulation.state;
+  const { world, buildings, explored, citizens } = session.simulation.state;
   const terrainRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const draggingRef = useRef(false);
+  const mapRevision = useGameStore((s) => s.snapshot?.mapRevision ?? 0);
+  const tick = useGameStore((s) => s.snapshot?.tick ?? 0);
+  const lastPaint = useRef({ revision: -1, at: 0 });
+  const redrawOverlay = useRef<() => void>(() => {});
 
   useEffect(() => {
-    if (terrainRef.current) paintTerrain(terrainRef.current, world);
-  }, [world]);
+    const now = performance.now();
+    const last = lastPaint.current;
+    if (last.revision === mapRevision || (last.revision >= 0 && now - last.at < REPAINT_INTERVAL_MS)) return;
+    if (terrainRef.current) paintTerrain(terrainRef.current, world, explored);
+    lastPaint.current = { revision: mapRevision, at: now };
+  }, [world, explored, mapRevision, tick]);
+
+  // Citizens move; refresh their dots with each snapshot.
+  useEffect(() => redrawOverlay.current(), [tick]);
 
   // Viewport rectangle: redrawn straight from the camera bridge, no React re-render.
   useEffect(() => {
@@ -59,6 +76,8 @@ export function Minimap() {
         ctx.lineWidth = 1;
         ctx.strokeRect(c.x * scale - 3.5, c.y * scale - 3.5, 7, 7);
       }
+      ctx.fillStyle = '#fff4d6';
+      for (const c of citizens) ctx.fillRect(c.x * scale - 1, c.y * scale - 1, 2, 2);
       const view = session.camera.view;
       if (view) {
         ctx.strokeStyle = COLOURS.minimapView;
@@ -67,8 +86,9 @@ export function Minimap() {
       }
     };
     draw();
+    redrawOverlay.current = draw;
     return session.camera.onView(draw);
-  }, [session, world, buildings]);
+  }, [session, world, buildings, citizens]);
 
   const focusFromPointer = (e: PointerEvent<HTMLCanvasElement>): void => {
     const rect = e.currentTarget.getBoundingClientRect();

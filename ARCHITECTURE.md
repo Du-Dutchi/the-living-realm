@@ -51,17 +51,18 @@
 | `settlements/` | ✅ basic | Settlement record + name generation; single capital founded at start |
 | `resources/` | 🟡 world layer | Resource types (timber, stone, iron, wild food) and placement data; harvesting later |
 | `buildings/` | 🟡 basic | Building definitions, placed buildings, occupancy grid; communal hall auto-placed. Planner later |
-| `citizens/` | 🟡 placeholder | Citizen entity; placeholder wander system (no pathfinding) |
-| `ai/` | ⬜ | Utility AI scoring actions from needs × policy weights |
-| `tasks/` | ⬜ | Task board, claiming, reservations |
-| `policies/` | ⬜ | Player levers → AI weights / planner thresholds |
+| `citizens/` | ✅ | Citizen entity, settler generation, `NeedsSystem`, `CitizenActionSystem` (movement, work, carry, deposit, eat, rest, explore, idle), `CitizenView` |
+| `ai/` | ✅ | Utility scoring (`evaluateOptions`), commitment/reassessment/survival triggers, decision records (`CitizenAISystem`) |
+| `tasks/` | ✅ | Task board with single-holder reservations, unreachable cooldowns, `TaskPlannerSystem` |
+| `policies/` | 🟡 labour | Labour priorities per category → AI multipliers |
+| `pathfinding/` | ✅ | A* (`Pathfinder`), `PathService` with LRU cache and per-tick search budget |
+| `exploration/` | 🟡 basic | Explored grid, reveal, frontier fraction, scout target selection |
 | `economy/` | ⬜ | Production chains, consumption, trade, treasury |
 | `logistics/` | ⬜ | Stockpiles, hauling, roads |
 | `population/` | ⬜ | Births, ageing, deaths, migration |
 | `wellbeing/` | ⬜ | Health and happiness |
 | `technology/` | ⬜ | Knowledge and unlocks |
 | `events/` | ⬜ | Seasonal and random world events |
-| `exploration/` | ⬜ | Fog of war, scouting, expansion planner |
 
 Planned modules have a documented `index.ts` stub describing their contract.
 
@@ -87,6 +88,45 @@ Each layer uses its own sub-seed (`subSeed(seed, layer)`), so tweaking one layer
 - **`CameraBridge`** (owned by `GameSession`) is a tiny event channel between React and Phaser: the scene publishes the visible tile rect (at most once per frame, only when it changes); the minimap draws it on its own canvas without React re-renders; the UI sends `focusTile` / `returnHome` commands.
 - **Hover** — the scene writes the hovered tile to the Zustand store only when it changes; `TileInspector` queries `simulation.getTileInfo()`.
 
+## Citizen simulation (Phase 3)
+
+### Systems, in tick order
+
+1. **`NeedsSystem`** — hunger rises; energy drains by activity; health and happiness respond; death at health 0 (releases reservations and emits `citizenDied`).
+2. **`TaskPlannerSystem`** (every 20 ticks) — prunes exhausted tasks; tops each category up to `MAX_OPEN` with the nearest *explored* resource tiles within `WORK_RADIUS` of storage, never two tasks per tile.
+3. **`CitizenAISystem`** — for each citizen, decides **only when due** (see below), using `evaluateOptions`.
+4. **`CitizenActionSystem`** — executes the chosen action: follow path → work/eat/rest/deposit timers → arrival handlers; reveals tiles while walking.
+
+`PathService.beginTick()` runs before the systems to reset the search budget.
+
+### When a citizen decides
+
+| Trigger | Condition | Behaviour |
+|---|---|---|
+| finished | current action reached `done` | pick the best option |
+| critical | hunger ≥ 80 or energy ≤ 15 and not already eating/resting | abandon (release task) and take the best option; survival options carry +10 so they win |
+| reassess | idle / exploring / resting and `tick ≥ nextReassessTick` (60–80 ticks) | switch only if an option beats the current one's score × 1.3 |
+
+Work trips (walk → work → carry → deposit) are **committed**: they're not reassessed, only interrupted by a critical need. Every decision stores a `DecisionRecord` (reason + top 6 options with factor breakdowns) for the inspector.
+
+### Reservations
+
+`claimTask` succeeds only when a task is open or already held by the claimant. The AI never scores tasks held by others. A citizen releases the task when leaving the site with its harvest (the task returns to the board, or is removed if exhausted), when interrupted, or on death (`releaseAllFor`). Unreachable sites are removed and cooled down for 1,200 ticks. A test checks every tick that each task has at most one holder and that the holder is actually working it.
+
+### Pathfinding
+
+`Pathfinder` is 8-directional A* without corner cutting, an octile heuristic, and costs from `world.moveCost` (buildings block). Its scratch buffers are reused via search stamps, so searches don't allocate. `PathService` caches results (including "unreachable") in a 256-entry LRU keyed by (from, to) and allows 4 real searches per tick; extra requests get `deferred` and retry next tick. A path is requested once per journey leg and stored on the citizen as `{ tiles, index }`. Gather trips repeat the same legs, so most requests are cache hits.
+
+### World mutation
+
+`harvestTile` decrements `resourceAmount`. At zero the resource is removed, and forest becomes grassland (move cost and suitability updated). Every change bumps `state.mapRevision`. The renderer keeps copies of terrain/resource/explored and diffs them when the revision changes (≤ 4 Hz), updating only changed tiles. The minimap repaints at most once a second.
+
+### UI
+
+- **Selection is observation only.** Clicking (not dragging) picks the nearest citizen into `selectedCitizenId`. The renderer draws a ring, the remaining path and the target. `CitizenInspector` re-reads `simulation.getCitizenView(id)` on each snapshot. No command path exists from selection to the simulation.
+- **Policies** are the only gameplay command: `GameSession.setLabourPriority` → `Simulation.setLabourPriority` → `policyChanged` event.
+- **Status icons** are an 11×11 procedural texture with one frame per `Activity`, drawn above each citizen. A coloured square shows carried goods.
+
 ## Key decisions
 
 1. **Headless engine enforced by the compiler.** `tsconfig.engine.json` compiles `src/engine` with only the ES library — any DOM/Node/Phaser reference fails `npm run typecheck`. This keeps the path to a Web Worker open.
@@ -101,10 +141,19 @@ Each layer uses its own sub-seed (`subSeed(seed, layer)`), so tweaking one layer
 10. **Priority-flood hydrology** instead of "walk downhill from random sources": guarantees coherent, connected rivers and natural lakes in one deterministic pass.
 11. **Static world data may be read directly by the renderer/UI** (terrain arrays for tilemaps and the minimap). Mutable entities still go through snapshots/queries.
 12. **Rivers are fordable** (walkable, cost 4) until bridges exist, so a river can't cut a settlement off from its land.
+13. **Utility AI, not behaviour trees or LLMs.** Scores are products of named factors, so every decision can be explained in the inspector, tuned in BALANCE.md and tested deterministically.
+14. **Commit whole work trips** rather than re-scoring them mid-trip: simpler, stable, and it matches how people actually work. Survival is the only interrupt.
+15. **Tasks are posted lazily near storage** (a handful per category) rather than one per resource tile. The board stays tiny, so scoring is O(tasks) per decision.
+16. **Pathfinder lives in services, not state.** Caches and scratch buffers aren't saved; a loaded game simply rebuilds them.
+17. **`runTicks(n)`** runs the simulation headless and synchronously, used by tests and future fast-forward.
 
 ## Known limitations
 
-- Placeholder citizens walk in straight lines and can cross lakes; no pathfinding yet.
+- No births, homes beyond the hall, construction, farming or hauling between stockpiles yet.
+- Exploration is limited to a 48-tile radius around home; there are no discoveries or events yet.
+- Path cache entries aren't invalidated when forest is cleared (paths stay valid, just slightly suboptimal).
+- Happiness is computed and shown but doesn't affect behaviour yet.
+- Citizens at the hall door overlap visually.
 - Rivers are one tile wide with no bank autotiling; large rivers don't widen yet.
 - Resources are static (no harvesting/regrowth yet). No fish resource yet.
 - The start-site search can only relax to a compromise; it never regenerates the world.

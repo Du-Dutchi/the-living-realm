@@ -1,4 +1,4 @@
-import { formatCalendar } from '../../engine';
+import { ALL_GOODS, GOOD_NAMES, formatCalendar } from '../../engine';
 import { useGameStore } from '../../state/gameStore';
 
 export function TopBar() {
@@ -16,8 +16,16 @@ export function TopBar() {
         </span>
       </div>
       <div className="top-bar__stats">
+        {ALL_GOODS.map((good) => (
+          <span key={good} className={`good good--${good}`} title={`${GOOD_NAMES[good]} in communal storage`}>
+            {GOOD_NAMES[good]} <strong>{Math.floor(snapshot.stockpile[good])}</strong>
+          </span>
+        ))}
         <span title="Population">
-          Population <strong>{snapshot.population}</strong>
+          Pop. <strong>{snapshot.population}</strong>
+        </span>
+        <span title="Share of the realm your citizens have explored">
+          Explored <strong>{(snapshot.explored * 100).toFixed(1)}%</strong>
         </span>
       </div>
     </header>

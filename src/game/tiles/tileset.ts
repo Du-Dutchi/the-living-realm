@@ -15,6 +15,9 @@ const COLUMNS = 16;
 const OVERLAY_RESOURCES = [ResourceType.Stone, ResourceType.Iron, ResourceType.WildFood] as const;
 type OverlayResource = (typeof OVERLAY_RESOURCES)[number];
 
+/** Semi-transparent darkening tile laid over unexplored land. */
+export const FOG_TILE_INDEX = (TERRAIN_COUNT + OVERLAY_RESOURCES.length) * VARIANTS;
+
 export function terrainTileIndex(terrain: number, variant: number): number {
   return terrain * VARIANTS + (variant % VARIANTS);
 }
@@ -35,7 +38,7 @@ export function tileHash(x: number, y: number): number {
 type Ctx = CanvasRenderingContext2D;
 
 export function createTilesetCanvas(): HTMLCanvasElement {
-  const total = (TERRAIN_COUNT + OVERLAY_RESOURCES.length) * VARIANTS;
+  const total = FOG_TILE_INDEX + 1;
   const rows = Math.ceil(total / COLUMNS);
   const stride = TILE_SIZE + TILE_SPACING;
   const canvas = document.createElement('canvas');
@@ -64,6 +67,9 @@ export function createTilesetCanvas(): HTMLCanvasElement {
       extrude(ctx, ox, oy);
     }
   }
+  const [fx, fy] = origin(FOG_TILE_INDEX);
+  ctx.fillStyle = 'rgba(8, 10, 20, 0.58)';
+  ctx.fillRect(fx - 1, fy - 1, TILE_SIZE + 2, TILE_SIZE + 2);
   return canvas;
 }
 
@@ -224,4 +230,71 @@ export function createCommunalHallCanvas(): HTMLCanvasElement {
   px(ctx, '#f2c45a', 35, 28, 2, 2);
   px(ctx, '#4a3a2a', 22, 3, 4, 4);
   return canvas;
+}
+
+// ── Activity status icons ────────────────────────────────────────────────
+
+export const ICON_SIZE = 11;
+
+/**
+ * One 11×11 speech-bubble icon per activity, laid out in a row. Returns the
+ * canvas and each activity's x offset (used to register texture frames).
+ */
+export function createActivityIconsCanvas(activities: readonly string[]): { canvas: HTMLCanvasElement; offsets: Map<string, number> } {
+  const S = ICON_SIZE;
+  const canvas = document.createElement('canvas');
+  canvas.width = activities.length * (S + 1);
+  canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2D canvas unavailable');
+  const offsets = new Map<string, number>();
+
+  activities.forEach((activity, n) => {
+    const ox = n * (S + 1);
+    offsets.set(activity, ox);
+    // Bubble.
+    px(ctx, '#2a1d12', ox + 1, 0, S - 2, S);
+    px(ctx, '#2a1d12', ox, 1, S, S - 2);
+    px(ctx, '#fff4d6', ox + 1, 1, S - 2, S - 2);
+    const o = (x: number, y: number, w = 1, h = 1, c = '#2a1d12'): void => px(ctx, c, ox + x, y, w, h);
+    switch (activity) {
+      case 'idle':
+        o(3, 5); o(5, 5); o(7, 5);
+        break;
+      case 'walking':
+        o(3, 3, 2, 3, '#6a4426'); o(3, 6, 3, 1, '#6a4426');
+        o(6, 5, 2, 3, '#6a4426'); o(6, 8, 3, 1, '#6a4426');
+        break;
+      case 'exploring':
+        o(2, 4, 7, 3, '#ffffff'); o(3, 3, 5, 1); o(3, 7, 5, 1); o(2, 5); o(8, 5);
+        o(4, 4, 3, 3, '#3a6ea8'); o(5, 5);
+        break;
+      case 'gathering_food':
+        o(3, 2, 4, 2, '#2f6a26'); o(2, 4, 3, 3, '#c0394a'); o(6, 4, 3, 3, '#c0394a'); o(4, 6, 3, 3, '#d43a4a');
+        break;
+      case 'chopping_wood':
+        o(3, 3, 1, 6, '#8a5a2a'); o(4, 2, 1, 1, '#8a5a2a'); o(5, 2, 3, 3, '#9aa0a6'); o(7, 3, 1, 3, '#d8dde2');
+        break;
+      case 'gathering_stone':
+        o(2, 5, 4, 3, '#8e8a84'); o(5, 3, 4, 4, '#b5b0a8'); o(6, 3, 2, 1, '#e4e4e4'); o(2, 8, 7, 1, '#5b5752');
+        break;
+      case 'carrying':
+        o(3, 3, 5, 6, '#c9a46a'); o(4, 2, 3, 1, '#8a6420'); o(3, 8, 5, 1, '#8a6420');
+        break;
+      case 'depositing':
+        o(5, 1, 1, 4, '#3a7a2a'); o(4, 3, 3, 1, '#3a7a2a'); o(2, 6, 7, 3, '#8a5a2a'); o(3, 6, 5, 1, '#c9a46a');
+        break;
+      case 'eating':
+        o(2, 5, 7, 1, '#8a5a2a'); o(3, 6, 5, 2, '#8a5a2a'); o(3, 4, 5, 1, '#e8c070');
+        o(4, 1, 1, 2, '#9aa0a6'); o(6, 2, 1, 2, '#9aa0a6');
+        break;
+      case 'resting':
+        o(2, 6, 3, 1, '#3a6ea8'); o(4, 5); o(3, 4, 2, 1, '#3a6ea8');
+        o(6, 2, 3, 1, '#3a6ea8'); o(7, 3); o(6, 4, 3, 1, '#3a6ea8');
+        break;
+      default:
+        o(5, 3, 1, 4); o(5, 8);
+    }
+  });
+  return { canvas, offsets };
 }

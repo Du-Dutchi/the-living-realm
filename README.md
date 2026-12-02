@@ -2,7 +2,7 @@
 
 A browser-based, single-player, 16-bit medieval civilisation simulator. **Govern, don't command.**
 
-> Working title. Phase 2 (world generation) — see [ROADMAP.md](ROADMAP.md).
+> Working title. Phase 3 (autonomous citizens) — see [ROADMAP.md](ROADMAP.md).
 
 ## Run it locally
 
@@ -23,6 +23,9 @@ Open http://localhost:5173. Add `?seed=anything` (e.g. `?seed=riverlands`) to ge
 | Minimap click / drag | Travel there |
 | H / Home, or ⌂ Home button | Return to the settlement |
 | Hover a tile | Inspect its terrain, fertility, resources… |
+| Click a citizen | Observe them: needs, task and reasoning (observation only) |
+| ◀ ▶ in the inspector / F / Esc | Cycle citizens / centre on them / close |
+| Labour priorities panel | Guide what kinds of work citizens favour |
 | Space | Pause / resume |
 | 1 · 2 · 3 · 4 | 1x · 2x · 5x · 10x speed |
 

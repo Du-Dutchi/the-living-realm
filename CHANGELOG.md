@@ -4,6 +4,30 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-02 — Phase 3: Autonomous citizens
+
+### Added
+- 12 founding settlers with unique names and ids, age, hunger, energy, health, happiness, movement speed, four skills with a specialty, occupation, current task, inventory, home (communal hall) and location.
+- Needs simulation: hunger, energy by activity, health from starvation/exhaustion and recovery, happiness drift, death at health 0.
+- Utility-based citizen AI weighing policy, survival needs, resource demand, skill, travel distance, urgency, resource availability, occupation, stamina and existing reservations. Every decision records its reasoning.
+- Survival override at critical hunger/energy; whole work trips are committed; other activities reassessed every 60–80 ticks with a 30 % commitment bonus.
+- Task board with single-holder reservations, release on leave/interrupt/death, unreachable-site cooldowns; planner posting gather tasks on explored land near storage.
+- Activities: walking, exploring, gathering wild food, chopping trees, gathering stone, transporting, depositing into communal storage, eating (or foraging when storage is empty), resting, idling.
+- Physical resource depletion; exhausted forests become grassland.
+- A* pathfinding (8-dir, no corner cutting) with a 256-entry LRU path cache and a 4-searches-per-tick budget; paths are requested once per journey leg.
+- Exploration: explored grid, fog of war on the map and minimap, scouts picking frontier targets.
+- Labour priority policies (Forbidden/Low/Normal/High) for food, wood, stone and exploration.
+- Click a citizen to observe them: inspector with needs, task, reservation, inventory, skills, record and ranked utility reasoning; selection ring, path and target overlay; ◀ ▶ to cycle; F to centre; Esc to close.
+- Activity status icons above each citizen; carried-goods marker; stockpile, population and explored % in the top bar; citizen dots on the minimap.
+- `Simulation.runTicks()`, `setLabourPriority()`, `getCitizenView()`; `citizenDied` and `policyChanged` events.
+- Tests: pathfinding (12), settlers, reservations, planner, physical gathering, depletion, path reuse, survival (eat, rest, forage, policy-proof, starvation), policy effects and commitment stability (77 total).
+
+### Changed
+- Starting reveal radius covers the founders' surveyed area (24 tiles).
+
+### Removed
+- Placeholder wandering citizens.
+
 ## [0.2.0] — 2026-12-02 — Phase 2: World generation
 
 ### Added

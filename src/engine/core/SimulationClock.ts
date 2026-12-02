@@ -94,6 +94,17 @@ export class SimulationClock {
     return { ticksRun, droppedMs };
   }
 
+  /**
+   * Run `count` ticks immediately, regardless of pause or real time. For
+   * headless tests and fast-forwarding; leaves the accumulator untouched.
+   */
+  stepTicks(count: number, onTick: (tick: number) => void): void {
+    for (let i = 0; i < count; i++) {
+      this.currentTick += 1;
+      onTick(this.currentTick);
+    }
+  }
+
   pause(): void {
     this.isPaused = true;
   }

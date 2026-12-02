@@ -98,14 +98,96 @@ If no site qualifies, the best-scoring compromise is used (`meetsAllRequirements
 | Flatness | 0.10 | mean suitability within 4 tiles |
 | Centrality | 0.05 | map centre |
 
-## Placeholder citizens (temporary)
+## Settlers (`SETTLERS`)
+
+| Constant | Value | Notes |
+|---|---|---|
+| `COUNT` | 12 | Founding adults; unique given names. |
+| `AGE_MIN` / `AGE_MAX` | 18 / 48 | |
+| `SPEED_MIN` / `SPEED_MAX` | 1.6 / 2.2 tiles/s | On open grass; divided by tile move cost. Raised from 1.0–1.4 so a 24-tile stone trip fits in about a day. |
+| `SKILL_MIN` / `SKILL_MAX` | 0.15 / 0.55 | Per skill (foraging, woodcutting, mining, scouting). |
+| `SPECIALTY_BONUS` | +0.30 | One specialty each, spread evenly across the group. |
+| `CARRY_CAPACITY` | 10 | Units of one good. |
+| Starting needs | hunger 0–25, energy 70–100, health 100, happiness 55–70 | |
+| `STARTING_STOCKPILE` | 40 food, 0 wood, 0 stone | |
+
+## Needs (`NEEDS`) — per tick (10 ticks = 1 s at 1x; 200 ticks = 1 day)
+
+| Constant | Value | Effect |
+|---|---|---|
+| `HUNGER_PER_TICK` | 0.15 | +30/day; starving (100) after ~3 days without food |
+| `ENERGY_DRAIN_WORK / WALK / IDLE` | 0.20 / 0.12 / 0.04 | By current activity |
+| `ENERGY_REST_PER_TICK` | 1.2 | Resting in the hall until `RESTED_ENERGY` 95 |
+| `CRITICAL_HUNGER` / `CRITICAL_ENERGY` | 80 / 15 | Survival override: drop everything |
+| `EAT_MIN_HUNGER` / `REST_MAX_ENERGY` | 30 / 70 | Below/above these there's no wish to eat/rest |
+| `FOOD_SATIATION` | 30 hunger per food | Eat 1 unit per 10 ticks until hunger ≤ 10 |
+| `STARVATION_DAMAGE` / `EXHAUSTION_DAMAGE` | 0.1 / 0.02 health per tick | At hunger 100 / energy 0; death at health 0 (~100 s at 1x) |
+| `HEALTH_REGEN` | 0.05 | When hunger < 60 and energy > 20 |
+| `EXHAUSTED_SPEED` / `CARRYING_SPEED` | ×0.7 / ×0.85 | Movement penalties |
+| Happiness | target `70 − (hunger−50)·0.6 − (40−energy)·0.5 − (100−health)·0.3 (+5 with an occupation)`, drifts 0.02/tick | Display only for now |
+
+## Work (`WORK`)
+
+| Category | Work ticks (skill 0.5) | Yield per trip | Stock target |
+|---|---|---|---|
+| Wild food | 40 | 6 | 8 × population |
+| Wood | 60 | 8 | 60 |
+| Stone | 80 | 6 | 40 |
+
+Skill scales work speed by `0.6 + 0.8·skill` and grows by 0.0004 per working tick. Depositing takes 8 ticks.
+
+## Tasks (`TASKS`)
 
 | Constant | Value |
 |---|---|
-| `COUNT` | 8 |
-| `SPEED_TILES_PER_SECOND` | 1.2 |
-| `WANDER_RADIUS` | 7 tiles |
-| `IDLE_TICKS_MIN/MAX` | 10 / 40 |
+| `PLANNER_INTERVAL_TICKS` | 20 |
+| `MAX_OPEN` | food 6, wood 6, stone 4 |
+| `WORK_RADIUS` | 32 tiles from storage (explored tiles only) |
+| `UNREACHABLE_COOLDOWN_TICKS` | 1200 |
+
+## Utility AI (`AI`)
+
+```
+work    = 0.9 × policy × demand × skill × distance × urgency × availability × occupation × stamina
+explore = 0.45 × policy × frontier × skill × occupation × stamina ÷ (1 + other scouts)
+eat     = 0.2 + t^1.5,  t = (hunger − 30) / 50         (+10 at hunger ≥ 80)
+rest    = 0.15 + t^1.5, t = (70 − energy) / 55          (+10 at energy ≤ 15)
+idle    = 0.05
+```
+
+| Factor | Definition |
+|---|---|
+| policy | Forbidden 0 · Low 0.5 · Normal 1 · High 1.6 |
+| demand | `clamp(1.2 − stock/target, 0.02, 1.2)` (floor 0.02 so surplus work scores below idling) |
+| skill | `0.7 + 0.6·skill` |
+| distance | `1 / (1 + roundTripTiles / 40)` (octile estimate: citizen → site → storage) |
+| urgency | `1 + min(0.5, ticksUnclaimed / 4000)` |
+| availability | `min(1, tileAmount / yield)` |
+| occupation | ×1.15 for one's current trade |
+| stamina | Projects hunger/energy at the end of the trip; ×1 if hunger stays ≤ 65 and energy ≥ 30, falling linearly to ×0.1 |
+| frontier | Unexplored fraction within 48 tiles of home |
+
+| Constant | Value | Purpose |
+|---|---|---|
+| `REASSESS_INTERVAL_TICKS` (+ jitter) | 60 (+0–20) | Idle/explore/rest reconsidered this often |
+| `COMMITMENT_BONUS` | +30 % | Current activity's score boost when reassessing |
+| Work trips | committed | Only a critical need interrupts a trip |
+| `IDLE_TICKS` | 40 | |
+| `EXPLORE_RADIUS` / `EXPLORE_MIN_DISTANCE` | 48 / 8 | |
+| `VISION_RADIUS` / `SCOUT_VISION_RADIUS` | 4 / 6 | |
+| `STARTING_REVEAL_RADIUS` | 24 | The founders' surveyed area (matches start-site stone radius) |
+
+## Pathfinding (`PATHFINDING`)
+
+| Constant | Value |
+|---|---|
+| `MAX_SEARCHES_PER_TICK` | 4 (cache hits are free) |
+| `MAX_EXPANSIONS` | 40,000 |
+| `CACHE_SIZE` | 256 paths (LRU) |
+
+## Observed behaviour (20-day soak, 4 seeds)
+
+No deaths. Food never dropped below the starting 40. Stockpiles settle near their targets (food ~100–140, wood ~90, stone ~70–90). About 6 activity switches per citizen over 20 days. Over 85 % of path requests are cache hits. Hunger > 90 or energy < 10 occurs in under 1 % of samples, on one seed only, while a citizen is walking home after a survival override.
 
 ## Camera (renderer, `DEFAULT_CAMERA_SETTINGS`)
 
@@ -119,5 +201,6 @@ If no site qualifies, the best-scoring compromise is used (`meetsAllRequirements
 | Wheel step | ×1.2 per notch |
 
 ## Change log
+- 2026-12-02 — Phase 3 (citizens): settlers, needs, work, task, AI and pathfinding constants added. Tuning: walking speed 1.0–1.4 → 1.6–2.2 and starting reveal 14 → 24, because stone trips took ~4 days; stamina factor added after soak runs showed hungry citizens starting long trips; demand floor 0.2 → 0.02 after wood piled up past 1,000 with nothing to use it.
 - 2026-12-02 — Phase 2 (world generation): map 128→256; quantile-based elevation bands; hydrology, resources and start-site constants added. Tuned so fertile soil ≈ 3–7 % (river valleys), lakes ≈ 1–6 %, stone moderate; edge rim added after a test found land on the map border.
 - 2026-12-02 — initial values (Phase 1).

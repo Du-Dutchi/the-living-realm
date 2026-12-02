@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { Simulation, type SimSpeed } from '../engine';
+import { Simulation, type LabourCategory, type Priority, type SimSpeed } from '../engine';
 import { useGameStore } from '../state/gameStore';
 import { CameraBridge } from '../game/CameraBridge';
 import { SimulationDriver } from './SimulationDriver';
@@ -15,6 +15,8 @@ export interface GameSession {
   readonly camera: CameraBridge;
   togglePause(): void;
   setSpeed(speed: SimSpeed): void;
+  /** Government policy — the player's only lever over what citizens do. */
+  setLabourPriority(category: LabourCategory, priority: Priority): void;
   dispose(): void;
 }
 
@@ -26,6 +28,10 @@ export function createGameSession(seed: number | string): GameSession {
   let overloadTimer: ReturnType<typeof setTimeout> | undefined;
   const unsubscribers = [
     simulation.events.on('control', () => driver.publishNow()),
+    simulation.events.on('policyChanged', () => driver.publishNow()),
+    simulation.events.on('citizenDied', ({ id }) => {
+      if (useGameStore.getState().selectedCitizenId === id) store.selectCitizen(null);
+    }),
     simulation.events.on('overload', () => {
       store.setOverloaded(true);
       clearTimeout(overloadTimer);
@@ -41,6 +47,7 @@ export function createGameSession(seed: number | string): GameSession {
     camera,
     togglePause: () => simulation.togglePause(),
     setSpeed: (speed) => simulation.setSpeed(speed),
+    setLabourPriority: (category, priority) => simulation.setLabourPriority(category, priority),
     dispose: () => {
       driver.stop();
       camera.dispose();

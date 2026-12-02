@@ -1,109 +1,101 @@
 /**
  * Citizens module.
  *
- * Owns citizen entities: identity, position, needs, skills, inventory and
- * household. Citizens are NEVER directly controlled by the player — behaviour
- * comes from the utility AI (src/engine/ai) weighted by policies.
- *
- * Phase 1: placeholder wanderers only, so the world visibly moves and the
- * speed controls can be observed. Movement ignores pathfinding (straight
- * lines between walkable tiles) — to be replaced by the AI + task system.
+ * Citizen entities (identity, needs, skills, inventory, home, position), the
+ * founding-settler generator, needs simulation and action execution.
+ * Citizens are NEVER directly controlled by the player — behaviour comes from
+ * the utility AI (src/engine/ai) weighted by policies.
  */
-import { PLACEHOLDER_CITIZENS, TIME } from '../config/balance';
-import type { Rng } from '../core/rng';
-import type { SimSystem, SimulationState, TickContext } from '../core/types';
-import type { Settlement } from '../settlements';
-import { Terrain } from '../world/terrain';
-import { inBounds, isWalkable, terrainAt } from '../world/WorldMap';
+import type { SimulationState } from '../core/types';
+import { GOOD_NAMES } from '../resources';
+import { getTask } from '../tasks';
+import { ACTIVITY_LABELS, OCCUPATION_LABELS, type Citizen, type DecisionRecord, type Skills } from './types';
 
-/** Placeholder target filter: dry, walkable and not inside a building. */
-function isOpenGround(state: SimulationState, x: number, y: number): boolean {
-  const tx = Math.floor(x);
-  const ty = Math.floor(y);
-  if (!inBounds(state.world, tx, ty) || !isWalkable(state.world, tx, ty)) return false;
-  if (terrainAt(state.world, tx, ty) === Terrain.River) return false;
-  return state.occupancy[ty * state.world.width + tx] === 0;
-}
+export * from './types';
+export { generateSettlers, idleAction } from './generate';
+export { NeedsSystem } from './needs';
+export { CitizenActionSystem } from './actions';
 
-export interface Citizen {
+/** Plain, copy-safe description of a citizen for the inspector UI. */
+export interface CitizenView {
   readonly id: number;
   readonly name: string;
-  readonly homeSettlementId: number;
-  /** Continuous tile-space position (tile centre = n + 0.5). */
-  x: number;
-  y: number;
-  /** Position at the start of the current tick, for render interpolation. */
-  prevX: number;
-  prevY: number;
-  targetX: number;
-  targetY: number;
-  idleTicks: number;
+  readonly age: number;
+  readonly occupation: string;
+  readonly activity: string;
+  readonly activityKey: string;
+  readonly hunger: number;
+  readonly energy: number;
+  readonly health: number;
+  readonly happiness: number;
+  readonly speed: number;
+  readonly skills: Readonly<Skills>;
+  readonly inventory: string;
+  readonly home: string;
+  readonly location: { readonly x: number; readonly y: number };
+  readonly task: {
+    readonly label: string;
+    readonly phase: string;
+    readonly taskId: number | null;
+    readonly reserved: boolean;
+    readonly target: { readonly x: number; readonly y: number } | null;
+    readonly stepsRemaining: number;
+  };
+  readonly decision: DecisionRecord | null;
+  /** Ticks until the AI may reconsider, or null while committed to a work trip. */
+  readonly nextReassessIn: number | null;
+  readonly stats: {
+    readonly trips: number;
+    readonly mealsEaten: number;
+    readonly tilesExplored: number;
+    readonly switches: number;
+    readonly gathered: string;
+  };
 }
 
-const GIVEN_NAMES = ['Alys', 'Bertram', 'Cecily', 'Edric', 'Godwin', 'Hild', 'Isolde', 'Jory', 'Maud', 'Osric', 'Rowena', 'Wulf'] as const;
+const r1 = (v: number): number => Math.round(v * 10) / 10;
 
-function pickWanderTarget(state: SimulationState, settlement: Settlement, rng: Rng): { x: number; y: number } {
-  const r = PLACEHOLDER_CITIZENS.WANDER_RADIUS;
-  for (let attempt = 0; attempt < 12; attempt++) {
-    const x = settlement.center.x + rng.int(-r, r + 1) + 0.5;
-    const y = settlement.center.y + rng.int(-r, r + 1) + 0.5;
-    if (isOpenGround(state, x, y)) return { x, y };
-  }
-  // Just outside the hall's south door.
-  return { x: settlement.center.x + 0.5, y: settlement.center.y + 2.5 };
-}
-
-export function spawnPlaceholderCitizens(state: SimulationState, settlement: Settlement, rng: Rng): void {
-  for (let i = 0; i < PLACEHOLDER_CITIZENS.COUNT; i++) {
-    const start = pickWanderTarget(state, settlement, rng);
-    const target = pickWanderTarget(state, settlement, rng);
-    state.citizens.push({
-      id: state.nextEntityId++,
-      name: rng.pick(GIVEN_NAMES),
-      homeSettlementId: settlement.id,
-      x: start.x,
-      y: start.y,
-      prevX: start.x,
-      prevY: start.y,
-      targetX: target.x,
-      targetY: target.y,
-      idleTicks: 0,
-    });
-  }
-}
-
-/** Placeholder behaviour: wander near home, pause, repeat. */
-export class PlaceholderWanderSystem implements SimSystem {
-  readonly id = 'citizens.placeholder-wander';
-  private readonly stepPerTick = PLACEHOLDER_CITIZENS.SPEED_TILES_PER_SECOND / TIME.TICKS_PER_SECOND;
-
-  update({ state, rng }: TickContext): void {
-    for (const c of state.citizens) {
-      c.prevX = c.x;
-      c.prevY = c.y;
-
-      if (c.idleTicks > 0) {
-        c.idleTicks -= 1;
-        continue;
-      }
-
-      const dx = c.targetX - c.x;
-      const dy = c.targetY - c.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist <= this.stepPerTick) {
-        c.x = c.targetX;
-        c.y = c.targetY;
-        const home = state.settlements.find((s) => s.id === c.homeSettlementId);
-        if (home) {
-          const next = pickWanderTarget(state, home, rng);
-          c.targetX = next.x;
-          c.targetY = next.y;
-        }
-        c.idleTicks = rng.int(PLACEHOLDER_CITIZENS.IDLE_TICKS_MIN, PLACEHOLDER_CITIZENS.IDLE_TICKS_MAX + 1);
-      } else {
-        c.x += (dx / dist) * this.stepPerTick;
-        c.y += (dy / dist) * this.stepPerTick;
-      }
-    }
-  }
+export function describeCitizen(state: SimulationState, c: Citizen, tick: number): CitizenView {
+  const home = state.buildings.find((b) => b.id === c.homeId);
+  const task = getTask(state.board, c.action.taskId);
+  const gathered = (Object.keys(c.stats.gathered) as Array<keyof typeof c.stats.gathered>)
+    .filter((g) => c.stats.gathered[g] > 0)
+    .map((g) => `${c.stats.gathered[g]} ${GOOD_NAMES[g].toLowerCase()}`)
+    .join(', ');
+  const hasTarget = c.action.phase !== 'done' && c.action.targetX >= 0;
+  return {
+    id: c.id,
+    name: c.name,
+    age: c.age,
+    occupation: OCCUPATION_LABELS[c.occupation],
+    activity: ACTIVITY_LABELS[c.activity],
+    activityKey: c.activity,
+    hunger: r1(c.hunger),
+    energy: r1(c.energy),
+    health: r1(c.health),
+    happiness: r1(c.happiness),
+    speed: c.speed,
+    skills: { ...c.skills },
+    inventory: c.inventory.good ? `${c.inventory.amount}/${c.inventory.capacity} ${GOOD_NAMES[c.inventory.good].toLowerCase()}` : 'Empty',
+    home: home ? 'Communal Hall' : 'Homeless',
+    location: { x: Math.floor(c.x), y: Math.floor(c.y) },
+    task: {
+      label: c.action.phase === 'done' ? 'Deciding…' : c.action.label,
+      phase: c.action.phase.replace('_', ' '),
+      taskId: c.action.taskId,
+      reserved: task?.reservedBy === c.id,
+      target: hasTarget ? { x: c.action.targetX, y: c.action.targetY } : null,
+      stepsRemaining: c.path ? c.path.tiles.length - c.path.index : 0,
+    },
+    decision: c.lastDecision,
+    nextReassessIn:
+      c.action.kind === 'work' && c.action.phase !== 'done' ? null : Math.max(0, c.nextReassessTick - tick),
+    stats: {
+      trips: c.stats.trips,
+      mealsEaten: c.stats.mealsEaten,
+      tilesExplored: c.stats.tilesExplored,
+      switches: c.stats.switches,
+      gathered: gathered || 'nothing yet',
+    },
+  };
 }
