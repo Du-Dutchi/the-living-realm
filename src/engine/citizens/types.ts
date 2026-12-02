@@ -228,6 +228,24 @@ export interface CitizenStats {
 }
 
 export type Sex = 'female' | 'male';
+
+/** A scout's expedition in progress. */
+export interface Expedition {
+  readonly regionId: number;
+  readonly startedTick: number;
+  /** Survey legs completed. */
+  legs: number;
+  /** Heading home (news is shared on arrival). */
+  returning: boolean;
+  /** Why they turned back, for the chronicle. */
+  returnReason: string | null;
+  /** Draughts left in the waterskin. */
+  water: number;
+  /** Resting in camp. */
+  camping: boolean;
+  /** Tiles charted on this expedition. */
+  charted: number;
+}
 export type LifeStage = 'child' | 'adult' | 'elder';
 
 export const LIFE_STAGE_LABELS: Readonly<Record<LifeStage, string>> = { child: 'Child', adult: 'Adult', elder: 'Elder' };
@@ -271,6 +289,10 @@ export interface Citizen {
   happiness: number;
   /** Ticks of illness left (0 = healthy). */
   sickTicks: number;
+  /** Food rations carried on an expedition. */
+  supplies: number;
+  /** The scouting expedition the citizen is on, if any. */
+  expedition: Expedition | null;
 
   /** Base walking speed, tiles per second. */
   readonly speed: number;

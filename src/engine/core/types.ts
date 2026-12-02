@@ -1,6 +1,8 @@
 import type { AdvisorState } from '../advisors';
 import type { Building, BuildingType } from '../buildings';
 import type { ChronicleState } from '../chronicle';
+import type { DiscoveryState, ExplorationState, FeatureIndex, RegionGrid, VisibilityMap } from '../exploration';
+import type { TileChangeLog } from './changes';
 import type { PathNetwork } from '../infrastructure';
 import type { PlanningState } from '../planning/state';
 import type { Citizen, DeathCause } from '../citizens/types';
@@ -45,6 +47,15 @@ export interface SimulationState {
   readonly explored: Uint8Array;
   /** Foot traffic and footpath/road levels per tile. */
   readonly roads: PathNetwork;
+  /** Geographical discoveries and how much of each feature has been seen. */
+  readonly discoveries: DiscoveryState;
+  /** Expedition bookkeeping. */
+  readonly exploration: ExplorationState;
+  /**
+   * Tiles whose appearance changed (terrain, resources, paths, explored or
+   * visible), for renderers. Transient: not saved.
+   */
+  readonly changes: TileChangeLog;
   /** The settlement planner's latest assessment and history. */
   readonly planning: PlanningState;
   /** Bumped whenever terrain, resources, exploration or paths change; renderers diff on it. */
@@ -57,6 +68,12 @@ export interface SimServices {
   readonly paths: PathService;
   /** Static terrain analysis computed once at start. */
   readonly analysis: WorldAnalysis;
+  /** Which tiles are in sight right now (rebuilt from viewers). */
+  readonly visibility: VisibilityMap;
+  /** Geographical features (static). */
+  readonly features: FeatureIndex;
+  /** Unexplored tiles per region (kept up to date as tiles are explored). */
+  readonly regions: RegionGrid;
 }
 
 /** Derived, unchanging facts about the map (recomputable from the world). */
@@ -106,6 +123,11 @@ export interface SimSnapshot {
   readonly projects: number;
   /** Air temperature now (°C). */
   readonly temperature: number;
+  /** Tile change log position (redraw maps when it moves). */
+  readonly tileRevision: number;
+  /** Discoveries known to the settlement, and scouts out. */
+  readonly discoveries: number;
+  readonly scoutsOut: number;
   /** Latest daily metrics (null before the first day ends). */
   readonly metrics: SettlementMetrics | null;
 }

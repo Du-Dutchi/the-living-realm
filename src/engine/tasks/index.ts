@@ -15,6 +15,8 @@
  *            construction or repair site (posted by the ConstructionSystem).
  * - build:   one shift of labour on a site whose materials have all arrived.
  * - operate: one shift at a farm or workshop (posted by the ProductionSystem).
+ * - scout:   an expedition into an unexplored region (posted by the
+ *            ExplorationSystem's planner).
  */
 import { BUILDING_DEFS, isOperational } from '../buildings';
 import { POLICY, TASKS } from '../config/balance';
@@ -23,7 +25,7 @@ import { labourWeight, type LabourCategory } from '../policies';
 import { GATHER_CATEGORIES, RESOURCE_FOR_CATEGORY, type GatherCategory, type Good } from '../resources';
 import type { TilePoint } from '../world/WorldMap';
 
-export type TaskKind = 'gather' | 'haul' | 'build' | 'operate';
+export type TaskKind = 'gather' | 'haul' | 'build' | 'operate' | 'scout';
 
 interface TaskBase {
   readonly id: number;
@@ -66,11 +68,21 @@ export interface OperateTask extends TaskBase {
   readonly buildingId: number;
 }
 
-export type WorkTask = GatherTask | HaulTask | BuildTask | OperateTask;
+export interface ScoutTask extends TaskBase {
+  readonly kind: 'scout';
+  readonly category: 'exploration';
+  readonly buildingId: null;
+  /** Region to survey (see exploration/expeditions.ts). */
+  readonly regionId: number;
+  /** Planner's estimate of the region's worth (0..~1). */
+  readonly value: number;
+}
+
+export type WorkTask = GatherTask | HaulTask | BuildTask | OperateTask | ScoutTask;
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 /** Everything needed to post a non-gather job. */
-export type JobSpec = DistributiveOmit<HaulTask | BuildTask | OperateTask, 'id' | 'reservedBy' | 'createdTick'>;
+export type JobSpec = DistributiveOmit<HaulTask | BuildTask | OperateTask | ScoutTask, 'id' | 'reservedBy' | 'createdTick'>;
 
 export interface TaskBoard {
   readonly tasks: WorkTask[];

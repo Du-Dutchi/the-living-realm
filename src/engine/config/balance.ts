@@ -235,7 +235,6 @@ export const AI = {
   STAMINA_ENERGY_LIMIT: 30,
   /** …down to this multiplier. */
   STAMINA_FLOOR: 0.1,
-  EXPLORE_BASE: 0.45,
   IDLE_SCORE: 0.05,
   OCCUPATION_BONUS: 1.15,
   /** Distance (tiles, round trip) at which the distance factor halves. */
@@ -244,14 +243,6 @@ export const AI = {
   URGENCY_GROWTH_TICKS: 4000,
   URGENCY_MAX_BONUS: 0.5,
   IDLE_TICKS: 40,
-  /** Scouts beyond this many tiles from home lose interest. */
-  EXPLORE_RADIUS: 48,
-  EXPLORE_MIN_DISTANCE: 8,
-  /** Tiles revealed around a citizen (and around a scout). */
-  VISION_RADIUS: 4,
-  SCOUT_VISION_RADIUS: 6,
-  /** Tiles revealed around the hall at founding: the area the founders surveyed (matches START_SITE.STONE_MAX_DISTANCE). */
-  STARTING_REVEAL_RADIUS: 24,
 } as const;
 
 /** Government policy engine. */
@@ -593,4 +584,96 @@ export const ADVISORS = {
   SNOOZE_DAYS: 5,
   /** At most this many concerns are presented at once (most severe first). */
   MAX_SHOWN: 5,
+} as const;
+
+/**
+ * Visibility and exploration. Tiles are unexplored, explored (remembered) or
+ * visible now (inside some citizen's or building's sight).
+ */
+export const EXPLORATION = {
+  /** Sight radius (tiles) of citizens going about their work, and of scouts on an expedition. */
+  CITIZEN_SIGHT: 4,
+  SCOUT_SIGHT: 7,
+  /** Sight radius of operating buildings (the hall is on a rise with a lookout). */
+  HALL_SIGHT: 9,
+  BUILDING_SIGHT: 5,
+  /** The founders surveyed this radius around the hall before settling. */
+  FOUNDING_SURVEY_RADIUS: 24,
+  /** Regions (square chunks) the expedition planner reasons about. */
+  REGION_SIZE: 16,
+  EXPEDITION_PLANNER_INTERVAL: 100,
+  /** Expeditions at once = round(EXPEDITIONS_PER_WEIGHT × exploration weight), 0 at weight ≈ 0. */
+  EXPEDITIONS_PER_WEIGHT: 2,
+  MAX_EXPEDITIONS: 3,
+  /** A settlement spares one scout per this many people (at least one). */
+  POP_PER_SCOUT: 10,
+  /** Furthest a region's frontier may lie from the hall (supplies run out beyond). */
+  MAX_RANGE: 80,
+  /** Rations a scout takes from the stores (food units). */
+  RATIONS: 4,
+  /** Draughts in a scout's waterskin (refilled at any river or lake). */
+  WATERSKIN: 3,
+  /** Scouts only set out this fit (energy at least, hunger and thirst at most). */
+  DEPART_MIN_ENERGY: 60,
+  DEPART_MAX_HUNGER: 40,
+  DEPART_MAX_THIRST: 50,
+  /** Scouts camp (rest where they are) below this energy, until rested to CAMP_UNTIL. */
+  CAMP_ENERGY: 30,
+  CAMP_UNTIL: 85,
+  /** A return is chronicled only if the scout found something or charted this many tiles. */
+  CHRONICLE_CHARTED: 200,
+  /** A scout eats a ration in the field once this hungry. */
+  RATION_HUNGER: 45,
+  /** Surveying legs per expedition (each to the edge of the unknown). */
+  SURVEY_LEGS: 6,
+  /** Turn for home after this long away. */
+  MAX_EXPEDITION_DAYS: 3,
+  /** Turn for home when out of rations and hungrier than this, or when any of these is reached. */
+  RETURN_HUNGER: 55,
+  RETURN_THIRST: 80,
+  RETURN_WARMTH: 40,
+  RETURN_HEALTH: 70,
+  /** Scouts drink from any river or lake beside them once this thirsty. */
+  FIELD_DRINK_THIRST: 40,
+  /** A region that proved unreachable is not targeted again for this long. */
+  REGION_COOLDOWN_TICKS: 1600,
+  /** No expeditions set out in winter (cold, short days). */
+  WINTER_EXPEDITIONS: false,
+  /** Region danger: share of known impassable or river tiles that halves its appeal. */
+  DANGER_HALF: 0.35,
+  /** Citizens within this many tiles of home share what they saw straight away. */
+  SHARE_RADIUS: 4,
+} as const;
+
+/** Geographical features and when they count as discovered. */
+export const DISCOVERY = {
+  /** Minimum component sizes (tiles) to count as a feature at all. */
+  MIN_SIZE: { fertile_valley: 12, forest: 40, river: 10, lake: 10, coastline: 8, mineral: 4, mountain_pass: 1, settlement_site: 1 },
+  /** Tiles that must be seen (or this share of the feature, whichever is smaller). */
+  SEEN_TILES: { fertile_valley: 12, forest: 25, river: 3, lake: 4, coastline: 4, mineral: 1, mountain_pass: 1, settlement_site: 1 },
+  SEEN_SHARE: 0.3,
+  /** Coastline is split into stretches this many tiles across. */
+  COAST_CHUNK: 32,
+  /** Potential settlement sites: best candidates at least this far from each other and from the hall. */
+  SITE_SPACING: 30,
+  SITE_COUNT: 12,
+  /** A site must score at least this (0–100) to be proposed. */
+  SITE_MIN_SCORE: 62,
+} as const;
+
+/** Settlement suitability overlay (computed only from explored land). */
+export const SUITABILITY = {
+  /** Neighbourhood radii (tiles) for the counts. */
+  FERTILE_RADIUS: 8,
+  TIMBER_RADIUS: 10,
+  WATER_RADIUS: 8,
+  STONE_RADIUS: 16,
+  /** Counts at which each factor saturates. */
+  FERTILE_GOOD: 50,
+  TIMBER_GOOD: 90,
+  STONE_GOOD: 3,
+  /** Weights (sum to 1). */
+  WEIGHTS: { ground: 0.25, fertile: 0.25, water: 0.25, timber: 0.15, stone: 0.1 },
+  /** Recompute at most this often while the overlay is shown (ms of real time, UI side). */
+  REFRESH_MS: 1500,
 } as const;

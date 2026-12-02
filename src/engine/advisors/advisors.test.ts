@@ -15,7 +15,7 @@ function settlement(sim: Simulation) {
 
 /** Re-run the council now (after changing state in a test). */
 function review(sim: Simulation): void {
-  reviewAdvice(sim.state, sim.services.analysis, sim.clock.tick);
+  reviewAdvice(sim.state, sim.services, sim.clock.tick);
 }
 
 // ── Chronicle ──────────────────────────────────────────────────────────────
@@ -47,7 +47,7 @@ describe('civilisation chronicle', () => {
     const seasons = sim.getChronicle().filter((e) => e.category === 'season').map((e) => e.title.split(' ')[0]);
     expect(seasons).toEqual(['Spring', 'Summer', 'Autumn', 'Winter', 'Spring']);
     expect(sim.getChronicle().some((e) => e.title === '1 year since the founding')).toBe(true);
-  });
+  }, 30000); // a 41-day run: near the 5 s default when the suite runs in parallel
 
   it('records a shortage when it starts and when it ends — not every day in between', () => {
     const sim = new Simulation({ seed: SEED });

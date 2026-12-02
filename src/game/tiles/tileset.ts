@@ -16,11 +16,14 @@ const COLUMNS = 16;
 const OVERLAY_RESOURCES = [ResourceType.Stone, ResourceType.Iron, ResourceType.WildFood] as const;
 type OverlayResource = (typeof OVERLAY_RESOURCES)[number];
 
-/** Semi-transparent darkening tile laid over unexplored land. */
+/** Opaque tile laid over unexplored land (it conceals everything). */
 export const FOG_TILE_INDEX = (TERRAIN_COUNT + OVERLAY_RESOURCES.length) * VARIANTS;
 
 /** Footpath, dirt road and paved road tiles follow the fog tile. */
 export const PATH_LEVELS = 3;
+
+/** Semi-transparent tile over explored land that is out of sight right now. */
+export const FOG_MEMORY_INDEX = FOG_TILE_INDEX + 1 + PATH_LEVELS * VARIANTS;
 
 /** Tile index for a path level (1..3), or -1 for none. */
 export function pathTileIndex(level: number, variant: number): number {
@@ -48,7 +51,7 @@ export function tileHash(x: number, y: number): number {
 type Ctx = CanvasRenderingContext2D;
 
 export function createTilesetCanvas(): HTMLCanvasElement {
-  const total = FOG_TILE_INDEX + 1 + PATH_LEVELS * VARIANTS;
+  const total = FOG_MEMORY_INDEX + 1;
   const rows = Math.ceil(total / COLUMNS);
   const stride = TILE_SIZE + TILE_SPACING;
   const canvas = document.createElement('canvas');
@@ -77,9 +80,15 @@ export function createTilesetCanvas(): HTMLCanvasElement {
       extrude(ctx, ox, oy);
     }
   }
+  // Unexplored: solid, with a faint parchment-dark texture so it isn't flat black.
   const [fx, fy] = origin(FOG_TILE_INDEX);
-  ctx.fillStyle = 'rgba(8, 10, 20, 0.58)';
+  ctx.fillStyle = '#0d0f16';
   ctx.fillRect(fx - 1, fy - 1, TILE_SIZE + 2, TILE_SIZE + 2);
+  speckle(ctx, fx, fy, '#141824', 0x5eed, 6, 2);
+  // Explored but out of sight: the remembered map, dimmed.
+  const [mx, my] = origin(FOG_MEMORY_INDEX);
+  ctx.fillStyle = 'rgba(10, 12, 24, 0.5)';
+  ctx.fillRect(mx - 1, my - 1, TILE_SIZE + 2, TILE_SIZE + 2);
   for (let level = 1; level <= PATH_LEVELS; level++) {
     for (let v = 0; v < VARIANTS; v++) {
       const [ox, oy] = origin(pathTileIndex(level, v));

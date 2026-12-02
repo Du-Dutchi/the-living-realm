@@ -93,13 +93,13 @@ describe('priority normalisation', () => {
     expect(sum(shares)).toBeCloseTo(1);
     for (const d of POLICY_DEFS) if (!isPolicyAvailable(d)) expect(shares[d.id]).toBe(0);
     expect(available.map((d) => d.id).sort()).toEqual(
-      [PolicyId.FoodProduction, PolicyId.ResourceGathering, PolicyId.HousingConstruction, PolicyId.Infrastructure].sort(),
+      [PolicyId.FoodProduction, PolicyId.ResourceGathering, PolicyId.HousingConstruction, PolicyId.Infrastructure, PolicyId.Exploration].sort(),
     );
   });
 });
 
 describe('policy registry', () => {
-  it('defines the six founding-age policies', () => {
+  it('defines the seven founding-age policies', () => {
     expect(POLICY_IDS).toEqual([
       'food_production',
       'resource_gathering',
@@ -107,6 +107,7 @@ describe('policy registry', () => {
       'commerce',
       'defence',
       'infrastructure',
+      'exploration',
     ]);
     for (const d of POLICY_DEFS) {
       expect(d.description.length).toBeGreaterThan(10);
@@ -128,7 +129,7 @@ describe('policy registry', () => {
     const futureFeatures = new Set([...IMPLEMENTED_FEATURES, Feature.Trade]);
     const values = { ...createPolicyState().values };
     const shares = policyShares(values, futureFeatures);
-    expect(shares.commerce).toBeCloseTo(1 / 5);
+    expect(shares.commerce).toBeCloseTo(1 / 6);
     expect(targetMultipliers(values, futureFeatures).commerce).toBeCloseTo(1);
   });
 

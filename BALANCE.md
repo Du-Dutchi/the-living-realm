@@ -150,7 +150,7 @@ Skill scales work speed by `0.6 + 0.8·skill` and grows by 0.0004 per working ti
 
 ```
 work    = 0.9 × policy × demand × needs × skill × urgency × accessibility × availability × occupation
-explore = 0.45 × policy × frontier × skill × occupation × needs ÷ (1 + other scouts)
+scout   = work, with demand = 0.6 + 0.6 × min(1, 2 × region value), stamina over the one-way trip, scouting skill
 eat     = 0.2 + t^1.5,  t = (hunger − 30) / 50         (+10 at hunger ≥ 80)
 rest    = 0.15 + t^1.5, t = (70 − energy) / 55          (+10 at energy ≤ 15)
 idle    = 0.05
@@ -167,7 +167,6 @@ idle    = 0.05
 | occupation | ×1.15 for one's current trade |
 | needs (stamina) | Projects hunger, thirst and energy at the end of the trip; ×1 if hunger ≤ 65, thirst ≤ 90 (`STAMINA_THIRST_LIMIT`; water can be found on the way) and energy ≥ 30, falling linearly to ×0.1 |
 | inclination | Children ×0 (never work), elders ×0.6, the sick ×0.4 |
-| frontier | Unexplored fraction within 48 tiles of home |
 
 | Constant | Value | Purpose |
 |---|---|---|
@@ -175,9 +174,6 @@ idle    = 0.05
 | `COMMITMENT_BONUS` | +30 % | Current activity's score boost when reassessing |
 | Work trips | committed | Only a critical need interrupts a trip |
 | `IDLE_TICKS` | 40 | |
-| `EXPLORE_RADIUS` / `EXPLORE_MIN_DISTANCE` | 48 / 8 | |
-| `VISION_RADIUS` / `SCOUT_VISION_RADIUS` | 4 / 6 | |
-| `STARTING_REVEAL_RADIUS` | 24 | The founders' surveyed area (matches start-site stone radius) |
 
 ## Policies (`POLICY`)
 
@@ -196,7 +192,7 @@ effective_i += (target_i − effective_i) × (1 − e^(−1/200))   every tick
 | `FOOD_WARNING_DAYS` | 3 | Panel warns when stored food covers fewer days |
 | `NEGLECT_SHARE` | 15 % | Panel warns when a policy's share falls below this |
 
-Labour → policy: food → Food production; wood, stone, exploration → Resource gathering.
+Labour → policy: food → Food production; wood, stone, firewood → Resource gathering; exploration → Exploration.
 Food eaten per citizen per day = `0.15 × 200 / 30 = 1` unit.
 
 | Preset | Food | Resources | Housing | Commerce | Defence | Infra | Effective split today (food : resources : housing : infra) |
@@ -463,7 +459,79 @@ Rule thresholds:
 
 Observed: on a food-insecure seed (12345), 21 concerns were raised over 80 days, before per-severity cooldowns and averaged forecasts 27. The test asserts fewer than 30 raised over 40 days.
 
+## Exploration (`EXPLORATION`)
+
+```
+region value = unexplored share × 1/(1 + distance/40) × 1/(1 + danger/DANGER_HALF)
+expeditions  = 0 at weight ≤ 0.02, else clamp(round(2 × weight), 1, min(MAX_EXPEDITIONS, max(1, ⌊pop / 10⌋)))
+```
+
+| Constant | Value | Purpose |
+|---|---|---|
+| `CITIZEN_SIGHT` / `SCOUT_SIGHT` | 4 / 7 | Sight radius (tiles) |
+| `HALL_SIGHT` / `BUILDING_SIGHT` | 9 / 5 | Buildings keep their surroundings in view |
+| `FOUNDING_SURVEY_RADIUS` | 24 | Known at the start (≈ 2.7 % of the realm) |
+| `REGION_SIZE` | 16 | Region grid for planning |
+| `EXPEDITION_PLANNER_INTERVAL` | 100 ticks | Half a day |
+| `EXPEDITIONS_PER_WEIGHT` / `MAX_EXPEDITIONS` | 2 / 3 | |
+| `POP_PER_SCOUT` | 10 | A hamlet spares one scout |
+| `MAX_RANGE` | 80 | Furthest frontier from the hall |
+| `RATIONS` / `WATERSKIN` | 4 food / 3 draughts | Taken from the stores; the skin refills at any river or lake |
+| `RATION_HUNGER` | 45 | A ration is eaten at this hunger |
+| `DEPART_MIN_ENERGY` / `DEPART_MAX_HUNGER` / `DEPART_MAX_THIRST` | 60 / 40 / 50 | Only the fit set out |
+| `CAMP_ENERGY` / `CAMP_UNTIL` | 30 / 85 | Camp instead of turning back |
+| `SURVEY_LEGS` / `MAX_EXPEDITION_DAYS` | 6 / 3 | |
+| `RETURN_HUNGER` / `RETURN_THIRST` / `RETURN_WARMTH` / `RETURN_HEALTH` | 55 (no rations) / 80 (skin empty) / 40 / 70 | Return triggers |
+| `FIELD_DRINK_THIRST` | 40 | Drink in the field at this thirst |
+| `REGION_COOLDOWN_TICKS` | 1600 | An unreachable region is skipped for 8 days |
+| `WINTER_EXPEDITIONS` | false | |
+| `DANGER_HALF` | 0.35 | Share of impassable/river tiles that halves a region's appeal |
+| `SHARE_RADIUS` | 4 | A returning scout shares news within this distance of the hall |
+| `CHRONICLE_CHARTED` | 200 | A return with no findings is chronicled only above this many tiles |
+
+## Discoveries (`DISCOVERY`)
+
+| Kind | `MIN_SIZE` (tiles) | `SEEN_TILES` |
+|---|---|---|
+| Fertile valley | 12 | 12 |
+| Forest | 40 | 25 |
+| River | 10 | 3 |
+| Lake | 10 | 4 |
+| Coastline (32-tile stretches) | 8 | 4 |
+| Mineral deposit | 4 | 1 |
+| Mountain pass | 1 | 1 |
+| Settlement site | 1 | 1 |
+
+A feature is discovered when `min(SEEN_TILES, 30 % of its size)` of its tiles have been seen. Settlement sites: up to `SITE_COUNT` 12, scoring at least `SITE_MIN_SCORE` 62, at least `SITE_SPACING` 30 tiles from each other and the hall.
+
+## Suitability (`SUITABILITY`)
+
+```
+score = 100 × (0.25 ground + 0.25 fertile + 0.25 water + 0.15 timber + 0.1 stone)
+fertile = min(1, fertile tiles within 8 / 50)   timber = min(1, timber within 10 / 90)
+water   = fresh water within 8 (1 if any)       stone  = min(1, stone within 16 / 3)
+ground  = the tile's build suitability
+```
+
+Counts use explored tiles only (masked integral images); unexplored tiles score 255 (unknown). `REFRESH_MS` 1500 is the UI's repaint interval while the overlay is shown.
+
+**Soak (60 days, default policies):**
+
+| Seed | Explored | Expeditions sent / back | Discoveries | Population | Deaths | Cost |
+|---|---|---|---|---|---|---|
+| construction-a | 2.7 % → 6.2 % | 5 / 4 | 25 | 16 | 0 | ~160 µs/tick |
+| riverlands | 2.7 % → 9.5 % | 9 / 8 | 27 (2 sites) | 23 | 0 | ~155 µs/tick |
+| advisor-tests | 2.7 % → 10.2 % | 14 / 11 | 45 (2 sites) | 25 | 0 | ~157 µs/tick |
+
+Tuning history:
+- The first scouts turned back within hours from thirst or exhaustion, and explored share barely moved. Fixes: a waterskin, drinking before departure, camping instead of returning when tired, and a fitness gate to depart.
+- `EXPEDITIONS_PER_WEIGHT` 1.2 → 2, so the default policy sends scouts at all.
+- "Nothing of note" returns flooded the chronicle; now only charting trips of 200+ tiles are recorded.
+- Duplicate feature names: unique naming with a wider name pool and qualifiers (Upper, Little, West…); mineral `MIN_SIZE` 4.
+- Two scouts out of twelve settlers delayed the workshop by ~5 days; `POP_PER_SCOUT` 10 added.
+
 ## Change log
+- 2026-12-03 — Phase 8 (exploration): `EXPLORATION`, `DISCOVERY` and `SUITABILITY` added; Exploration policy (multipliers now over 5 available policies); `AI.EXPLORE_*`, `VISION_RADIUS`, `SCOUT_VISION_RADIUS` and `STARTING_REVEAL_RADIUS` removed.
 - 2026-12-03 — Phase 7 (interface): `CHRONICLE` and `ADVISORS` constants added.
 - 2026-12-02 — Phase 6 (survival): `POPULATION`, `EMIGRATION`, `CLIMATE`, `WELLBEING`, `FUEL`, `FOOD`, `METRICS` added; firewood good and gather category; `IMMIGRATION` reworked (households, stability and heating gates); `PLANNING.SPARE_BEDS` → `SPARE_HOUSES`, `WELL_REACH` added, `FARM_FEEDS` 6 → 5; `FARM_SEASON` winter 0.4 → 0.25; `AI.STAMINA_THIRST_LIMIT` and `AI.SURVIVAL_RANK` added. Tuning history in the Phase 6 table above.
 - 2026-12-02 — Phase 5 (construction): building catalogue, `PLANNING`, `CONSTRUCTION`, `PRODUCTION`, `HOUSING`, `IMMIGRATION` and `FOOTPATHS` added; `PATHFINDING.CACHE_MAX_AGE_TICKS` added; `SETTLERS.STARTING_STOCKPILE` gains tools. Housing & construction and Infrastructure policies became available (multipliers now over 4 policies). Footpath threshold tuned 30 → 14 → 10 (with retention 0.8 → 0.85) after soaks showed only 6–10 path tiles by day 30.

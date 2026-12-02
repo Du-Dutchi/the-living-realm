@@ -4,6 +4,8 @@ import type { WorldMap } from '../../engine';
 import { useGameStore } from '../../state/gameStore';
 import { useGameSession } from '../../app/GameSession';
 import { COLOURS, RESOURCE_MINIMAP_COLOURS, TERRAIN_COLOURS } from '../../game/palette';
+import type { Simulation } from '../../engine';
+import { SuitabilityToggle } from './SuitabilityToggle';
 
 const CORNER_SIZE = 192;
 
@@ -12,15 +14,27 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-/** Unexplored land is shown at this brightness. */
-const FOG_SHADE = 0.4;
+/** Explored land out of sight is shown at this brightness; unexplored land is black. */
+const MEMORY_SHADE = 0.55;
+const UNEXPLORED_RGB: [number, number, number] = [13, 15, 22];
 /** Minimum ms between terrain repaints as the world changes. */
 const REPAINT_INTERVAL_MS = 1000;
 
 const PATH_RGB: [number, number, number] = [168, 136, 90];
 
-/** One pixel per tile; repainted (throttled) when resources deplete, paths form or land is explored. */
-function paintTerrain(canvas: HTMLCanvasElement, world: WorldMap, explored: Uint8Array, roads: PathNetwork): void {
+/** What the minimap last saw of each tile: out-of-sight land keeps its remembered look. */
+interface Remembered {
+  terrain: Uint8Array;
+  resource: Uint8Array;
+  path: Uint8Array;
+}
+
+/**
+ * One pixel per tile; repainted (throttled) as tiles change. Unexplored land is
+ * black, explored land out of sight is dimmed and drawn as it was last seen,
+ * and land in sight is drawn as it is.
+ */
+function paintTerrain(canvas: HTMLCanvasElement, sim: Simulation, world: WorldMap, roads: PathNetwork, memory: Remembered): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const image = ctx.createImageData(world.width, world.height);
@@ -30,12 +44,25 @@ function paintTerrain(canvas: HTMLCanvasElement, world: WorldMap, explored: Uint
   for (const [key, c] of Object.entries(RESOURCE_MINIMAP_COLOURS)) if (c) resourceRgb.set(Number(key), hexToRgb(c));
 
   for (let i = 0; i < world.width * world.height; i++) {
+    const visibility = sim.getTileVisibility(i);
+    if (visibility === 'unexplored') {
+      image.data[i * 4] = UNEXPLORED_RGB[0];
+      image.data[i * 4 + 1] = UNEXPLORED_RGB[1];
+      image.data[i * 4 + 2] = UNEXPLORED_RGB[2];
+      image.data[i * 4 + 3] = 255;
+      continue;
+    }
+    if (visibility === 'visible') {
+      memory.terrain[i] = world.terrain[i] as number;
+      memory.resource[i] = world.resource[i] as number;
+      memory.path[i] = roads.level[i] as number;
+    }
     const rgb =
-      (roads.level[i] ?? 0) > 0
+      (memory.path[i] ?? 0) > 0
         ? PATH_RGB
-        : (resourceRgb.get(world.resource[i] ?? 0) ?? terrainRgb.get(world.terrain[i] ?? 0) ?? [0, 0, 0]);
+        : (resourceRgb.get(memory.resource[i] ?? 0) ?? terrainRgb.get(memory.terrain[i] ?? 0) ?? [0, 0, 0]);
     // Subtle relief shading so hills read on the minimap.
-    const shade = (0.85 + 0.3 * (world.elevation[i] ?? 0.5)) * (explored[i] === 1 ? 1 : FOG_SHADE);
+    const shade = (0.85 + 0.3 * (world.elevation[i] ?? 0.5)) * (visibility === 'visible' ? 1 : MEMORY_SHADE);
     image.data[i * 4] = Math.min(255, rgb[0] * shade);
     image.data[i * 4 + 1] = Math.min(255, rgb[1] * shade);
     image.data[i * 4 + 2] = Math.min(255, rgb[2] * shade);
@@ -47,11 +74,17 @@ function paintTerrain(canvas: HTMLCanvasElement, world: WorldMap, explored: Uint
 export function Minimap({ size = CORNER_SIZE, embedded = false }: { size?: number; embedded?: boolean } = {}) {
   const DISPLAY_SIZE = size;
   const session = useGameSession();
-  const { world, buildings, explored, citizens, roads } = session.simulation.state;
+  const { world, buildings, citizens, roads } = session.simulation.state;
+  const memoryRef = useRef<Remembered | null>(null);
+  memoryRef.current ??= {
+    terrain: new Uint8Array(world.terrain),
+    resource: new Uint8Array(world.resource),
+    path: new Uint8Array(roads.level),
+  };
   const terrainRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const draggingRef = useRef(false);
-  const mapRevision = useGameStore((s) => s.snapshot?.mapRevision ?? 0);
+  const mapRevision = useGameStore((s) => s.snapshot?.tileRevision ?? 0);
   const tick = useGameStore((s) => s.snapshot?.tick ?? 0);
   const lastPaint = useRef({ revision: -1, at: 0 });
   const redrawOverlay = useRef<() => void>(() => {});
@@ -60,9 +93,9 @@ export function Minimap({ size = CORNER_SIZE, embedded = false }: { size?: numbe
     const now = performance.now();
     const last = lastPaint.current;
     if (last.revision === mapRevision || (last.revision >= 0 && now - last.at < REPAINT_INTERVAL_MS)) return;
-    if (terrainRef.current) paintTerrain(terrainRef.current, world, explored, roads);
+    if (terrainRef.current && memoryRef.current) paintTerrain(terrainRef.current, session.simulation, world, roads, memoryRef.current);
     lastPaint.current = { revision: mapRevision, at: now };
-  }, [world, explored, roads, mapRevision, tick]);
+  }, [session, world, roads, mapRevision, tick]);
 
   // Citizens move; refresh their dots with each snapshot.
   useEffect(() => redrawOverlay.current(), [tick]);
@@ -119,6 +152,7 @@ export function Minimap({ size = CORNER_SIZE, embedded = false }: { size?: numbe
       {!embedded && (
         <div className="minimap__header">
           <span>Realm</span>
+          <SuitabilityToggle compact />
           <button type="button" className="btn btn--small" onClick={() => session.camera.returnHome()} title="Return to settlement (H)">
             ⌂ Home
           </button>

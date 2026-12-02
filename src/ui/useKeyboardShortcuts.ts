@@ -17,7 +17,7 @@ const PANEL_KEYS: Readonly<Record<string, PanelId>> = {
 
 /**
  * Global hotkeys: Space pause, 1–4 speed, H / Home return to the settlement,
- * Esc close the open panel (then the inspector), F centre on the observed citizen, and panel keys:
+ * Esc close the open panel (then the inspector), F centre on the observed citizen, V the settlement suitability overlay, and panel keys:
  * G government, O settlement, P population, R resources, E economy, T technology, M map, C chronicle.
  */
 export function useKeyboardShortcuts(session: GameSession): void {
@@ -34,6 +34,10 @@ export function useKeyboardShortcuts(session: GameSession): void {
       }
       if (e.code === 'KeyH' || e.code === 'Home') {
         session.camera.returnHome();
+        return;
+      }
+      if (e.code === 'KeyV') {
+        useGameStore.getState().toggleSuitability();
         return;
       }
       const panel = PANEL_KEYS[e.code];

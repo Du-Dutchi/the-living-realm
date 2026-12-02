@@ -6,13 +6,14 @@
  * Every step onto a new tile is recorded as foot traffic (footpaths).
  */
 import { BUILDING_DEFS, BuildingStage, fullyDelivered, outstanding, type Building } from '../buildings';
-import { AI, CLIMATE, CONSTRUCTION, NEEDS, POPULATION, WELLBEING, WORK } from '../config/balance';
+import { AI, CLIMATE, CONSTRUCTION, EXPLORATION, NEEDS, POPULATION, WELLBEING, WORK } from '../config/balance';
 import { bySeason } from '../climate';
 import { stageOf } from '../wellbeing/metrics';
 import { finishConstructionWork, settleCargo } from '../construction';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { canCraft, farmYield, nearestStore, settlementCapacity, toolSpeed } from '../economy';
-import { revealAround } from '../exploration';
+import { EXPEDITION_MAX_TICKS, nextSurveyPoint, returnFromExpedition } from '../exploration';
+import { TERRAIN_INFO, type Terrain } from '../world/terrain';
 import { pathCostFactor, recordStep } from '../infrastructure';
 import type { LabourCategory } from '../policies';
 import { ALL_GOODS, RESOURCE_FOR_CATEGORY, type GatherCategory, type Good } from '../resources';
@@ -91,6 +92,11 @@ function buildingOf(state: SimulationState, id: number | null): Building | undef
  */
 export function abandonAction(c: Citizen, state: SimulationState): void {
   if (c.action.taskId !== null) releaseTask(state.board, c.action.taskId, c.id);
+  // A scout pulled away by a pressing need heads home; their news is shared on arrival.
+  if (c.expedition && !c.expedition.returning) {
+    c.expedition.returning = true;
+    c.expedition.returnReason = 'a pressing need';
+  }
   if (c.inventory.forBuilding !== null) settleCargo(state, c, 'returned');
   c.path = null;
 }
@@ -159,8 +165,30 @@ export function beginAction(c: Citizen, plan: ActionPlan, ctx: TickContext): boo
       break;
     }
     case 'explore': {
-      // Target -1 = "pick a frontier tile" (resolved by the AI system right after).
-      c.action = { ...base, phase: 'to_target', targetX: plan.target?.x ?? -1, targetY: plan.target?.y ?? -1 };
+      // An expedition: collect rations at the food store, then make for the frontier.
+      const task = getTask(state.board, plan.taskId ?? null);
+      if (task?.kind !== 'scout' || !claimTask(state.board, task.id, c.id)) return false;
+      c.expedition = {
+        regionId: task.regionId,
+        startedTick: tick,
+        legs: 0,
+        returning: false,
+        returnReason: null,
+        water: EXPLORATION.WATERSKIN,
+        camping: false,
+        charted: 0,
+      };
+      state.exploration.expeditionsSent++;
+      const store = foodPoint(state, c);
+      const settlement = state.settlements.find((s) => s.id === c.settlementId);
+      const provision = store && (settlement?.stockpile.food ?? 0) >= 1 && c.supplies < EXPLORATION.RATIONS;
+      c.action = {
+        ...base,
+        taskId: task.id,
+        phase: provision ? 'to_pickup' : 'to_target',
+        targetX: provision && store ? store.x : task.x,
+        targetY: provision && store ? store.y : task.y,
+      };
       c.activity = Activity.Exploring;
       break;
     }
@@ -225,10 +253,9 @@ function moveTowardTarget(c: Citizen, ctx: TickContext): MoveResult {
     }
   }
 
-  if (Math.floor(c.x) !== startTileX || Math.floor(c.y) !== startTileY) {
-    const radius = c.action.kind === 'explore' ? AI.SCOUT_VISION_RADIUS : AI.VISION_RADIUS;
-    c.stats.tilesExplored += revealAround(state, Math.floor(c.x), Math.floor(c.y), radius);
-  }
+  // Sight and exploration are updated by the ExplorationSystem from positions.
+  void startTileX;
+  void startTileY;
   return path.index >= path.tiles.length ? 'arrived' : 'moving';
 }
 
@@ -280,6 +307,19 @@ function practise(c: Citizen, category: LabourCategory | null, gain: number = WO
 }
 
 function handleUnreachable(c: Citizen, ctx: TickContext): void {
+  if (c.action.kind === 'explore' && c.expedition) {
+    const exp = c.expedition;
+    if (c.action.phase === 'to_storage') {
+      // Can't find the way home from here: give up on the route; the AI takes over.
+      returnFromExpedition(ctx.state, c, ctx.tick);
+    } else {
+      if (exp.legs === 0) ctx.state.exploration.regionCooldown[exp.regionId] = ctx.tick + EXPLORATION.REGION_COOLDOWN_TICKS;
+      removeTask(ctx.state.board, c.action.taskId);
+      c.action.taskId = null;
+      beginReturn(c, ctx.state, 'the way was impassable');
+      return;
+    }
+  }
   if (c.action.kind === 'drink') {
     const hall = storagePoint(ctx.state, c.settlementId);
     if (hall && (hall.x !== c.action.targetX || hall.y !== c.action.targetY)) {
@@ -313,6 +353,8 @@ function carryToStorage(c: Citizen, state: SimulationState): void {
 export function stepAction(c: Citizen, ctx: TickContext): void {
   const { state } = ctx;
   const a = c.action;
+  expeditionUpkeep(c, ctx);
+  if (c.expedition?.camping && a.kind === 'explore') return; // resting in camp
 
   switch (a.phase) {
     case 'to_pickup':
@@ -530,10 +572,145 @@ function onArrive(c: Citizen, ctx: TickContext): void {
       return;
     }
     case 'explore':
+      onExpeditionArrive(c, ctx);
+      return;
     case 'idle':
       finish(c);
       return;
   }
+}
+
+/** Turns a scout for home. */
+function beginReturn(c: Citizen, state: SimulationState, reason: string): void {
+  const home = homePoint(state, c);
+  if (c.expedition) {
+    c.expedition.returning = true;
+    c.expedition.returnReason ??= reason;
+  }
+  if (!home) {
+    finish(c);
+    return;
+  }
+  c.action.phase = 'to_storage';
+  c.action.targetX = home.x;
+  c.action.targetY = home.y;
+  c.path = null;
+  c.activity = Activity.Walking;
+}
+
+/** Expedition legs: rations, then the frontier, then survey legs, then home. */
+function onExpeditionArrive(c: Citizen, ctx: TickContext): void {
+  const { state, tick } = ctx;
+  const a = c.action;
+  const exp = c.expedition;
+  if (a.phase === 'to_pickup') {
+    const settlement = state.settlements.find((s) => s.id === c.settlementId);
+    if (settlement) c.supplies += consumeGoods(settlement, 'food', EXPLORATION.RATIONS - c.supplies);
+    // Drink deep and fill the waterskin before setting out.
+    c.thirst = 0;
+    if (exp) exp.water = EXPLORATION.WATERSKIN;
+    const task = getTask(state.board, a.taskId);
+    if (!task) {
+      beginReturn(c, state, 'their task was withdrawn');
+      return;
+    }
+    a.phase = 'to_target';
+    a.targetX = task.x;
+    a.targetY = task.y;
+    c.activity = Activity.Exploring;
+    return;
+  }
+  if (a.phase === 'to_storage' || !exp) {
+    // Home: share the news, hand back unused rations, stand down.
+    const settlement = state.settlements.find((s) => s.id === c.settlementId);
+    if (settlement && c.supplies > 0) depositGoods(settlement, 'food', c.supplies, settlementCapacity(state, c.settlementId).food);
+    c.supplies = 0;
+    returnFromExpedition(state, c, tick);
+    removeTask(state.board, a.taskId);
+    a.taskId = null;
+    c.occupation = OCCUPATION_FOR_CATEGORY.exploration;
+    finish(c);
+    return;
+  }
+  // At the frontier or a survey waypoint: on to the next, or home.
+  exp.legs++;
+  const next = exp.legs < EXPLORATION.SURVEY_LEGS ? nextSurveyPoint(state, ctx.services.regions, exp.regionId, tileOf(c)) : null;
+  if (!next) {
+    beginReturn(c, state, exp.legs >= EXPLORATION.SURVEY_LEGS ? 'the survey was done' : 'the region was charted');
+    return;
+  }
+  a.targetX = next.x;
+  a.targetY = next.y;
+  c.activity = Activity.Exploring;
+}
+
+/** Fresh water within one tile (scouts drink from rivers and lakes in the field). */
+function besideFreshWater(state: SimulationState, c: Citizen): boolean {
+  const { world } = state;
+  const x0 = Math.floor(c.x);
+  const y0 = Math.floor(c.y);
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const x = x0 + dx;
+      const y = y0 + dy;
+      if (x < 0 || y < 0 || x >= world.width || y >= world.height) continue;
+      if (TERRAIN_INFO[world.terrain[y * world.width + x] as Terrain].isFreshWater) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * A scout's upkeep in the field, every tick: eat a ration when hungry, drink
+ * at rivers, and turn for home when supplies, health or warmth run low or
+ * the expedition has gone on too long (avoiding needless danger).
+ */
+function expeditionUpkeep(c: Citizen, ctx: TickContext): void {
+  const exp = c.expedition;
+  if (!exp || c.action.kind !== 'explore' || c.action.phase === 'done') return;
+  if (c.hunger >= EXPLORATION.RATION_HUNGER && c.supplies > 0) {
+    c.supplies--;
+    c.hunger = Math.max(0, c.hunger - NEEDS.FOOD_SATIATION);
+    c.stats.mealsEaten++;
+  }
+  if (c.thirst >= EXPLORATION.FIELD_DRINK_THIRST) {
+    if (besideFreshWater(ctx.state, c)) {
+      c.thirst = 0;
+      exp.water = EXPLORATION.WATERSKIN; // refill
+    } else if (exp.water > 0) {
+      exp.water--;
+      c.thirst = Math.max(0, c.thirst - 60);
+    }
+  }
+  // Tired scouts make camp rather than turning back.
+  if (exp.camping) {
+    c.energy = Math.min(100, c.energy + NEEDS.ENERGY_REST_PER_TICK * WELLBEING.ROUGH_SLEEP_REST);
+    if (c.energy >= EXPLORATION.CAMP_UNTIL) {
+      exp.camping = false;
+      c.activity = exp.returning ? Activity.Walking : Activity.Exploring;
+    }
+    return;
+  }
+  if (c.energy <= EXPLORATION.CAMP_ENERGY) {
+    exp.camping = true;
+    c.activity = Activity.Resting;
+    return;
+  }
+  if (exp.returning) return;
+  const E = EXPLORATION;
+  const reason =
+    c.supplies === 0 && c.hunger >= E.RETURN_HUNGER
+      ? 'their rations ran out'
+      : c.thirst >= E.RETURN_THIRST && exp.water === 0
+        ? 'there was no water to be found'
+        : c.warmth <= E.RETURN_WARMTH
+          ? 'the cold'
+          : c.health <= E.RETURN_HEALTH || c.sickTicks > 0
+            ? 'ill health'
+            : ctx.tick - exp.startedTick >= EXPEDITION_MAX_TICKS
+              ? 'they had been away long enough'
+              : null;
+  if (reason) beginReturn(c, ctx.state, reason);
 }
 
 function resourcePresent(state: SimulationState, index: number, category: GatherCategory): boolean {

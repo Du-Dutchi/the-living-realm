@@ -35,6 +35,8 @@ export type ChronicleCategory =
   | 'season'
   | 'achievement'
   | 'policy'
+  | 'discovery'
+  | 'expedition'
   | 'history';
 
 export interface ChronicleEntry {

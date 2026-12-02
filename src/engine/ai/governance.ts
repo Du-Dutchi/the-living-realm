@@ -34,6 +34,7 @@ export const WORKFORCE_BUCKET_LABELS: Readonly<Record<WorkforceBucket, string>> 
   commerce: 'Commerce',
   defence: 'Defence',
   infrastructure: 'Infrastructure',
+  exploration: 'Exploration',
   personal_needs: 'Eating & resting',
   idle: 'Idle',
 };

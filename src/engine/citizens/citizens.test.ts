@@ -92,7 +92,8 @@ describe('task board reservations', () => {
     const tiles = board.tasks.map((t) => t.tileIndex);
     expect(new Set(tiles).size).toBe(tiles.length);
     const storage = storageOf(sim);
-    for (const t of board.tasks) {
+    // Gathering only (scout tasks deliberately point at the unexplored frontier).
+    for (const t of board.tasks.filter((x) => x.kind !== 'scout')) {
       expect(explored[t.tileIndex]).toBe(1);
       expect(Math.hypot(t.x - storage.x, t.y - storage.y)).toBeLessThanOrEqual(TASKS.WORK_RADIUS);
       expect(world.resourceAmount[t.tileIndex]).toBeGreaterThan(0);

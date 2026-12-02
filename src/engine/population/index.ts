@@ -22,7 +22,9 @@ import { generateChild, generateNewcomer, randomFamilyName, ageAt } from '../cit
 import type { Citizen, DeathCause } from '../citizens/types';
 import { bySeason } from '../climate';
 import { EMIGRATION, FOOD, IMMIGRATION, POPULATION, TIME } from '../config/balance';
+import { chronicle } from '../chronicle';
 import { settleCargo } from '../construction';
+import { loseDiscoveries } from '../exploration';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { assignHousing, emptyHouses, freeBedsByHouse, isHouse, largestFreeHouse } from '../economy';
 import { releaseAllFor } from '../tasks';
@@ -56,6 +58,16 @@ export function removeCitizen(ctx: TickContext, c: Citizen, outcome: { died: Dea
   const { state } = ctx;
   settleCargo(state, c, 'died' in outcome ? 'lost' : 'returned');
   releaseAllFor(state.board, c.id);
+  // A scout lost far from home takes unshared discoveries with them.
+  const lost = loseDiscoveries(state, ctx.services.features, c.id);
+  if (lost.length > 0) {
+    chronicle(state, ctx.tick, {
+      category: 'expedition',
+      severity: 'warning',
+      title: `What ${c.name} found is lost with them`,
+      detail: `News of ${lost.map((d) => d.name).join(', ')} never reached the settlement.`,
+    });
+  }
   const partner = state.citizens.find((x) => x.id === c.partnerId);
   if (partner) partner.partnerId = null;
   leaveHousehold(state, c);

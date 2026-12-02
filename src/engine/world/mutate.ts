@@ -13,6 +13,8 @@ const CLEARED_SUITABILITY_FACTOR = 0.7;
 export interface MutableWorldState {
   readonly world: WorldMap;
   mapRevision: number;
+  /** Tile change log for renderers (optional for tests that build bare states). */
+  readonly changes?: { push(index: number): void };
 }
 
 /**
@@ -25,6 +27,7 @@ export function clearTile(state: MutableWorldState, index: number): void {
   state.world.resource[index] = ResourceType.None;
   state.world.resourceAmount[index] = 0;
   state.mapRevision++;
+  state.changes?.push(index);
 }
 
 export function harvestTile(state: MutableWorldState, index: number, amount: number): number {
@@ -34,7 +37,10 @@ export function harvestTile(state: MutableWorldState, index: number, amount: num
   if (taken === 0) return 0;
   const remaining = available - taken;
   world.resourceAmount[index] = remaining;
-  if (remaining === 0) depleteTile(world, index);
+  if (remaining === 0) {
+    depleteTile(world, index);
+    state.changes?.push(index);
+  }
   state.mapRevision++;
   return taken;
 }

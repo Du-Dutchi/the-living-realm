@@ -4,6 +4,35 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.8.0] — 2026-12-03 — Phase 8: Exploration and fog of war
+
+### Added
+- **Three-state fog of war:**
+  - *Unexplored* land is completely hidden: an opaque fog tile on the map, black on the minimap, and the tile inspector says only "Unexplored" (the engine's `getTileInfo` conceals everything).
+  - *Explored* land out of sight is darkened and shows how it **last looked**: harvests, clearing and footpaths there only appear once someone sees the tile again. Live activity (foot traffic, exact resource amounts) is hidden, and the inspector says when it was last seen.
+  - *Visible* land is what citizens (radius 4), scouts (7), the hall (9) and other buildings (5) can see now.
+- **Incremental visibility** (`exploration/visibility.ts`): per-tile viewer counts. A sight disc is re-stamped only when its viewer moves, and the new disc is added before the old one is removed, so only the edges of a step change. A **tile change log** (`core/changes.ts`, a 65,536-entry ring buffer) tells renderers which tiles changed, so the map never scans the whole world; it falls back to a full refresh only on overflow.
+- **Exploration policy** (seventh founding-age policy, default 50) and **scouting expeditions**:
+  - The planner divides the realm into 16×16 regions and ranks them by unexplored share, distance and known danger (impassable ground and rivers). It posts at most `round(2 × weight)` scout tasks (max 3, and one per 10 people), none in winter and none while the policy is at zero.
+  - Only fit citizens set out. A scout draws 4 rations from the stores, drinks deep, fills a waterskin, then walks a chain of survey legs into the region.
+  - In the field they eat rations, drink from rivers and lakes or the waterskin, and camp when tired. They turn back when rations run out, there is no water, it gets cold, they fall ill, or they have been away three days; an unreachable region is put on cooldown.
+- **Discoveries** (`exploration/features.ts`): at world creation a static feature index labels fertile valleys, forests, rivers, lakes, coastlines, mineral deposits (stone and iron), mountain passes and up to 12 potential settlement sites, each with a unique, natural name. A feature is discovered once enough of it has been seen.
+  - Found near home, news is shared at once. Found by a scout, it is carried home and shared when they return; if the scout dies, it is lost and can be found again.
+  - The founders' survey (radius 24) starts the game with what the founders knew.
+- **Settlement suitability overlay** (V, or *Sites* on the minimap, or the World map panel): rates known land 0–100 from buildable ground, fertile soil, fresh water, timber and stone nearby, using masked integral images so unexplored land contributes nothing and is never rated. Recomputed only when exploration advances, repainted at most every 1.5 s while shown. With the overlay on, the tile inspector shows the breakdown.
+- **World map panel**: scouts in the field (direction, day, rations, findings to report), discoveries grouped by kind (click to travel), the overlay toggle and legend.
+- **Chronicle**: *Discovery* entries ("What the founders knew of the land"; "X returned with news of N discoveries"), *Expedition* entries for long charting trips with nothing of note, and lost findings when a scout dies away from home.
+- **Advisors**: four new rules: no stone or timber known within reach (Master Builder), no fertile land known for farms (Steward), a promising settlement site reported (Chancellor), and exploration neglected while most land is unknown (Chancellor).
+- 20 tests: change log, visibility (exploring, memory, overlap, incremental cost), concealment and memory in `getTileInfo`, change reporting, discovery pending/shared/lost, unique names, expeditions (rations, return, charting), policy at zero, scout cap, no winter departures, determinism, explored-only suitability, and advice.
+
+### Changed
+- Exploration is no longer an AI "wander to the frontier" option weighted by Resource gathering. It is a posted scout task under its own policy, and the Resource gathering text no longer mentions scouting.
+- The map renderer and minimap read the change log and the visibility state instead of diffing the whole map on every `mapRevision`.
+- Tests adjusted: the policy registry has seven policies; gathering-task checks ignore scout tasks; the autonomous-development test runs 30 days instead of 25 (a scout is out for much of the first month, so the workshop opens a few days later); the 41-day chronicle test gets a 30 s timeout.
+
+### Removed
+- `AI.EXPLORE_BASE`, `EXPLORE_RADIUS`, `EXPLORE_MIN_DISTANCE`, `VISION_RADIUS`, `SCOUT_VISION_RADIUS` and `STARTING_REVEAL_RADIUS` (replaced by `EXPLORATION`), and `revealAround`.
+
 ## [0.7.0] — 2026-12-03 — Phase 7: Management interface
 
 ### Added

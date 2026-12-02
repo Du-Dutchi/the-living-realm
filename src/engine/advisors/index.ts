@@ -14,9 +14,11 @@
  */
 import { BUILDING_DEFS } from '../buildings';
 import { dailyFuelNeed, occupiedDwellings } from '../climate';
-import { ADVISORS, CLIMATE, FUEL, PRODUCTION, TIME } from '../config/balance';
+import { ADVISORS, CLIMATE, FUEL, PRODUCTION, TASKS, TIME } from '../config/balance';
+import { exploredFraction } from '../exploration';
+import { ResourceType } from '../resources';
 import { tickToCalendar } from '../core/calendar';
-import type { SimSystem, SimulationState, TickContext, WorldAnalysis } from '../core/types';
+import type { SimServices, SimSystem, SimulationState, TickContext, WorldAnalysis } from '../core/types';
 import {
   availableGood,
   emptyHouses,
@@ -80,6 +82,8 @@ export interface AdvisorInputs {
   /** Days left in the current season. */
   readonly daysLeftInSeason: number;
   readonly shares: Record<PolicyId, number>;
+  /** Share of the realm explored. */
+  readonly exploredShare: number;
 }
 
 type Concern = Omit<Advice, 'id' | 'since'>;
@@ -401,12 +405,109 @@ const RULES: readonly Rule[] = [
   },
 ];
 
-export const ADVISOR_RULE_IDS: readonly string[] = RULES.map((r) => r.id);
+/** Known (explored) resource tiles of a type within the work radius of the hall. */
+function knownNearby(i: AdvisorInputs, type: ResourceType): number {
+  const { world, explored } = i.state;
+  const hall = i.state.buildings.find((b) => b.id === i.state.settlements[0]?.storageBuildingId)?.access;
+  if (!hall) return 0;
+  const r = TASKS.WORK_RADIUS;
+  let n = 0;
+  for (let y = Math.max(0, hall.y - r); y <= Math.min(world.height - 1, hall.y + r); y++) {
+    for (let x = Math.max(0, hall.x - r); x <= Math.min(world.width - 1, hall.x + r); x++) {
+      const t = y * world.width + x;
+      if (explored[t] === 1 && world.resource[t] === type && (world.resourceAmount[t] as number) > 0) n++;
+    }
+  }
+  return n;
+}
+
+const EXPLORATION_RULES: readonly Rule[] = [
+  {
+    // Building needs a material nobody has found nearby.
+    id: 'explore-materials',
+    check(i) {
+      const waiting = i.state.buildings.filter((b) => b.settlementId === i.settlementId && b.stage === 'planned');
+      const needStone = waiting.some((b) => (b.construction?.required.stone ?? 0) > availableGood(i.state, i.settlementId, 'stone'));
+      const needWood = waiting.some((b) => (b.construction?.required.wood ?? 0) > availableGood(i.state, i.settlementId, 'wood'));
+      const noStone = needStone && knownNearby(i, ResourceType.Stone) === 0;
+      const noTimber = needWood && knownNearby(i, ResourceType.Timber) === 0;
+      if (!noStone && !noTimber) return null;
+      const what = noStone && noTimber ? 'stone or timber' : noStone ? 'stone' : 'timber';
+      return {
+        advisor: 'master_builder',
+        severity: 'warning',
+        title: `No ${what} is known within reach`,
+        why:
+          `Planned buildings need ${what}, but none has been found within ${TASKS.WORK_RADIUS} tiles of the hall — gatherers only work land the settlement knows ` +
+          `(${pct(i.exploredShare)} of the realm charted so far).`,
+        recommendation: `Raise Exploration so scouts search further afield (${shareText(i, 'exploration')}).`,
+        policy: 'exploration',
+      };
+    },
+  },
+  {
+    // The planner wants farms but there's no fertile land known nearby.
+    id: 'explore-farmland',
+    check(i) {
+      const blocked = i.state.planning.needs.find((n) => n.type === 'farm' && n.blocked === 'No suitable site found nearby');
+      if (!blocked) return null;
+      return {
+        advisor: 'steward',
+        severity: 'warning',
+        title: 'No fertile land is known for new farms',
+        why: `The settlement needs more farms (${blocked.reason}), but no fertile, open ground is known close enough to the hall to plough.`,
+        recommendation: `Raise Exploration: scouts may find a fertile valley within reach (${shareText(i, 'exploration')}).`,
+        policy: 'exploration',
+      };
+    },
+  },
+  {
+    // A promising place for a new settlement has just been reported.
+    id: 'explore-site',
+    check(i, active) {
+      const window = (active ? 4 : 3) * TIME.TICKS_PER_DAY;
+      const site = [...i.state.discoveries.list]
+        .reverse()
+        .find((d) => d.kind === 'settlement_site' && d.shared && i.tick - (d.sharedTick ?? d.tick) < window);
+      if (!site) return null;
+      return {
+        advisor: 'chancellor',
+        severity: 'info',
+        title: `A promising site for a new settlement: ${site.name}`,
+        why:
+          `Scouts report good ground, water and land around ${site.location.x}, ${site.location.y} (suitability ${site.detail}/100). ` +
+          `Founding new settlements arrives in a later phase; the Suitability overlay (V) shows how the known land compares.`,
+        recommendation: 'Keep exploring to find more, and the best, places to expand.',
+        policy: 'exploration',
+      };
+    },
+  },
+  {
+    // Exploration ignored while most of the region is still unknown.
+    id: 'explore-neglected',
+    check(i, active) {
+      const share = i.shares.exploration;
+      const known = i.exploredShare;
+      if (i.tick < 10 * TIME.TICKS_PER_DAY || share >= (active ? 0.1 : 0.06) || known > 0.08) return null;
+      return {
+        advisor: 'chancellor',
+        severity: 'info',
+        title: 'The land beyond the settlement is unknown',
+        why: `Only ${pct(known)} of the realm has been charted and ${shareText(i, 'exploration')}, so no scouts go out. Forests, stone, fertile valleys and better sites may lie just beyond sight.`,
+        recommendation: 'Give Exploration some priority so scouts chart the surroundings.',
+        policy: 'exploration',
+      };
+    },
+  },
+];
+
+export const ADVISOR_RULE_IDS: readonly string[] = [...RULES, ...EXPLORATION_RULES].map((r) => r.id);
 
 const SEVERITY_ORDER: Readonly<Record<AdviceSeverity, number>> = { critical: 0, warning: 1, info: 2 };
 
 /** Runs every rule once and updates the council's concerns. */
-export function reviewAdvice(state: SimulationState, analysis: WorldAnalysis, tick: number): void {
+export function reviewAdvice(state: SimulationState, services: Pick<SimServices, 'analysis' | 'regions'>, tick: number): void {
+  const analysis = services.analysis;
   const settlement = state.settlements[0];
   const m = state.metrics.latest;
   if (!settlement || !m) return;
@@ -420,11 +521,12 @@ export function reviewAdvice(state: SimulationState, analysis: WorldAnalysis, ti
     season: cal.seasonIndex,
     daysLeftInSeason: TIME.DAYS_PER_SEASON - cal.day + (1 - cal.dayProgress),
     shares: policyShares(state.policies.values),
+    exploredShare: exploredFraction(services.regions, state.explored.length),
   };
   const a = state.advisors;
   const previous = new Map(a.active.map((x) => [x.id, x]));
   const next: Advice[] = [];
-  for (const rule of RULES) {
+  for (const rule of [...RULES, ...EXPLORATION_RULES]) {
     const was = previous.get(rule.id);
     const silenced = (a.snoozedUntil[rule.id] ?? -1) > tick || (!was && (a.cooldownUntil[rule.id] ?? -1) > tick);
     const concern = silenced ? null : rule.check(inputs, was !== undefined);
@@ -449,7 +551,7 @@ export class AdvisorSystem implements SimSystem {
 
   update(ctx: TickContext): void {
     if (ctx.tick % ADVISORS.INTERVAL_TICKS !== 3) return;
-    reviewAdvice(ctx.state, ctx.services.analysis, ctx.tick);
+    reviewAdvice(ctx.state, ctx.services, ctx.tick);
   }
 }
 

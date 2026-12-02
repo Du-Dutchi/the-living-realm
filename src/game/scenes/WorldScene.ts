@@ -4,7 +4,10 @@ import { useGameStore } from '../../state/gameStore';
 import { CameraController, DEFAULT_CAMERA_SETTINGS } from '../camera/CameraController';
 import type { CameraBridge } from '../CameraBridge';
 import { COLOURS, TILE_SIZE } from '../palette';
+import { SUITABILITY } from '../../engine/config/balance';
+import { suitabilityColour } from '../suitabilityColours';
 import {
+  FOG_MEMORY_INDEX,
   FOG_TILE_INDEX,
   TILE_MARGIN,
   TILE_SPACING,
@@ -32,6 +35,10 @@ const SEASON_TINTS = [
 const PICK_RADIUS_PX = 12;
 /** A press that moves less than this is a click, not a drag. */
 const CLICK_SLOP_PX = 5;
+/** Fog states as drawn: hidden, remembered, in sight. */
+const FOG_HIDDEN = 0;
+const FOG_MEMORY = 1;
+const FOG_CLEAR = 2;
 
 /**
  * Renders the simulation. Strictly read-only: it never mutates simulation
@@ -52,13 +59,22 @@ export class WorldScene extends Phaser.Scene {
   private overlayLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   private pathLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   private fogLayer: Phaser.Tilemaps.TilemapLayer | null = null;
-  /** Renderer-side copies used to diff against the world on change. */
+  /**
+   * The map as the settlement remembers it. Terrain, resources and paths are
+   * only refreshed while a tile is in sight, so explored land out of sight
+   * shows how it last looked.
+   */
   private shownTerrain: Uint8Array | null = null;
   private shownResource: Uint8Array | null = null;
-  private shownExplored: Uint8Array | null = null;
+  private shownFog: Uint8Array | null = null;
   private shownPaths: Uint8Array | null = null;
-  private shownRevision = -1;
+  /** Position in the simulation's tile change log. */
+  private changeCursor = 0;
   private sinceMapSync = 0;
+  /** Settlement suitability overlay (canvas texture, one pixel per tile). */
+  private suitabilityTexture: Phaser.Textures.CanvasTexture | null = null;
+  private suitabilityImage: Phaser.GameObjects.Image | null = null;
+  private sinceSuitability = Number.POSITIVE_INFINITY;
 
   constructor(
     private readonly simulation: Simulation,
@@ -77,6 +93,7 @@ export class WorldScene extends Phaser.Scene {
       .rectangle(0, 0, world.width * TILE_SIZE, world.height * TILE_SIZE, 0xffffff, 0)
       .setOrigin(0, 0)
       .setDepth(25);
+    this.createSuitabilityOverlay();
     this.drawSettlementLabels();
     this.citizens = new CitizenRenderer(this, this.simulation);
     this.citizens.update(null);
@@ -106,6 +123,7 @@ export class WorldScene extends Phaser.Scene {
       this.sinceMapSync = 0;
       this.syncMapLayers();
     }
+    this.updateSuitabilityOverlay(deltaMs);
     this.buildings?.update();
     this.updateSeasonTint(deltaMs);
     this.citizens?.update(useGameStore.getState().selectedCitizenId);
@@ -115,7 +133,9 @@ export class WorldScene extends Phaser.Scene {
 
   /** Terrain, footpath, resource-overlay and fog tilemaps. Phaser culls off-screen tiles. */
   private createMapLayers(): void {
-    const { world, explored, roads } = this.simulation.state;
+    const { world, roads } = this.simulation.state;
+    this.changeCursor = this.simulation.tileChangesSince(0).cursor;
+    const shownFog = new Uint8Array(world.width * world.height);
     const terrainData: number[][] = [];
     const pathData: number[][] = [];
     const overlayData: number[][] = [];
@@ -130,7 +150,9 @@ export class WorldScene extends Phaser.Scene {
         terrainRow.push(this.terrainIndexAt(i, x, y));
         pathRow.push(pathTileIndex(roads.level[i] ?? 0, tileHash(x, y) >>> 4));
         overlayRow.push(this.overlayIndexAt(i, x, y));
-        fogRow.push(explored[i] === 1 ? -1 : FOG_TILE_INDEX);
+        const fog = this.fogStateAt(i);
+        shownFog[i] = fog;
+        fogRow.push(fogTileIndex(fog));
       }
       terrainData.push(terrainRow);
       pathData.push(pathRow);
@@ -143,9 +165,13 @@ export class WorldScene extends Phaser.Scene {
     this.fogLayer = this.makeLayer(fogData, 30);
     this.shownTerrain = new Uint8Array(world.terrain);
     this.shownResource = new Uint8Array(world.resource);
-    this.shownExplored = new Uint8Array(explored);
+    this.shownFog = shownFog;
     this.shownPaths = new Uint8Array(roads.level);
-    this.shownRevision = this.simulation.state.mapRevision;
+  }
+
+  private fogStateAt(i: number): number {
+    const v = this.simulation.getTileVisibility(i);
+    return v === 'visible' ? FOG_CLEAR : v === 'explored' ? FOG_MEMORY : FOG_HIDDEN;
   }
 
   private makeLayer(data: number[][], depth: number): Phaser.Tilemaps.TilemapLayer {
@@ -165,41 +191,107 @@ export class WorldScene extends Phaser.Scene {
     return overlayTileIndex(this.simulation.state.world.resource[i] ?? 0, tileHash(x, y) >>> 2);
   }
 
-  /** Applies harvested/cleared tiles, footpaths and newly explored land. Only diffs when the world changed. */
+  /**
+   * Applies the tiles the simulation reports as changed since the last sync
+   * (sight gained or lost, harvests, clearing, footpaths) - never a whole-map
+   * scan, except after the change log overflows.
+   */
   private syncMapLayers(): void {
-    const { world, explored, roads, mapRevision } = this.simulation.state;
-    if (mapRevision === this.shownRevision) return;
-    this.shownRevision = mapRevision;
+    const changes = this.simulation.tileChangesSince(this.changeCursor);
+    this.changeCursor = changes.cursor;
+    if (changes.overflow) {
+      const total = this.simulation.state.world.width * this.simulation.state.world.height;
+      for (let i = 0; i < total; i++) this.refreshTile(i);
+      return;
+    }
+    for (const i of changes.indices) this.refreshTile(i);
+  }
+
+  private refreshTile(i: number): void {
+    const { world, roads } = this.simulation.state;
     const shownTerrain = this.shownTerrain;
     const shownResource = this.shownResource;
-    const shownExplored = this.shownExplored;
+    const shownFog = this.shownFog;
     const shownPaths = this.shownPaths;
-    if (!shownTerrain || !shownResource || !shownExplored || !shownPaths) return;
+    if (!shownTerrain || !shownResource || !shownFog || !shownPaths) return;
+    const x = i % world.width;
+    const y = (i - x) / world.width;
 
-    for (let i = 0; i < world.terrain.length; i++) {
-      const x = i % world.width;
-      const y = (i - x) / world.width;
-      if (world.terrain[i] !== shownTerrain[i]) {
-        shownTerrain[i] = world.terrain[i] as number;
-        this.terrainLayer?.putTileAt(this.terrainIndexAt(i, x, y), x, y);
-      }
-      if (world.resource[i] !== shownResource[i]) {
-        shownResource[i] = world.resource[i] as number;
-        const index = this.overlayIndexAt(i, x, y);
-        if (index < 0) this.overlayLayer?.removeTileAt(x, y);
-        else this.overlayLayer?.putTileAt(index, x, y);
-      }
-      if (roads.level[i] !== shownPaths[i]) {
-        shownPaths[i] = roads.level[i] as number;
-        const index = pathTileIndex(shownPaths[i] as number, tileHash(x, y) >>> 4);
-        if (index < 0) this.pathLayer?.removeTileAt(x, y);
-        else this.pathLayer?.putTileAt(index, x, y);
-      }
-      if (explored[i] !== shownExplored[i]) {
-        shownExplored[i] = explored[i] as number;
-        this.fogLayer?.removeTileAt(x, y);
-      }
+    const fog = this.fogStateAt(i);
+    if (fog !== shownFog[i]) {
+      shownFog[i] = fog;
+      const index = fogTileIndex(fog);
+      if (index < 0) this.fogLayer?.removeTileAt(x, y);
+      else this.fogLayer?.putTileAt(index, x, y);
     }
+    // Only what is in sight now updates the remembered map.
+    if (fog !== FOG_CLEAR) return;
+    if (world.terrain[i] !== shownTerrain[i]) {
+      shownTerrain[i] = world.terrain[i] as number;
+      this.terrainLayer?.putTileAt(this.terrainIndexAt(i, x, y), x, y);
+    }
+    if (world.resource[i] !== shownResource[i]) {
+      shownResource[i] = world.resource[i] as number;
+      const index = this.overlayIndexAt(i, x, y);
+      if (index < 0) this.overlayLayer?.removeTileAt(x, y);
+      else this.overlayLayer?.putTileAt(index, x, y);
+    }
+    if (roads.level[i] !== shownPaths[i]) {
+      shownPaths[i] = roads.level[i] as number;
+      const index = pathTileIndex(shownPaths[i] as number, tileHash(x, y) >>> 4);
+      if (index < 0) this.pathLayer?.removeTileAt(x, y);
+      else this.pathLayer?.putTileAt(index, x, y);
+    }
+  }
+
+  // -- Suitability overlay --------------------------------------------------
+
+  private createSuitabilityOverlay(): void {
+    const { world } = this.simulation.state;
+    if (this.textures.exists('suitability')) this.textures.remove('suitability');
+    const texture = this.textures.createCanvas('suitability', world.width, world.height);
+    if (!texture) return;
+    texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    this.suitabilityTexture = texture;
+    this.suitabilityImage = this.add
+      .image(0, 0, 'suitability')
+      .setOrigin(0, 0)
+      .setScale(TILE_SIZE)
+      .setDepth(26)
+      .setVisible(false);
+  }
+
+  /** Shows or hides the overlay; while shown, repaints it every few seconds from explored land only. */
+  private updateSuitabilityOverlay(deltaMs: number): void {
+    const image = this.suitabilityImage;
+    const texture = this.suitabilityTexture;
+    if (!image || !texture) return;
+    const on = useGameStore.getState().suitabilityOverlay;
+    if (!on) {
+      if (image.visible) image.setVisible(false);
+      this.sinceSuitability = Number.POSITIVE_INFINITY;
+      return;
+    }
+    if (!image.visible) image.setVisible(true);
+    this.sinceSuitability += deltaMs;
+    if (this.sinceSuitability < SUITABILITY.REFRESH_MS) return;
+    this.sinceSuitability = 0;
+
+    const scores = this.simulation.getSuitability();
+    const ctx = texture.getContext();
+    const img = ctx.createImageData(texture.width, texture.height);
+    const data = img.data;
+    for (let i = 0; i < scores.length; i++) {
+      const c = suitabilityColour(scores[i] as number);
+      if (!c) continue;
+      const o = i * 4;
+      data[o] = c[0];
+      data[o + 1] = c[1];
+      data[o + 2] = c[2];
+      data[o + 3] = c[3];
+    }
+    ctx.putImageData(img, 0, 0);
+    texture.refresh();
   }
 
   /** Eases a whole-map tint towards the season's: spring none, summer warm, autumn amber, winter snow. */
@@ -315,4 +407,8 @@ export class WorldScene extends Phaser.Scene {
     const q = (n: number): number => Math.round((n / TILE_SIZE) * 4) / 4;
     this.cameraBridge.publishView({ x: q(v.x), y: q(v.y), width: q(v.width), height: q(v.height) });
   }
+}
+
+function fogTileIndex(fog: number): number {
+  return fog === FOG_HIDDEN ? FOG_TILE_INDEX : fog === FOG_MEMORY ? FOG_MEMORY_INDEX : -1;
 }

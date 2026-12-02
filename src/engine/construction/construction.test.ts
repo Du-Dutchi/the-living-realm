@@ -441,7 +441,9 @@ describe('autonomous development (no player input)', () => {
     const sim = new Simulation({ seed: SEED });
     const deaths: string[] = [];
     sim.events.on('citizenDied', ({ name }) => deaths.push(name));
-    sim.runTicks(DAY * 25);
+    // 30 days: since Phase 8 a scout is out for much of the first month, so the
+    // workshop opens a few days later than it used to.
+    sim.runTicks(DAY * 30);
     const operating = new Set(sim.state.buildings.filter((b) => b.stage === 'operating').map((b) => b.type));
     expect(operating.size).toBeGreaterThanOrEqual(6);
     for (const t of ['house', 'farm', 'well'] as const) expect(operating.has(t)).toBe(true);

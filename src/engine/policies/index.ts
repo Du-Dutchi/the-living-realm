@@ -56,31 +56,31 @@ export const POLICY_PRESETS: readonly PolicyPreset[] = [
     id: PresetId.Survival,
     name: 'Survival',
     description: 'Everything into food and the bare essentials.',
-    values: { food_production: 90, resource_gathering: 35, housing_construction: 25, commerce: 0, defence: 20, infrastructure: 10 },
+    values: { food_production: 90, resource_gathering: 35, housing_construction: 25, commerce: 0, defence: 20, infrastructure: 10, exploration: 15 },
   },
   {
     id: PresetId.Balanced,
     name: 'Balanced development',
     description: 'Even emphasis across the realm.',
-    values: { food_production: 50, resource_gathering: 50, housing_construction: 50, commerce: 50, defence: 50, infrastructure: 50 },
+    values: { food_production: 50, resource_gathering: 50, housing_construction: 50, commerce: 50, defence: 50, infrastructure: 50, exploration: 50 },
   },
   {
     id: PresetId.EconomicGrowth,
     name: 'Economic growth',
     description: 'Materials, trade and roads; food kept adequate.',
-    values: { food_production: 45, resource_gathering: 75, housing_construction: 50, commerce: 80, defence: 15, infrastructure: 60 },
+    values: { food_production: 45, resource_gathering: 75, housing_construction: 50, commerce: 80, defence: 15, infrastructure: 60, exploration: 40 },
   },
   {
     id: PresetId.Expansion,
     name: 'Expansion',
     description: 'Build, explore and push outwards.',
-    values: { food_production: 55, resource_gathering: 70, housing_construction: 85, commerce: 25, defence: 30, infrastructure: 70 },
+    values: { food_production: 55, resource_gathering: 70, housing_construction: 85, commerce: 25, defence: 30, infrastructure: 70, exploration: 85 },
   },
   {
     id: PresetId.Security,
     name: 'Security',
     description: 'Watchmen and stores against hard times.',
-    values: { food_production: 60, resource_gathering: 40, housing_construction: 40, commerce: 15, defence: 90, infrastructure: 35 },
+    values: { food_production: 60, resource_gathering: 40, housing_construction: 40, commerce: 15, defence: 90, infrastructure: 35, exploration: 25 },
   },
 ];
 
@@ -175,6 +175,7 @@ const FEATURE_NAMES: Readonly<Record<Feature, string>> = {
   trade: 'trade',
   military: 'militia',
   roads: 'roads',
+  exploration: 'exploration',
 };
 
 export function describePolicyEntries(state: PolicyState, defs: readonly PolicyDef[] = POLICY_DEFS): PolicyEntryView[] {

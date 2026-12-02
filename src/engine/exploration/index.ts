@@ -1,104 +1,250 @@
 /**
- * Exploration module.
+ * Exploration module: visibility, fog of war, expeditions and discoveries.
  *
- * The realm only knows the land its citizens have seen. `explored` marks
- * known tiles; citizens reveal a small radius as they walk (scouts see
- * further). Work tasks are only posted on explored tiles, so exploring is how
- * a settlement discovers more forest, stone and food.
+ * - visibility.ts:  three tile states (unexplored / explored / visible) kept
+ *                   incrementally from viewer positions.
+ * - expeditions.ts: regions, the expedition planner and survey waypoints.
+ * - features.ts:    static analysis of geographical features and their
+ *                   discovery (shared at once near home, or when a scout
+ *                   returns).
+ * - suitability.ts: settlement suitability, from explored land only.
  *
- * Later: discovery events, expansion proposals for new settlements.
+ * ExplorationSystem (every tick, after citizens act) moves viewers, routes
+ * newly explored tiles to regions and discoveries, shares news brought home,
+ * records it all in the chronicle and plans expeditions.
  */
-import { AI } from '../config/balance';
-import type { Rng } from '../core/rng';
-import { TERRAIN_INFO, Terrain } from '../world/terrain';
-import { inBounds, type TilePoint, type WorldMap } from '../world/WorldMap';
+import { buildingCentre, isOperational } from '../buildings';
+import type { Citizen } from '../citizens/types';
+import { chronicle } from '../chronicle';
+import { EXPLORATION } from '../config/balance';
+import type { SimSystem, SimulationState, SimServices, TickContext } from '../core/types';
+import { labourWeight } from '../policies';
+import { postJob, type WorkTask } from '../tasks';
+import type { TilePoint } from '../world/WorldMap';
+import {
+  expeditionLimit,
+  expeditionSeason,
+  frontierTile,
+  rankRegions,
+  regionOf,
+  type RegionGrid,
+} from './expeditions';
+import { describeDiscovery, noteExplored, shareDiscoveries, type Discovery, type FeatureIndex, type Witness } from './features';
+import type { VisibilityEnv } from './visibility';
 
-export interface ExplorationState {
-  readonly world: WorldMap;
-  readonly explored: Uint8Array;
-  /** Bumped whenever terrain, resources or exploration change (renderers diff on it). */
-  mapRevision: number;
+export * from './expeditions';
+export * from './features';
+export { SuitabilityModel, UNKNOWN as SUITABILITY_UNKNOWN, type SuitabilityBreakdown } from './suitability';
+export { VisibilityMap, type VisibilityEnv } from './visibility';
+
+export type TileVisibility = 'unexplored' | 'explored' | 'visible';
+
+export function tileVisibility(state: SimulationState, services: Pick<SimServices, 'visibility'>, i: number): TileVisibility {
+  if (state.explored[i] !== 1) return 'unexplored';
+  return services.visibility.isVisible(i) ? 'visible' : 'explored';
 }
 
-/** Reveals a circle of tiles. Returns the number of newly explored tiles. */
-export function revealAround(state: ExplorationState, cx: number, cy: number, radius: number): number {
-  const { world, explored } = state;
-  let revealed = 0;
-  const r2 = radius * radius;
-  for (let dy = -radius; dy <= radius; dy++) {
-    for (let dx = -radius; dx <= radius; dx++) {
-      if (dx * dx + dy * dy > r2) continue;
-      const x = cx + dx;
-      const y = cy + dy;
-      if (!inBounds(world, x, y)) continue;
-      const i = y * world.width + x;
-      if (explored[i] === 1) continue;
-      explored[i] = 1;
-      revealed++;
-    }
+export function isExplored(state: Pick<SimulationState, 'world' | 'explored'>, x: number, y: number): boolean {
+  const { world } = state;
+  return x >= 0 && y >= 0 && x < world.width && y < world.height && state.explored[y * world.width + x] === 1;
+}
+
+/** Compass direction of `to` as seen from `from`, e.g. "north-east". */
+export function compass(from: TilePoint, to: TilePoint): string {
+  const angle = (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI; // 0 = east, 90 = south
+  const names = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'];
+  return names[(Math.round(angle / 45) + 8) % 8] as string;
+}
+
+function homeOf(state: SimulationState, c: Citizen): TilePoint | null {
+  const home = state.buildings.find((b) => b.id === c.homeId);
+  const hall = state.buildings.find((b) => b.id === state.settlements.find((s) => s.id === c.settlementId)?.storageBuildingId);
+  return home?.access ?? hall?.access ?? null;
+}
+
+/** Records discoveries that have just become known to the settlement. */
+export function chronicleDiscoveries(state: SimulationState, tick: number, found: readonly Discovery[], by: string | null): void {
+  if (found.length === 0) return;
+  if (found.length === 1 && found[0]) {
+    const d = found[0];
+    chronicle(state, tick, {
+      category: 'discovery',
+      severity: 'positive',
+      title: by ? `${by} found ${d.name}` : `${d.name} was sighted`,
+      detail: describeDiscovery(d),
+      location: d.location,
+    });
+    return;
   }
-  if (revealed > 0) state.mapRevision++;
-  return revealed;
-}
-
-export function isExplored(state: ExplorationState, x: number, y: number): boolean {
-  return inBounds(state.world, x, y) && state.explored[y * state.world.width + x] === 1;
-}
-
-function unexploredAround(state: ExplorationState, cx: number, cy: number, radius: number): number {
-  let count = 0;
-  for (let y = cy - radius; y <= cy + radius; y++) {
-    for (let x = cx - radius; x <= cx + radius; x++) {
-      if (inBounds(state.world, x, y) && state.explored[y * state.world.width + x] === 0) count++;
-    }
-  }
-  return count;
-}
-
-/** Fraction (0..1) of tiles within the exploration radius of `home` still unexplored. */
-export function frontierFraction(state: ExplorationState, home: TilePoint, radius: number = AI.EXPLORE_RADIUS): number {
-  let total = 0;
-  let unknown = 0;
-  // Sample every 4th tile: plenty accurate, 16× cheaper.
-  for (let y = home.y - radius; y <= home.y + radius; y += 4) {
-    for (let x = home.x - radius; x <= home.x + radius; x += 4) {
-      if (!inBounds(state.world, x, y)) continue;
-      total++;
-      if (state.explored[y * state.world.width + x] === 0) unknown++;
-    }
-  }
-  return total === 0 ? 0 : unknown / total;
+  chronicle(state, tick, {
+    category: 'discovery',
+    severity: 'positive',
+    title: by ? `${by} returned with news of ${found.length} discoveries` : `${found.length} discoveries`,
+    detail: found.map((d) => d.name).join(', ') + '.',
+    location: found[0]?.location ?? null,
+  });
 }
 
 /**
- * Picks somewhere worth scouting: a known, walkable tile on the edge of the
- * unknown, within the exploration radius of home. Deterministic given the RNG.
+ * Marks tiles explored without anyone seeing them now (the founders' survey).
+ * Discoveries made this way are known from the start.
  */
-export function pickExploreTarget(
-  state: ExplorationState,
-  from: TilePoint,
-  home: TilePoint,
-  rng: Rng,
-  samples = 24,
-): TilePoint | null {
-  let best: TilePoint | null = null;
-  let bestScore = 0;
-  for (let s = 0; s < samples; s++) {
-    const angle = rng.next() * Math.PI * 2;
-    const dist = AI.EXPLORE_MIN_DISTANCE + rng.next() * (AI.EXPLORE_RADIUS - AI.EXPLORE_MIN_DISTANCE);
-    const x = Math.round(home.x + Math.cos(angle) * dist);
-    const y = Math.round(home.y + Math.sin(angle) * dist);
-    if (!inBounds(state.world, x, y)) continue;
-    const terrain = state.world.terrain[y * state.world.width + x] as Terrain;
-    if (!TERRAIN_INFO[terrain].walkable || terrain === Terrain.River) continue;
-    const unknown = unexploredAround(state, x, y, AI.SCOUT_VISION_RADIUS);
-    if (unknown === 0) continue;
-    // Prefer lots of unknown nearby, not too far from where the scout stands.
-    const score = unknown / (1 + Math.hypot(x - from.x, y - from.y) / 30);
-    if (score > bestScore) {
-      bestScore = score;
-      best = { x, y };
+export function surveyAround(state: SimulationState, services: SimServices, cx: number, cy: number, radius: number, tick: number): Discovery[] {
+  const { world, explored } = state;
+  const found: Discovery[] = [];
+  const witness: Witness = { citizenId: null, name: null, away: false };
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (dx * dx + dy * dy > radius * radius) continue;
+      const x = cx + dx;
+      const y = cy + dy;
+      if (x < 0 || y < 0 || x >= world.width || y >= world.height) continue;
+      const i = y * world.width + x;
+      if (explored[i] === 1) continue;
+      explored[i] = 1;
+      state.changes.push(i);
+      const g = services.regions;
+      const r = regionOf(i, world.width, g.size, g.cols);
+      g.unexplored[r] = (g.unexplored[r] as number) - 1;
+      found.push(...noteExplored(state, services.features, i, tick, witness));
     }
   }
-  return best;
+  return found;
 }
+
+/** Sight radius of a building (operating only). */
+function buildingSight(type: string): number {
+  return type === 'communal_hall' ? EXPLORATION.HALL_SIGHT : EXPLORATION.BUILDING_SIGHT;
+}
+
+/** Brings home whatever a returning scout found. */
+export function returnFromExpedition(state: SimulationState, c: Citizen, tick: number): Discovery[] {
+  const shared = shareDiscoveries(state, c.id, tick);
+  if (c.expedition) state.exploration.expeditionsReturned++;
+  if (shared.length > 0) chronicleDiscoveries(state, tick, shared, c.name);
+  else if (c.expedition && c.expedition.charted >= EXPLORATION.CHRONICLE_CHARTED) {
+    chronicle(state, tick, {
+      category: 'expedition',
+      severity: 'info',
+      title: `${c.name} charted new land`,
+      detail: `${c.expedition.charted} tiles mapped on an expedition; nothing of special note found.`,
+    });
+  }
+  c.expedition = null;
+  return shared;
+}
+
+export class ExplorationSystem implements SimSystem {
+  readonly id = 'exploration.visibility';
+
+  update(ctx: TickContext): void {
+    const { state, services, tick } = ctx;
+    const { visibility, regions, features } = services;
+    const { world } = state;
+    const byId = new Map<number, Citizen>();
+    for (const c of state.citizens) byId.set(c.id, c);
+    let newlyExplored = 0;
+
+    const env: VisibilityEnv = {
+      width: world.width,
+      height: world.height,
+      explored: state.explored,
+      changes: state.changes,
+      tick,
+      onExplored: (i, viewerId) => {
+        newlyExplored++;
+        const r = regionOf(i, world.width, regions.size, regions.cols);
+        regions.unexplored[r] = Math.max(0, (regions.unexplored[r] as number) - 1);
+        const c = viewerId > 0 ? byId.get(viewerId) : undefined;
+        if (c?.expedition) c.expedition.charted++;
+        const home = c ? homeOf(state, c) : null;
+        const away =
+          c !== undefined && c.expedition !== null && home !== null && Math.hypot(c.x - home.x, c.y - home.y) > EXPLORATION.SHARE_RADIUS;
+        const witness: Witness = { citizenId: c?.id ?? null, name: c?.name ?? null, away };
+        const found = noteExplored(state, features, i, tick, witness);
+        const sharedNow = found.filter((d) => d.shared);
+        if (sharedNow.length > 0) chronicleDiscoveries(state, tick, sharedNow, c?.name ?? null);
+      },
+    };
+
+    // Citizens see around them; scouts on an expedition see further.
+    for (const c of state.citizens) {
+      const r = c.expedition ? EXPLORATION.SCOUT_SIGHT : EXPLORATION.CITIZEN_SIGHT;
+      c.stats.tilesExplored += visibility.setViewer(c.id, Math.floor(c.x), Math.floor(c.y), r, env);
+    }
+    if (tick % 10 === 0) {
+      // Operating buildings keep a fixed lookout; viewers that are gone are removed.
+      const live = new Set<number>(state.citizens.map((c) => c.id));
+      for (const b of state.buildings) {
+        if (!isOperational(b)) continue;
+        const centre = buildingCentre(b);
+        visibility.setViewer(-b.id, centre.x, centre.y, buildingSight(b.type), env);
+        live.add(-b.id);
+      }
+      for (const id of visibility.viewerIds()) if (!live.has(id)) visibility.removeViewer(id, env);
+      // Scouts close to home share what they found.
+      for (const c of state.citizens) {
+        if (!c.expedition || !c.expedition.returning) continue;
+        const home = homeOf(state, c);
+        if (home && Math.hypot(c.x - home.x, c.y - home.y) <= EXPLORATION.SHARE_RADIUS) returnFromExpedition(state, c, tick);
+      }
+    }
+    if (newlyExplored > 0) state.mapRevision++;
+
+    if (tick % EXPLORATION.EXPEDITION_PLANNER_INTERVAL === 7) this.plan(ctx, regions);
+  }
+
+  /** Keeps the right number of scout tasks posted, aimed at the most worthwhile regions. */
+  private plan(ctx: TickContext, regions: RegionGrid): void {
+    const { state, tick } = ctx;
+    const settlement = state.settlements[0];
+    const hall = state.buildings.find((b) => b.id === settlement?.storageBuildingId);
+    if (!settlement || !hall?.access) return;
+    const limit = expeditionSeason(tick) ? expeditionLimit(labourWeight(state.policies, 'exploration'), state.citizens.filter((c) => c.settlementId === settlement.id).length) : 0;
+    const mine = state.board.tasks.filter((t): t is Extract<WorkTask, { kind: 'scout' }> => t.kind === 'scout');
+    // Withdraw open tasks beyond the limit (e.g. winter, or the policy lowered).
+    let excess = mine.length - limit;
+    for (const t of [...mine].reverse()) {
+      if (excess <= 0) break;
+      if (t.reservedBy !== null) continue;
+      state.board.tasks.splice(state.board.tasks.indexOf(t), 1);
+      mine.splice(mine.indexOf(t), 1);
+      excess--;
+    }
+    if (mine.length >= limit || settlement.stockpile.food < EXPLORATION.RATIONS * 2) return;
+    const skip = new Set(mine.map((t) => t.regionId));
+    for (const choice of rankRegions(state, regions, hall.access, skip, tick)) {
+      if (mine.length >= limit) break;
+      const target = frontierTile(state, regions, choice.region);
+      if (!target) {
+        state.exploration.regionCooldown[choice.region] = tick + EXPLORATION.REGION_COOLDOWN_TICKS;
+        continue;
+      }
+      const task = postJob(
+        state.board,
+        {
+          kind: 'scout',
+          category: 'exploration',
+          settlementId: settlement.id,
+          buildingId: null,
+          regionId: choice.region,
+          value: Math.round(choice.value * 1000) / 1000,
+          tileIndex: target.y * state.world.width + target.x,
+          x: target.x,
+          y: target.y,
+        },
+        tick,
+      );
+      mine.push(task as Extract<WorkTask, { kind: 'scout' }>);
+    }
+  }
+}
+
+/** Fraction of the map explored (from the region counts: O(regions)). */
+export function exploredFraction(regions: RegionGrid, mapSize: number): number {
+  let unknown = 0;
+  for (const u of regions.unexplored) unknown += u;
+  return 1 - unknown / mapSize;
+}
+
+export type { FeatureIndex };

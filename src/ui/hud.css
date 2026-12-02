@@ -1008,3 +1008,39 @@
     font-size: 11px;
   }
 }
+
+/* Exploration: scouts, discoveries, tile memory */
+.expeditions,
+.discoveries ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+.expeditions li,
+.discoveries li {
+  padding: 2px 0;
+}
+
+.discoveries {
+  margin: 4px 0;
+}
+
+.discoveries summary {
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.tile-inspector__memory {
+  margin: 0 0 4px;
+  font-style: italic;
+}
+
+.tile-inspector__fit {
+  grid-column: 1 / -1;
+}
+
+.minimap__header {
+  gap: 6px;
+}

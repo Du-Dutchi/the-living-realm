@@ -22,6 +22,7 @@ export const Feature = {
   Trade: 'trade',
   Military: 'military',
   Roads: 'roads',
+  Exploration: 'exploration',
 } as const;
 export type Feature = (typeof Feature)[keyof typeof Feature];
 
@@ -30,6 +31,7 @@ export const IMPLEMENTED_FEATURES: ReadonlySet<Feature> = new Set<Feature>([
   Feature.FoodGathering,
   Feature.ResourceGathering,
   Feature.Construction,
+  Feature.Exploration,
 ]);
 
 export const PolicyId = {
@@ -39,6 +41,7 @@ export const PolicyId = {
   Commerce: 'commerce',
   Defence: 'defence',
   Infrastructure: 'infrastructure',
+  Exploration: 'exploration',
 } as const;
 export type PolicyId = (typeof PolicyId)[keyof typeof PolicyId];
 
@@ -71,9 +74,9 @@ export const POLICY_DEFS: readonly PolicyDef[] = [
   {
     id: PolicyId.ResourceGathering,
     name: 'Resource gathering',
-    description: 'Felling timber, gathering stone, scouting, and the camps, quarries and workshops behind them.',
-    whenHigh: 'Wood, stone and tools pile up, lumber camps and quarries go up and new land is explored; food work slows.',
-    whenLow: 'Little timber or stone for future building; the frontier stays unknown.',
+    description: 'Felling timber, gathering stone and firewood, and the camps, quarries and workshops behind them.',
+    whenHigh: 'Wood, stone, firewood and tools pile up; lumber camps and quarries go up; food work slows.',
+    whenLow: 'Little timber or stone for future building, and a thin woodpile.',
     age: HistoricalAge.Founding,
     requires: Feature.ResourceGathering,
     defaultValue: 50,
@@ -118,6 +121,16 @@ export const POLICY_DEFS: readonly PolicyDef[] = [
     requires: Feature.Construction,
     defaultValue: 50,
   },
+  {
+    id: PolicyId.Exploration,
+    name: 'Exploration',
+    description: 'Scouting expeditions into the unknown: charting land, finding resources, rivers and places to settle.',
+    whenHigh: 'More scouts sent further: new forests, stone and fertile valleys found sooner; fewer hands at home.',
+    whenLow: 'The map stays small; scarce resources may lie undiscovered just beyond the horizon.',
+    age: HistoricalAge.Founding,
+    requires: Feature.Exploration,
+    defaultValue: 50,
+  },
 ];
 
 export const POLICY_IDS: readonly PolicyId[] = POLICY_DEFS.map((d) => d.id);
@@ -129,7 +142,8 @@ export const LABOUR_POLICY = {
   stone: PolicyId.ResourceGathering,
   /** Gathering fuel for heating and cooking. */
   firewood: PolicyId.ResourceGathering,
-  exploration: PolicyId.ResourceGathering,
+  /** Scouting expeditions. */
+  exploration: PolicyId.Exploration,
   /** Hauling materials to, and building, houses, stores, farms and camps. */
   construction: PolicyId.HousingConstruction,
   /** Hauling to and building wells (roads and bridges later). */

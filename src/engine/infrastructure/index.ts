@@ -66,7 +66,10 @@ export function canHoldPath(state: Pick<SimulationState, 'world' | 'occupancy'>,
  * Decays traffic by `retention` and promotes/demotes organic footpaths.
  * Returns the number of tiles whose level changed.
  */
-export function updateFootpaths(state: Pick<SimulationState, 'world' | 'occupancy' | 'roads'>, retention: number): number {
+export function updateFootpaths(
+  state: Pick<SimulationState, 'world' | 'occupancy' | 'roads'> & { readonly changes?: { push(i: number): void } },
+  retention: number,
+): number {
   const { traffic, level } = state.roads;
   let changed = 0;
   for (let i = 0; i < traffic.length; i++) {
@@ -80,15 +83,18 @@ export function updateFootpaths(state: Pick<SimulationState, 'world' | 'occupanc
       if (current !== PathLevel.None) {
         level[i] = PathLevel.None;
         changed++;
+        state.changes?.push(i);
       }
       continue;
     }
     if (current === PathLevel.None && next >= FOOTPATHS.FOOTPATH_AT) {
       level[i] = PathLevel.Footpath;
       changed++;
+      state.changes?.push(i);
     } else if (current === PathLevel.Footpath && next < FOOTPATHS.FOOTPATH_FADE_BELOW) {
       level[i] = PathLevel.None;
       changed++;
+      state.changes?.push(i);
     }
   }
   return changed;

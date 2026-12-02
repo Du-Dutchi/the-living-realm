@@ -74,7 +74,7 @@ Twelve founding settlers arrive at the hall. Each is an individual with a name, 
 ### What they do (all autonomous)
 
 - **Gather** wild food, chop trees and gather stone. They walk to the site, work it, carry the harvest home and deposit it in communal storage. Every unit physically travels.
-- **Explore** the unknown around the settlement. New land reveals new resources, and the realm only posts work on land it knows.
+- **Scout** the unknown on planned expeditions (see *Exploration* below). Everyone else reveals what they walk past. The realm only posts work on land it knows.
 - **Eat** from storage when hungry, or **forage** directly from bushes if storage is empty.
 - **Rest** in the hall when tired.
 - **Idle** when nothing is worth doing.
@@ -176,7 +176,21 @@ The world map is always the main view. Around its edges:
   - They don't nag: each concern is raised once, withdrawn only when it's safely resolved, rests before it can return, and can be dismissed.
 - **The chronicle.** The settlement's history, written as it happens: founding, buildings, births and deaths, newcomers and leavers, the turning seasons, anniversaries, milestones, shortages beginning and ending, and the council's changes of policy. It can be filtered by positive news, warnings and crises.
 
-## Current state (Phase 7)
+## Exploration
+
+The realm begins knowing only what the founders surveyed: a few dozen tiles around the hall. Everything else is black.
+
+- **What people see.** Everyone reveals the land around them as they go about their work; scouts see further, and the hall and buildings keep their surroundings in view. Land nobody can see right now stays on the map, darkened, as it was last seen. A felled forest or a new path out there only shows when someone goes back.
+- **Expeditions.** The Exploration policy decides how much effort goes into scouting. The settlement picks the most promising unknown region (large, near, not obviously impassable) and a fit volunteer sets out with rations and a waterskin. They chart a chain of survey points, eat and drink as they go, and camp when tired. They come home when the rations run out, there's no water, it turns cold, they fall ill, or they've been away long enough. Nobody sets out in winter, and a small settlement can spare only one scout.
+- **Discoveries.** Fertile valleys, forests, rivers, lakes, coastlines, stone and iron deposits, mountain passes and promising places for a new settlement, each with a name. News found near home is known at once; a scout's findings are known only when they get back, and are lost if they don't.
+- **Suitability.** An overlay rates the *known* land for a future settlement (ground, fertile soil, water, timber, stone). It never rates what nobody has seen. Founding new settlements arrives later; for now it shows the player where expansion could go.
+- **Council and chronicle.** The chronicle records what was found and by whom. Advisors speak up when building stalls because no stone or timber is known within reach, when farms have nowhere fertile to go, when a promising site is reported, and when exploration is neglected.
+
+## Current state (Phase 8)
+
+Everything from Phase 7, plus exploration: three-state fog of war, the Exploration policy, scouting expeditions, named discoveries, the settlement suitability overlay, and their chronicle entries and advice.
+
+## Previous state (Phase 7)
 
 Everything from Phase 6, plus the management interface: status bar, eight panels, advisors, chronicle and tooltips.
 

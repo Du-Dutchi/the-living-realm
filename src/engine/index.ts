@@ -1,5 +1,5 @@
 /** Public surface of the simulation engine. Hosts import from here only. */
-export { Simulation, type CitizenSummary, type SettlementReport, type SimulationOptions, type TileDetails } from './core/Simulation';
+export { Simulation, type CitizenSummary, type SettlementReport, type SimulationOptions, type TileDetails, type DiscoveryView, type ExpeditionView } from './core/Simulation';
 export { SIM_SPEEDS, isSimSpeed, type SimSpeed } from './core/SimulationClock';
 export { tickToCalendar, formatCalendar, type CalendarDate } from './core/calendar';
 export type { SimSnapshot, SimulationState, SimEvents } from './core/types';

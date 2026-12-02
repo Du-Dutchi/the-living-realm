@@ -11,10 +11,30 @@ import {
   type CitizenView,
   type LifeStage,
 } from '../citizens';
-import { AI, TIME } from '../config/balance';
+import { EXPLORATION, TIME } from '../config/balance';
 import { ConstructionSystem } from '../construction';
 import { ProductionSystem } from '../economy';
-import { revealAround } from '../exploration';
+import {
+  ExplorationSystem,
+  FEATURE_LABELS,
+  SuitabilityModel,
+  VisibilityMap,
+  buildFeatureIndex,
+  compass,
+  createDiscoveryState,
+  createExplorationState,
+  createRegionGrid,
+  describeDiscovery,
+  exploredFraction,
+  surveyAround,
+  tileVisibility,
+  type Discovery,
+  type FeatureKind,
+  type SuitabilityBreakdown,
+  type TileVisibility,
+} from '../exploration';
+import { chronicle } from '../chronicle';
+import { TileChangeLog } from './changes';
 import { FootpathSystem, PATH_LEVEL_NAMES, createPathNetwork, type PathLevel } from '../infrastructure';
 import { PathService, createWorldGrid } from '../pathfinding';
 import { SettlementPlannerSystem, createPlanningState } from '../planning';
@@ -42,7 +62,7 @@ import { findStartSite } from '../world/StartSite';
 import { generateWorld } from '../world/WorldGenerator';
 import { distanceField } from '../world/grid';
 import { TERRAIN_INFO, type Terrain } from '../world/terrain';
-import { emptyStockpile } from '../resources';
+import { ResourceType, emptyStockpile } from '../resources';
 import { getTileInfo, isWalkable, type TileInfo } from '../world/WorldMap';
 import { tickToCalendar } from './calendar';
 import { EventBus } from './EventBus';
@@ -123,6 +143,36 @@ export interface TileDetails extends TileInfo {
   readonly path: string | null;
   /** Recent foot traffic (decays daily). */
   readonly traffic: number;
+  /** Unexplored tiles hide everything; explored ones out of sight hide what may have changed. */
+  readonly visibility: TileVisibility;
+  /** Days since it was last in sight (explored tiles out of sight only). */
+  readonly lastSeenDaysAgo: number | null;
+}
+
+export interface DiscoveryView {
+  readonly id: number;
+  readonly kind: FeatureKind;
+  readonly kindLabel: string;
+  readonly name: string;
+  readonly detail: string;
+  readonly location: { readonly x: number; readonly y: number };
+  readonly direction: string;
+  readonly distance: number;
+  readonly by: string | null;
+  readonly tick: number;
+}
+
+export interface ExpeditionView {
+  readonly citizenId: number;
+  readonly name: string;
+  readonly direction: string;
+  readonly daysAway: number;
+  readonly legs: number;
+  readonly rations: number;
+  readonly returning: boolean;
+  readonly reason: string | null;
+  /** Discoveries they carry that the settlement doesn't know about yet. */
+  readonly carrying: number;
 }
 
 /**
@@ -137,7 +187,7 @@ export class Simulation {
   readonly services: SimServices;
   private readonly rng: Rng;
   private readonly systems: SimSystem[];
-  private exploredCache = { revision: -1, fraction: 0 };
+  private suitabilityCache: { explored: number; scores: Uint8Array; model: SuitabilityModel } | null = null;
 
   constructor(options: SimulationOptions) {
     const seed = normaliseSeed(options.seed);
@@ -147,6 +197,7 @@ export class Simulation {
 
     const world = generateWorld({ seed });
     const startSite = findStartSite(world);
+    const features = buildFeatureIndex(world, startSite.location);
     const occupancy = new Int32Array(world.width * world.height);
     const roads = createPathNetwork(world.width * world.height);
     this.state = {
@@ -165,6 +216,9 @@ export class Simulation {
       policies: createPolicyState(),
       explored: new Uint8Array(world.width * world.height),
       roads,
+      discoveries: createDiscoveryState(features),
+      exploration: createExplorationState(),
+      changes: new TileChangeLog(),
       planning: createPlanningState(),
       mapRevision: 0,
       nextEntityId: 1,
@@ -176,6 +230,9 @@ export class Simulation {
         const drinkingSpots = findDrinkingSpots(world, freshWaterDistance, startSite.location);
         return { freshWaterDistance, drinkingSpots, nearestDrinkingSpot: nearestSourceField(world.width, world.height, drinkingSpots) };
       })(),
+      visibility: new VisibilityMap(world.width, world.height),
+      features,
+      regions: createRegionGrid(world.width, world.height, this.state.explored),
     };
 
     // ── Founding ────────────────────────────────────────────────────────
@@ -190,7 +247,8 @@ export class Simulation {
     hall.access = findAccessTile(hall, (x, y) => isWalkable(world, x, y), occupancy, world.width);
     this.state.buildings.push(hall);
     capital.storageBuildingId = hall.id;
-    revealAround(this.state, startSite.location.x, startSite.location.y, AI.STARTING_REVEAL_RADIUS);
+    // The founders surveyed the land around the site before settling.
+    const known = surveyAround(this.state, this.services, startSite.location.x, startSite.location.y, EXPLORATION.FOUNDING_SURVEY_RADIUS, 0);
 
     const settlers = generateSettlers(this.rng, {
       settlementId: capital.id,
@@ -202,6 +260,15 @@ export class Simulation {
     this.state.citizens.push(...settlers);
     foundHouseholds(this.state, this.rng, capital.id, 0);
     recordFounding(this.state);
+    if (known.length > 0) {
+      chronicle(this.state, 0, {
+        category: 'discovery',
+        severity: 'info',
+        title: 'What the founders knew of the land',
+        detail: known.map((d) => d.name).join(', ') + '.',
+        location: startSite.location,
+      });
+    }
     // The chronicle records notable events as they happen.
     const tickNow = (): number => this.clock.tick;
     this.events.on('buildingCompleted', (p) => recordEvent(this.state, tickNow(), 'buildingCompleted', p));
@@ -225,6 +292,7 @@ export class Simulation {
       new TaskPlannerSystem(),
       new CitizenAISystem(),
       new CitizenActionSystem(),
+      new ExplorationSystem(),
       new FootpathSystem(),
       new ClimateSystem(),
       new PopulationSystem(),
@@ -322,6 +390,9 @@ export class Simulation {
       buildings: this.state.buildings.filter((b) => !isProject(b)).length,
       projects: this.state.buildings.filter((b) => isProject(b) || b.construction !== null).length,
       temperature: Math.round(temperatureAt(this.clock.tick) * 10) / 10,
+      tileRevision: this.state.changes.cursor,
+      discoveries: this.state.discoveries.list.filter((d) => d.shared).length,
+      scoutsOut: this.state.citizens.filter((c) => c.expedition !== null).length,
       metrics: this.state.metrics.latest,
     };
   }
@@ -331,6 +402,31 @@ export class Simulation {
     const info = getTileInfo(this.state.world, x, y);
     if (!info) return null;
     const i = y * this.state.world.width + x;
+    const visibility = tileVisibility(this.state, this.services, i);
+    const lastSeen = this.services.visibility.lastSeen[i] as number;
+    const lastSeenDaysAgo = visibility === 'explored' && lastSeen >= 0 ? Math.floor((this.clock.tick - lastSeen) / TIME.TICKS_PER_DAY) : null;
+    if (visibility === 'unexplored') {
+      // Nothing is known of unexplored land.
+      return {
+        ...info,
+        terrainName: 'Unexplored',
+        elevation: 0,
+        moisture: 0,
+        fertility: 0,
+        moveCost: Number.NaN,
+        walkable: false,
+        buildSuitability: 0,
+        resource: ResourceType.None,
+        resourceName: '',
+        resourceAmount: 0,
+        isFreshWater: false,
+        building: null,
+        path: null,
+        traffic: 0,
+        visibility,
+        lastSeenDaysAgo: null,
+      };
+    }
     const id = this.state.occupancy[i] as number;
     const planned = id === 0 ? this.state.buildings.find((b) => b.stage === 'planned' && x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height) : undefined;
     const b = id !== 0 ? this.state.buildings.find((x2) => x2.id === id) : planned;
@@ -339,8 +435,84 @@ export class Simulation {
       ...info,
       building: b ? { id: b.id, name: BUILDING_DEFS[b.type].name, status: buildingStatusText(b) } : null,
       path: level > 0 ? PATH_LEVEL_NAMES[level] : null,
-      traffic: Math.round((this.state.roads.traffic[i] as number) * 10) / 10,
+      // Foot traffic is live activity: only known while the tile is in sight.
+      traffic: visibility === 'visible' ? Math.round((this.state.roads.traffic[i] as number) * 10) / 10 : 0,
+      visibility,
+      lastSeenDaysAgo,
     };
+  }
+
+  /** Visibility of a tile: unexplored, explored (remembered) or visible now. */
+  getTileVisibility(i: number): TileVisibility {
+    return tileVisibility(this.state, this.services, i);
+  }
+
+  /** Tiles changed since `cursor` (for renderers); `overflow` means redraw everything. */
+  tileChangesSince(cursor: number): { readonly indices: number[]; readonly cursor: number; readonly overflow: boolean } {
+    return this.state.changes.since(cursor);
+  }
+
+  /** Discoveries known to the settlement (shared), newest first. */
+  getDiscoveries(): DiscoveryView[] {
+    const hall = this.state.buildings.find((b) => b.id === this.state.settlements[0]?.storageBuildingId);
+    const home = hall?.access ?? this.state.startSite.location;
+    return this.state.discoveries.list
+      .filter((d: Discovery) => d.shared)
+      .map((d) => ({
+        id: d.id,
+        kind: d.kind,
+        kindLabel: FEATURE_LABELS[d.kind],
+        name: d.name,
+        detail: describeDiscovery(d),
+        location: d.location,
+        direction: compass(home, d.location),
+        distance: Math.round(Math.hypot(d.location.x - home.x, d.location.y - home.y)),
+        by: d.by,
+        tick: d.sharedTick ?? d.tick,
+      }))
+      .reverse();
+  }
+
+  /** Scouts currently out exploring. */
+  getExpeditions(): ExpeditionView[] {
+    const hall = this.state.buildings.find((b) => b.id === this.state.settlements[0]?.storageBuildingId);
+    const home = hall?.access ?? this.state.startSite.location;
+    return this.state.citizens
+      .filter((c) => c.expedition !== null)
+      .map((c) => {
+        const e = c.expedition as NonNullable<typeof c.expedition>;
+        return {
+          citizenId: c.id,
+          name: c.name,
+          direction: compass(home, { x: c.x, y: c.y }),
+          daysAway: Math.floor((this.clock.tick - e.startedTick) / TIME.TICKS_PER_DAY),
+          legs: e.legs,
+          rations: c.supplies,
+          returning: e.returning,
+          reason: e.returnReason,
+          carrying: this.state.discoveries.list.filter((d) => d.byId === c.id && !d.shared).length,
+        };
+      });
+  }
+
+  /**
+   * Settlement suitability for every tile, from explored land only (255 =
+   * unexplored). Recomputed only when exploration has advanced since the last
+   * call; callers should not ask every frame.
+   */
+  getSuitability(): Uint8Array {
+    const explored = this.exploredTiles();
+    if (!this.suitabilityCache || this.suitabilityCache.explored !== explored) {
+      const model = new SuitabilityModel(this.state.world, this.state.explored);
+      this.suitabilityCache = { explored, scores: model.scores(), model };
+    }
+    return this.suitabilityCache.scores;
+  }
+
+  /** Why a tile scores as it does (explored tiles only). */
+  explainSuitability(x: number, y: number): SuitabilityBreakdown | null {
+    this.getSuitability();
+    return this.suitabilityCache?.model.explain(x, y) ?? null;
   }
 
   /** Every citizen in brief, for the population list. */
@@ -430,12 +602,11 @@ export class Simulation {
   }
 
   private exploredFraction(): number {
-    if (this.exploredCache.revision !== this.state.mapRevision) {
-      let n = 0;
-      for (const v of this.state.explored) n += v;
-      this.exploredCache = { revision: this.state.mapRevision, fraction: n / this.state.explored.length };
-    }
-    return this.exploredCache.fraction;
+    return exploredFraction(this.services.regions, this.state.explored.length);
+  }
+
+  private exploredTiles(): number {
+    return Math.round(this.exploredFraction() * this.state.explored.length);
   }
 
   private emitControl(): void {

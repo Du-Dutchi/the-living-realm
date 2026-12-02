@@ -25,6 +25,8 @@ export interface GameStore {
   focusPolicy: PolicyId | null;
   /** Whether the advisors' council is expanded. */
   councilOpen: boolean;
+  /** Whether the settlement suitability overlay is drawn over the map. */
+  suitabilityOverlay: boolean;
   setSnapshot: (snapshot: SimSnapshot) => void;
   setOverloaded: (overloaded: boolean) => void;
   setHoveredTile: (tile: TilePoint | null) => void;
@@ -35,6 +37,7 @@ export interface GameStore {
   /** Opens the Government panel with a policy highlighted. */
   showPolicy: (id: PolicyId) => void;
   toggleCouncil: () => void;
+  toggleSuitability: () => void;
 }
 
 export const useGameStore = create<GameStore>()((set) => ({
@@ -45,6 +48,7 @@ export const useGameStore = create<GameStore>()((set) => ({
   activePanel: null,
   focusPolicy: null,
   councilOpen: true,
+  suitabilityOverlay: false,
   setSnapshot: (snapshot) => set({ snapshot }),
   setOverloaded: (overloaded) => set({ overloaded }),
   setHoveredTile: (hoveredTile) => set({ hoveredTile }),
@@ -53,4 +57,5 @@ export const useGameStore = create<GameStore>()((set) => ({
   openPanel: (activePanel) => set({ activePanel, focusPolicy: null }),
   showPolicy: (focusPolicy) => set({ activePanel: 'government', focusPolicy }),
   toggleCouncil: () => set((s) => ({ councilOpen: !s.councilOpen })),
+  toggleSuitability: () => set((s) => ({ suitabilityOverlay: !s.suitabilityOverlay })),
 }));

@@ -59,7 +59,7 @@
 | `tasks/` | ✅ | Task board with single-holder reservations, unreachable cooldowns, `TaskPlannerSystem` |
 | `policies/` | ✅ | Data-driven policy registry (ages, required features), normalisation, presets, eased effective weights (`PolicySystem`) |
 | `pathfinding/` | ✅ | A* (`Pathfinder`), `PathService` with LRU cache and per-tick search budget |
-| `exploration/` | 🟡 basic | Explored grid, reveal, frontier fraction, scout target selection |
+| `exploration/` | ✅ | `VisibilityMap` (incremental sight), feature index and discoveries, region grid and expedition planning, `SuitabilityModel`, `ExplorationSystem` |
 | `economy/` | 🟡 | Reservations and available stock, store selection, capacities, housing and water, tools, farm yield, `ProductionSystem` (operate jobs, tool wear). Trade and treasury later |
 | `logistics/` | ⬜ | Per-building inventories and carting between stores |
 | `population/` | ✅ | Households (`households.ts`), `PopulationSystem` (ageing, old age, marriage, leaving home, births, emigration, immigration), `removeCitizen` |
@@ -126,7 +126,7 @@ Work trips (walk → work → carry → deposit) are **committed**: they're not 
 
 ### World mutation
 
-`harvestTile` decrements `resourceAmount`. At zero the resource is removed, and forest becomes grassland (move cost and suitability updated). Every change bumps `state.mapRevision`. The renderer keeps copies of terrain/resource/explored and diffs them when the revision changes (≤ 4 Hz), updating only changed tiles. The minimap repaints at most once a second.
+`harvestTile` decrements `resourceAmount`. At zero the resource is removed, and forest becomes grassland (move cost and suitability updated). Every change bumps `state.mapRevision` and pushes the tile onto the change log (see *Exploration*). The renderer updates only the tiles the log reports (≤ 4 Hz). The minimap repaints at most once a second.
 
 ### UI
 
@@ -150,7 +150,7 @@ sliders (0–100) ──normalise over available──▶ shares (Σ = 1)
 - **Registry (`policies/registry.ts`)** — `POLICY_DEFS` lists each policy's name, description, consequences (`whenHigh`/`whenLow`), `age` and the `Feature` it `requires`. `IMPLEMENTED_FEATURES` lists the systems that exist. A policy is *available* only when its feature is implemented. Unavailable policies keep their slider value but take no share. Adding a later-age policy means adding a registry entry, and `LABOUR_POLICY` if it steers labour. Nothing else changes, because the multiplier keeps an even split at 1.0 however many policies exist.
 - **Normalisation (`policies/normalise.ts`)** — pure functions: `normalisePolicies`, `sharesToMultipliers`, `easeTowards`, `clampPolicyValue`.
 - **Gradual change** — the AI reads `state.policies.effective`, which `PolicySystem` eases towards the targets every tick (63 % after a day). Combined with committed work trips and reassessment hysteresis, a policy change ripples through the population over a day or two rather than reassigning everyone at once.
-- **AI integration** — `scoreWork(inputs)` is the pure work-utility function: policy × demand × needs × skill × urgency × accessibility × availability × occupation. Exploration uses the Resource gathering weight. Survival options never read policy.
+- **AI integration** — `scoreWork(inputs)` is the pure work-utility function: policy × demand × needs × skill × urgency × accessibility × availability × occupation. Scouting reads the Exploration weight (since Phase 8). Survival options never read policy.
 - **Planner integration** — `plannedTaskCount(category, weight)` scales the open gather tasks per category (none when ignored, up to 2× when emphasised), and trims surplus *open* tasks when emphasis drops. Reserved tasks are never pulled from under a worker.
 - **Governance report (`ai/governance.ts`)** — `Simulation.getGovernanceReport()` returns:
   - **Policy entries:** value, share, effective and target weight, availability.
@@ -240,6 +240,24 @@ Queries added: `getStatusReport`, `getProgressReport`, `getAdvice`, `getChronicl
 - The store holds `activePanel`, `focusPolicy` and `councilOpen`.
 - Panels read reports on each snapshot (5 Hz). Tooltip contents are built only while open.
 
+## Exploration and fog of war (Phase 8)
+
+**State and services:**
+- `state.explored` (0/1 per tile) is what the settlement knows. `services.visibility` (`VisibilityMap`) holds a viewer count per tile and the tick each tile last went out of sight; it is rebuilt on load, like the path cache.
+- `state.changes` (`TileChangeLog`) records every tile whose look may have changed: sight gained or lost, harvests, clearing, footpaths.
+- `services.features` is a static feature index built once at world creation: labelled components for terrain features, minerals, passes and candidate settlement sites. `state.discoveries` holds what has been found (seen counts per component, and the list with pending/shared flags).
+- `services.regions` is a 16×16-tile region grid with unexplored counts; `state.exploration` holds region cooldowns and expedition counters.
+
+**`ExplorationSystem`** (after `CitizenActionSystem`):
+- Every tick, each citizen's sight disc is set; a disc that hasn't moved costs nothing.
+- Every 10 ticks, buildings' viewers are updated, stale viewers removed, and scouts back within reach of the hall share their news.
+- Newly explored tiles are counted for the region grid and fed to `noteExplored`, which discovers a feature once enough of it has been seen.
+- Every 100 ticks the planner ranks regions and posts or withdraws `scout` tasks. Citizens score them like other work; the expedition itself (rations, legs, upkeep, return) lives in `citizens/actions.ts`.
+
+**Rendering:**
+- `WorldScene` keeps a remembered copy of terrain, resources and paths, and a three-state fog layer: opaque for unexplored, translucent for out of sight, none for visible. Each sync reads `tileChangesSince(cursor)` and refreshes only those tiles. Terrain, resources and paths are updated only while a tile is visible, which is how remembered land keeps its last-seen look.
+- The suitability overlay is a canvas texture, one pixel per tile, scaled by the tile size, between the season tint and the fog. `getSuitability()` is cached by explored count; the scene repaints it at most every 1.5 s while shown.
+
 ## Key decisions
 
 1. **Headless engine enforced by the compiler.** `tsconfig.engine.json` compiles `src/engine` with only the ES library — any DOM/Node/Phaser reference fails `npm run typecheck`. This keeps the path to a Web Worker open.
@@ -274,6 +292,10 @@ Queries added: `getStatusReport`, `getProgressReport`, `getAdvice`, `getChronicl
 30. **Advisors are rules, not a model.** Each rule reads the same metrics the player can see and writes its explanation from them, so advice is always explainable and testable. Repetition is controlled by the review loop (hysteresis, cooldowns, snooze), not by the rules themselves.
 31. **The chronicle records transitions, not states.** Shortages are tracked as flags and written only when they begin and end, and policy edits are coalesced per day, so the log reads as history rather than telemetry.
 32. **Locked, not hidden.** Systems not yet in the game (gold, trade, technology, later ages) appear greyed out with honest unlock requirements, so the player can see where the game is going without anything pretending to work.
+33. **Visibility is reference-counted and incremental.** Each viewer stamps its disc into a count grid only when it moves, and a change log tells renderers what changed. The cost scales with movement, not map size, and the same log will serve save/load and a worker boundary.
+34. **Features are precomputed, discoveries are not.** The world's valleys, forests and sites are labelled once at creation (static data), but only become known as people see them. Discovery is then cheap per explored tile, and features can be named consistently.
+35. **Knowledge travels with people.** A scout's findings are pending until they return and are lost if they die, so exploration has real risk and the settlement only knows what someone has brought home.
+36. **Suitability judges known land only.** The model masks unexplored tiles out of its integral images, so the overlay never leaks what lies under the fog.
 
 ## Known limitations
 
@@ -284,14 +306,14 @@ Queries added: `getStatusReport`, `getProgressReport`, `getAdvice`, `getChronicl
 - The planner never demolishes or relocates. A dropped plan is retried only when the need comes back.
 - Footpaths never become roads yet (the level and upgrade API exist).
 - Farm work is a generic shift; there are no planting/harvest cycles or crop types.
-- Exploration is limited to a 48-tile radius around home; there are no discoveries or events yet.
+- Expeditions reach about 80 tiles from home; the realm beyond needs new settlements. Danger only steers route choice; nothing on an expedition can hurt a scout yet (no wildlife or bandits).
+- Merchants and settlers don't exist yet, so only citizens, scouts and buildings reveal land.
 - Path cache entries aren't invalidated when forest is cleared (paths stay valid, just slightly suboptimal).
 - Happiness affects only immigration so far (not work speed or behaviour).
 - Citizens at the hall door overlap visually.
 - Rivers are one tile wide with no bank autotiling; large rivers don't widen yet.
 - Resources are static (no harvesting/regrowth yet). No fish resource yet.
 - The start-site search can only relax to a compromise; it never regenerates the world.
-- The minimap paints terrain once; it will need refreshing when terrain becomes mutable (clearing forest, roads).
 - When the browser tab is hidden, `requestAnimationFrame` stops, so the simulation effectively pauses (deliberate for now; a worker + timer could change this).
 - No save/load, audio, or management panels yet.
 - Phaser is ~1.2 MB minified; it is split into its own chunk.

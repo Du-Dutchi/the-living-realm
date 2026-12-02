@@ -7,8 +7,25 @@ const pct = (v: number): string => `${Math.round(v * 100)}%`;
 export function TileInspector() {
   const session = useGameSession();
   const hovered = useGameStore((s) => s.hoveredTile);
+  const overlay = useGameStore((s) => s.suitabilityOverlay);
   const tile = hovered ? session.simulation.getTileInfo(hovered.x, hovered.y) : null;
   if (!tile) return null;
+
+  if (tile.visibility === 'unexplored') {
+    return (
+      <aside className="tile-inspector panel" aria-label="Tile details">
+        <div className="tile-inspector__title">
+          Unexplored
+          <span className="tile-inspector__coords">
+            {tile.x}, {tile.y}
+          </span>
+        </div>
+        <p className="dim small">Nobody has been here. Scouts and travellers reveal the land.</p>
+      </aside>
+    );
+  }
+  const inSight = tile.visibility === 'visible';
+  const fit = overlay ? session.simulation.explainSuitability(tile.x, tile.y) : null;
 
   return (
     <aside className="tile-inspector panel" aria-label="Tile details">
@@ -18,6 +35,11 @@ export function TileInspector() {
           {tile.x}, {tile.y}
         </span>
       </div>
+      {!inSight && (
+        <p className="tile-inspector__memory dim small">
+          Out of sight — as last seen{tile.lastSeenDaysAgo !== null ? (tile.lastSeenDaysAgo === 0 ? ' today' : ` ${tile.lastSeenDaysAgo} day${tile.lastSeenDaysAgo === 1 ? '' : 's'} ago`) : ''}
+        </p>
+      )}
       <dl>
         <dt>Elevation</dt>
         <dd>{pct(tile.elevation)}</dd>
@@ -33,7 +55,8 @@ export function TileInspector() {
           <>
             <dt>Resource</dt>
             <dd>
-              {tile.resourceName} ({tile.resourceAmount})
+              {tile.resourceName}
+              {inSight ? ` (${tile.resourceAmount})` : ''}
             </dd>
           </>
         )}
@@ -55,7 +78,19 @@ export function TileInspector() {
           <>
             <dt>Path</dt>
             <dd>
-              {tile.path ?? 'None yet'} (traffic {tile.traffic})
+              {tile.path ?? 'None yet'}
+              {inSight ? ` (traffic ${tile.traffic})` : ''}
+            </dd>
+          </>
+        )}
+        {fit && (
+          <>
+            <dt>Settlement</dt>
+            <dd>
+              <strong>{fit.score}/100</strong>
+            </dd>
+            <dd className="tile-inspector__fit dim small">
+              ground {pct(fit.ground)} · fertile {pct(fit.fertile)} · water {pct(fit.water)} · timber {pct(fit.timber)} · stone {pct(fit.stone)}
             </dd>
           </>
         )}

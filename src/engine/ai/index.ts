@@ -6,7 +6,8 @@
  *   work    = WORK_BASE × policy × demand × needs × skill × urgency × accessibility × availability × occupation
  *             (gathering, hauling materials, building, farming and crafting all use this form;
  *              for construction jobs `demand` comes from the project's planner priority)
- *   explore = EXPLORE_BASE × policy × frontier × skill × needs ÷ (1 + other scouts)
+ *   explore = the work formula for a scout task (an expedition the planner posted),
+ *             with demand from the region's worth
  *   eat     = curve(hunger)          (+ SURVIVAL_OVERRIDE when critical)
  *   drink   = curve(thirst)          (+ SURVIVAL_OVERRIDE when critical)
  *   warm    = curve(cold) × heating  (+ SURVIVAL_OVERRIDE when critical)
@@ -49,12 +50,12 @@ import {
   type DecisionRecord,
   type ScoredOption,
 } from '../citizens/types';
-import { AI, CONSTRUCTION, FOOD, FUEL, NEEDS, POPULATION, PRODUCTION, WELLBEING, WORK } from '../config/balance';
+import { AI, CONSTRUCTION, EXPLORATION, FOOD, FUEL, NEEDS, POPULATION, PRODUCTION, WELLBEING, WORK } from '../config/balance';
 import { bySeason, dailyFuelNeed } from '../climate';
 import { dailyFoodNeed, stageOf } from '../wellbeing/metrics';
 import { canCraft, nearestStore, pendingMaterialNeeds, settlementCapacity } from '../economy';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
-import { frontierFraction, pickExploreTarget } from '../exploration';
+import { compass } from '../exploration';
 import { labourWeight, type LabourCategory } from '../policies';
 import { RESOURCE_FOR_CATEGORY, ResourceType, type GatherCategory } from '../resources';
 import type { TilePoint } from '../world/WorldMap';
@@ -74,7 +75,7 @@ function octile(a: TilePoint, b: TilePoint): number {
   return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
 }
 
-const TASK_KINDS: ReadonlySet<string> = new Set(['work', 'haul', 'build', 'operate']);
+const TASK_KINDS: ReadonlySet<string> = new Set(['work', 'haul', 'build', 'operate', 'explore']);
 
 export function actionKey(kind: string, taskId?: number | null): string {
   return TASK_KINDS.has(kind) ? `${kind}:${taskId ?? '?'}` : kind;
@@ -482,6 +483,27 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
           verb = `${building.construction.kind === 'repair' ? 'Repair' : 'Build'} the ${BUILDING_DEFS[building.type].name.toLowerCase()}`;
           break;
         }
+        case 'scout': {
+          // An expedition: committed, provisioned with rations, so stamina is judged on the way out only.
+          const g = ctx.services.regions;
+          const unknown = (g.unexplored[task.regionId] as number) / Math.max(1, g.area[task.regionId] as number);
+          if (unknown < 0.05) continue;
+          // Only the fit set out on an expedition.
+          if (c.energy < EXPLORATION.DEPART_MIN_ENERGY || c.hunger > EXPLORATION.DEPART_MAX_HUNGER || c.thirst > EXPLORATION.DEPART_MAX_THIRST) continue;
+          const tripTiles = octile(here, site);
+          inputs = {
+            ...common,
+            demand: 0.6 + 0.6 * Math.min(1, task.value * 2),
+            needs: staminaFactor(c, tripTiles, 0),
+            skillLevel: c.skills.scouting,
+            tripTiles,
+            amount: 1,
+            yieldPerTrip: 1,
+          };
+          kind = 'explore';
+          verb = `Scout the land to the ${compass(storage, site)} (${Math.round(unknown * 100)}% unknown)`;
+          break;
+        }
         case 'operate': {
           if (!building) continue;
           const production = BUILDING_DEFS[building.type].production;
@@ -516,28 +538,6 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
         score,
         factors,
         plan: { kind, label, score, taskId: task.id, category: task.category },
-        critical: false,
-      });
-    }
-  }
-
-  // ── Exploration ─────────────────────────────────────────────────────
-  const exploreP = weightOf('exploration') * inclination;
-  if (exploreP > 0 && home) {
-    const frontier = frontierFraction(state, home);
-    if (frontier > 0) {
-      const scouts = state.citizens.filter((o) => o.id !== c.id && o.action.kind === 'explore' && isActive(o.action)).length;
-      const skill = 0.7 + 0.6 * c.skills.scouting;
-      const occupation = c.occupation === 'scout' ? AI.OCCUPATION_BONUS : 1;
-      // A scouting trip is roughly out to the frontier and back.
-      const stamina = staminaFactor(c, AI.EXPLORE_RADIUS * 1.5, 0);
-      const score = (AI.EXPLORE_BASE * exploreP * frontier * skill * occupation * stamina) / (1 + scouts);
-      options.push({
-        key: 'explore',
-        label: 'Explore nearby terrain',
-        score,
-        factors: { policy: round(exploreP), frontier: round(frontier), needs: round(stamina), skill: round(skill), otherScouts: scouts, occupation },
-        plan: { kind: 'explore', label: 'Explore nearby terrain', score },
         critical: false,
       });
     }
@@ -591,7 +591,8 @@ function needsCriticalAttention(c: Citizen): boolean {
 /** Work, haul, build and operate trips are committed; only idle, exploring and resting are reconsidered on the timer. */
 function isInterruptible(c: Citizen): boolean {
   const k = c.action.kind;
-  return k === 'idle' || k === 'explore' || k === 'rest' || k === 'socialise';
+  // Expeditions are committed like work trips; only a critical need turns a scout back.
+  return k === 'idle' || k === 'rest' || k === 'socialise';
 }
 
 /** Runs the decision for one citizen if one is due. Exported for tests. */
@@ -649,20 +650,6 @@ function record(c: Citizen, ctx: TickContext, chosen: ScoredOption, reason: stri
   c.lastDecision = decision;
 }
 
-/** Explore needs a concrete target; resolved lazily when exploration wins. */
-function withExploreTarget(c: Citizen, ctx: TickContext): void {
-  if (c.action.kind !== 'explore' || !isActive(c.action) || c.action.phase !== 'to_target') return;
-  if (c.action.targetX !== -1) return;
-  const home = homePoint(ctx.state, c);
-  const target = home ? pickExploreTarget(ctx.state, tileOf(c), home, ctx.rng) : null;
-  if (!target) {
-    c.action.phase = 'done';
-    return;
-  }
-  c.action.targetX = target.x;
-  c.action.targetY = target.y;
-}
-
 /** The decision system: lets each citizen think when a decision is due. */
 export class CitizenAISystem implements SimSystem {
   readonly id = 'ai.citizens';
@@ -680,7 +667,6 @@ export class CitizenAISystem implements SimSystem {
   private decide(ctx: TickContext): void {
     for (const c of ctx.state.citizens) {
       thinkFor(c, ctx);
-      withExploreTarget(c, ctx);
     }
   }
 }
