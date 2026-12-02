@@ -8,7 +8,7 @@
 import { SETTLERS, TIME } from '../config/balance';
 import type { Rng } from '../core/rng';
 import type { SimSystem, TickContext } from '../core/types';
-import { emptyStockpile, type Good, type Stockpile } from '../resources';
+import { ALL_GOODS, emptyStockpile, type Good, type Stockpile } from '../resources';
 import type { TilePoint } from '../world/WorldMap';
 
 /** Running totals plus the last completed day, for statistics and forecasts. */
@@ -32,6 +32,8 @@ export interface Settlement {
   storageBuildingId: number | null;
   /** Goods held in communal storage. */
   readonly stockpile: Stockpile;
+  /** When the last newcomer arrived (null: none yet). */
+  lastArrivalTick: number | null;
   readonly ledger: Ledger;
 }
 
@@ -50,6 +52,7 @@ export function foundSettlement(id: number, center: TilePoint, rng: Rng, tick = 
     foundedTick: tick,
     storageBuildingId: null,
     stockpile: { ...SETTLERS.STARTING_STOCKPILE },
+    lastArrivalTick: null,
     ledger: {
       produced: emptyStockpile(),
       consumed: emptyStockpile(),
@@ -59,10 +62,32 @@ export function foundSettlement(id: number, center: TilePoint, rng: Rng, tick = 
   };
 }
 
-/** Puts goods into storage and records them as produced. */
-export function depositGoods(settlement: Settlement, good: Good, amount: number): void {
-  settlement.stockpile[good] += amount;
-  settlement.ledger.produced[good] += amount;
+/**
+ * Puts goods into storage and records them as produced. With a `capacity`,
+ * anything beyond it is lost (spoils or is left lying). Returns what was stored.
+ */
+export function depositGoods(settlement: Settlement, good: Good, amount: number, capacity = Infinity): number {
+  const stored = Math.max(0, Math.min(amount, capacity - settlement.stockpile[good]));
+  settlement.stockpile[good] += stored;
+  settlement.ledger.produced[good] += stored;
+  return stored;
+}
+
+/** Moves goods out of storage without counting them as consumed (e.g. a hauler loading up). */
+export function takeGoods(settlement: Settlement, good: Good, amount: number): number {
+  const taken = Math.max(0, Math.min(amount, settlement.stockpile[good]));
+  settlement.stockpile[good] -= taken;
+  return taken;
+}
+
+/** Puts goods back that left storage without being used (an interrupted haul). */
+export function returnGoods(settlement: Settlement, good: Good, amount: number): void {
+  settlement.stockpile[good] += Math.max(0, amount);
+}
+
+/** Records goods used up outside storage (materials built into a building). */
+export function recordUse(settlement: Settlement, good: Good, amount: number): void {
+  settlement.ledger.consumed[good] += Math.max(0, amount);
 }
 
 /** Takes goods out of storage (if available) and records the consumption. Returns the amount taken. */
@@ -74,7 +99,9 @@ export function consumeGoods(settlement: Settlement, good: Good, amount: number)
 }
 
 function diff(a: Stockpile, b: Stockpile): Stockpile {
-  return { food: a.food - b.food, wood: a.wood - b.wood, stone: a.stone - b.stone };
+  const d = emptyStockpile();
+  for (const g of ALL_GOODS) d[g] = a[g] - b[g];
+  return d;
 }
 
 /** Closes each day's books so the UI can show yesterday's production and consumption. */

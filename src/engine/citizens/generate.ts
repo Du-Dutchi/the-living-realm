@@ -13,7 +13,7 @@ const FAMILY_NAMES = [
   'Shepherd', 'Turner', 'Webb', 'Baker', 'Dyer', 'Forester', 'Reeve', 'Smith', 'Tanner',
 ] as const;
 
-const SKILL_KEYS: ReadonlyArray<keyof Skills> = ['foraging', 'woodcutting', 'mining', 'scouting'];
+const SKILL_KEYS: ReadonlyArray<keyof Skills> = ['foraging', 'woodcutting', 'mining', 'scouting', 'building', 'farming', 'crafting'];
 
 export function idleAction(tick: number): CurrentAction {
   return {
@@ -21,6 +21,7 @@ export function idleAction(tick: number): CurrentAction {
     phase: 'done',
     taskId: null,
     category: null,
+    buildingId: null,
     targetX: 0,
     targetY: 0,
     phaseTicks: 0,
@@ -62,7 +63,7 @@ export function generateSettlers(rng: Rng, params: SettlerParams): Citizen[] {
   const settlers: Citizen[] = [];
 
   for (let n = 0; n < count; n++) {
-    const skills: Skills = { foraging: 0, woodcutting: 0, mining: 0, scouting: 0 };
+    const skills: Skills = { foraging: 0, woodcutting: 0, mining: 0, scouting: 0, building: 0, farming: 0, crafting: 0 };
     for (const key of SKILL_KEYS) skills[key] = round2(rng.range(SETTLERS.SKILL_MIN, SETTLERS.SKILL_MAX));
     const specialty = SKILL_KEYS[n % SKILL_KEYS.length] as keyof Skills; // spread specialties evenly
     skills[specialty] = round2(Math.min(1, skills[specialty] + SETTLERS.SPECIALTY_BONUS));
@@ -84,7 +85,7 @@ export function generateSettlers(rng: Rng, params: SettlerParams): Citizen[] {
       skills,
       occupation: Occupation.Settler,
       activity: Activity.Idle,
-      inventory: { good: null, amount: 0, capacity: SETTLERS.CARRY_CAPACITY },
+      inventory: { good: null, amount: 0, capacity: SETTLERS.CARRY_CAPACITY, forBuilding: null },
       x,
       y,
       prevX: x,
@@ -94,7 +95,7 @@ export function generateSettlers(rng: Rng, params: SettlerParams): Citizen[] {
       // Stagger first decisions so twelve settlers don't all think on tick 1.
       nextReassessTick: n,
       lastDecision: null,
-      stats: { trips: 0, gathered: { food: 0, wood: 0, stone: 0 }, mealsEaten: 0, tilesExplored: 0, switches: 0 },
+      stats: { trips: 0, gathered: { food: 0, wood: 0, stone: 0, tools: 0 }, mealsEaten: 0, tilesExplored: 0, switches: 0, built: 0, delivered: 0 },
     });
   }
   return settlers;
@@ -102,4 +103,19 @@ export function generateSettlers(rng: Rng, params: SettlerParams): Citizen[] {
 
 function round2(v: number): number {
   return Math.round(v * 100) / 100;
+}
+
+/**
+ * One newcomer joining an existing settlement: a given name nobody there has
+ * yet (while any remain) and a random specialty.
+ */
+export function generateNewcomer(rng: Rng, params: Omit<SettlerParams, 'count'>, takenNames: readonly string[]): Citizen {
+  const [base] = generateSettlers(rng, { ...params, count: 1 });
+  if (!base) throw new Error('Failed to generate newcomer');
+  const usedGiven = new Set(takenNames.map((n) => n.split(' ')[0]));
+  const free = GIVEN_NAMES.filter((g) => !usedGiven.has(g));
+  const name = free.length > 0 ? `${rng.pick(free)} ${rng.pick(FAMILY_NAMES)}` : base.name;
+  const specialty = rng.pick(SKILL_KEYS);
+  const skills = { ...base.skills, [specialty]: round2(Math.min(1, base.skills[specialty] + SETTLERS.SPECIALTY_BONUS)) };
+  return { ...base, name, skills };
 }

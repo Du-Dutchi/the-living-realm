@@ -1,7 +1,8 @@
 /**
- * Procedural placeholder pixel art. Paints a tileset (terrain variants +
- * resource overlays) and the communal hall onto plain canvases so there are
- * no external assets yet. Real art will replace this behind the same indices.
+ * Procedural placeholder pixel art. Paints a tileset (terrain variants,
+ * resource overlays, fog and footpath/road levels) onto a plain canvas so
+ * there are no external assets yet. Real art will replace this behind the
+ * same indices. Building art lives in buildings.ts.
  */
 import { ALL_TERRAINS, ResourceType, TERRAIN_COUNT, Terrain } from '../../engine';
 import { TERRAIN_COLOURS, TILE_SIZE } from '../palette';
@@ -17,6 +18,15 @@ type OverlayResource = (typeof OVERLAY_RESOURCES)[number];
 
 /** Semi-transparent darkening tile laid over unexplored land. */
 export const FOG_TILE_INDEX = (TERRAIN_COUNT + OVERLAY_RESOURCES.length) * VARIANTS;
+
+/** Footpath, dirt road and paved road tiles follow the fog tile. */
+export const PATH_LEVELS = 3;
+
+/** Tile index for a path level (1..3), or -1 for none. */
+export function pathTileIndex(level: number, variant: number): number {
+  if (level <= 0 || level > PATH_LEVELS) return -1;
+  return FOG_TILE_INDEX + 1 + (level - 1) * VARIANTS + (variant % VARIANTS);
+}
 
 export function terrainTileIndex(terrain: number, variant: number): number {
   return terrain * VARIANTS + (variant % VARIANTS);
@@ -38,7 +48,7 @@ export function tileHash(x: number, y: number): number {
 type Ctx = CanvasRenderingContext2D;
 
 export function createTilesetCanvas(): HTMLCanvasElement {
-  const total = FOG_TILE_INDEX + 1;
+  const total = FOG_TILE_INDEX + 1 + PATH_LEVELS * VARIANTS;
   const rows = Math.ceil(total / COLUMNS);
   const stride = TILE_SIZE + TILE_SPACING;
   const canvas = document.createElement('canvas');
@@ -70,7 +80,43 @@ export function createTilesetCanvas(): HTMLCanvasElement {
   const [fx, fy] = origin(FOG_TILE_INDEX);
   ctx.fillStyle = 'rgba(8, 10, 20, 0.58)';
   ctx.fillRect(fx - 1, fy - 1, TILE_SIZE + 2, TILE_SIZE + 2);
+  for (let level = 1; level <= PATH_LEVELS; level++) {
+    for (let v = 0; v < VARIANTS; v++) {
+      const [ox, oy] = origin(pathTileIndex(level, v));
+      paintPath(ctx, ox, oy, level, tileHash(level * 41 + 3, v * 23 + 9));
+      extrude(ctx, ox, oy);
+    }
+  }
   return canvas;
+}
+
+/**
+ * Worn ground. Footpaths are patchy trodden earth that lets grass show
+ * through, so a line of them reads as a track; dirt roads are solid with
+ * ruts; paved roads are cobbles.
+ */
+function paintPath(ctx: Ctx, ox: number, oy: number, level: number, hash: number): void {
+  const T = TILE_SIZE;
+  if (level === 1) {
+    // Sandy trodden earth, full-bleed so neighbouring tiles join into a track.
+    ctx.fillStyle = 'rgba(216, 190, 132, 0.55)';
+    ctx.fillRect(ox, oy, T, T);
+    speckle(ctx, ox + 1, oy + 1, 'rgba(150, 120, 76, 0.6)', hash, 4, 1);
+    speckle(ctx, ox + 1, oy + 1, 'rgba(240, 220, 170, 0.6)', hash >>> 7, 3, 1);
+    return;
+  }
+  if (level === 2) {
+    px(ctx, '#9b7e54', ox, oy, T, T);
+    px(ctx, '#836844', ox + 4, oy, 1, T);
+    px(ctx, '#836844', ox + 11, oy, 1, T);
+    speckle(ctx, ox, oy, '#a88c60', hash, 6, 1);
+    return;
+  }
+  px(ctx, '#8e8a84', ox, oy, T, T);
+  for (let row = 0; row < T; row += 4) {
+    const shift = (row / 4) % 2 === 0 ? 0 : 2;
+    for (let col = -shift; col < T; col += 4) px(ctx, '#a8a39b', ox + Math.max(0, col), oy + row, 3, 3);
+  }
 }
 
 /** Copy each tile's edge pixels outward by one so sampling never bleeds. */
@@ -195,43 +241,6 @@ function paintOverlay(ctx: Ctx, ox: number, oy: number, resource: OverlayResourc
   }
 }
 
-/** 3×3-tile communal hall: timber longhouse with thatched roof. */
-export function createCommunalHallCanvas(): HTMLCanvasElement {
-  const S = TILE_SIZE * 3;
-  const canvas = document.createElement('canvas');
-  canvas.width = S;
-  canvas.height = S;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('2D canvas unavailable');
-
-  // Packed-earth yard.
-  px(ctx, '#9b7e54', 1, 2, S - 2, S - 3);
-  px(ctx, '#8a6d46', 3, S - 6, S - 6, 4);
-  // Shadow.
-  px(ctx, 'rgba(0,0,0,0.35)', 6, 20, 40, 22);
-  // Walls (timber frame + wattle).
-  px(ctx, '#d8c49a', 5, 20, 38, 20);
-  for (let x = 5; x <= 41; x += 6) px(ctx, '#5a3a22', x, 20, 2, 20);
-  px(ctx, '#5a3a22', 5, 20, 38, 2);
-  px(ctx, '#5a3a22', 5, 38, 38, 2);
-  // Thatched roof.
-  for (let row = 0; row < 14; row++) {
-    const inset = Math.max(0, 13 - row);
-    px(ctx, row % 3 === 0 ? '#b8892e' : '#d4a645', 3 + inset, 7 + row, S - 6 - inset * 2, 1);
-  }
-  px(ctx, '#8a6420', 3, 20, S - 6, 2);
-  px(ctx, '#7a4f1c', 16, 6, 16, 2); // ridge beam
-  // Door, windows, smoke hole.
-  px(ctx, '#3a2412', 21, 29, 6, 11);
-  px(ctx, '#6a4426', 22, 30, 4, 10);
-  px(ctx, '#2a1a0e', 10, 27, 4, 4);
-  px(ctx, '#2a1a0e', 34, 27, 4, 4);
-  px(ctx, '#f2c45a', 11, 28, 2, 2);
-  px(ctx, '#f2c45a', 35, 28, 2, 2);
-  px(ctx, '#4a3a2a', 22, 3, 4, 4);
-  return canvas;
-}
-
 // ── Activity status icons ────────────────────────────────────────────────
 
 export const ICON_SIZE = 11;
@@ -287,6 +296,20 @@ export function createActivityIconsCanvas(activities: readonly string[]): { canv
       case 'eating':
         o(2, 5, 7, 1, '#8a5a2a'); o(3, 6, 5, 2, '#8a5a2a'); o(3, 4, 5, 1, '#e8c070');
         o(4, 1, 1, 2, '#9aa0a6'); o(6, 2, 1, 2, '#9aa0a6');
+        break;
+      case 'constructing':
+        // Hammer.
+        o(3, 2, 5, 2, '#6e6660'); o(3, 2, 1, 3, '#9aa0a6'); o(5, 4, 1, 5, '#8a5a2a');
+        break;
+      case 'farming':
+        // Wheat sheaf.
+        o(5, 2, 1, 7, '#8a6420'); o(3, 3, 1, 5, '#8a6420'); o(7, 3, 1, 5, '#8a6420');
+        o(4, 1, 3, 2, '#e8c050'); o(2, 2, 2, 2, '#e8c050'); o(7, 2, 2, 2, '#e8c050'); o(3, 7, 5, 1, '#c9a46a');
+        break;
+      case 'crafting':
+        // Anvil with a spark.
+        o(2, 5, 7, 2, '#3a3532'); o(4, 7, 3, 2, '#3a3532'); o(3, 9, 5, 1, '#3a3532'); o(2, 4, 6, 1, '#6e6660');
+        o(7, 2, 1, 1, '#f2c45a'); o(8, 1, 1, 1, '#e08a50');
         break;
       case 'resting':
         o(2, 6, 3, 1, '#3a6ea8'); o(4, 5); o(3, 4, 2, 1, '#3a6ea8');

@@ -9,6 +9,7 @@
  */
 import type { Citizen } from '../citizens/types';
 import { NEEDS, POLICY, TIME } from '../config/balance';
+import { housingStatus, settlementCapacity, waterCapacity } from '../economy';
 import type { SimulationState, TickContext } from '../core/types';
 import {
   LABOUR_POLICY,
@@ -54,6 +55,12 @@ export interface SettlementStats {
   readonly averageEnergy: number;
   readonly averageHappiness: number;
   readonly explored: number;
+  /** Citizens living in houses / in the communal hall. */
+  readonly housed: number;
+  readonly unhoused: number;
+  /** People the water supply supports. */
+  readonly water: number;
+  readonly storageCapacity: Readonly<Stockpile>;
 }
 
 export interface GovernanceReport {
@@ -78,6 +85,9 @@ export function currentBucket(c: Citizen): WorkforceBucket {
   if (a.phase === 'done') return 'idle';
   switch (a.kind) {
     case 'work':
+    case 'haul':
+    case 'build':
+    case 'operate':
       return a.category ? LABOUR_POLICY[a.category] : 'idle';
     case 'explore':
       return LABOUR_POLICY.exploration;
@@ -93,6 +103,9 @@ export function currentBucket(c: Citizen): WorkforceBucket {
 function optionBucket(o: CandidateOption): WorkforceBucket {
   switch (o.plan.kind) {
     case 'work':
+    case 'haul':
+    case 'build':
+    case 'operate':
       return o.plan.category ? LABOUR_POLICY[o.plan.category] : 'idle';
     case 'explore':
       return LABOUR_POLICY.exploration;
@@ -130,14 +143,14 @@ export function currentWorkforce(state: SimulationState): Workforce {
 /** Food one citizen eats per day at the current hunger rate. */
 export const FOOD_PER_CITIZEN_PER_DAY = (NEEDS.HUNGER_PER_TICK * TIME.TICKS_PER_DAY) / NEEDS.FOOD_SATIATION;
 
-export function settlementStats(state: SimulationState, explored: number): SettlementStats {
+export function settlementStats(state: SimulationState, explored: number, analysis?: TickContext['services']['analysis']): SettlementStats {
   const settlement = state.settlements[0];
   const pop = state.citizens.length;
   const avg = (f: (c: Citizen) => number): number => (pop === 0 ? 0 : state.citizens.reduce((n, c) => n + f(c), 0) / pop);
   const food = settlement?.stockpile.food ?? 0;
   return {
     population: pop,
-    stockpile: settlement ? { ...settlement.stockpile } : { food: 0, wood: 0, stone: 0 },
+    stockpile: settlement ? { ...settlement.stockpile } : { food: 0, wood: 0, stone: 0, tools: 0 },
     foodDays: pop === 0 ? Infinity : food / (pop * FOOD_PER_CITIZEN_PER_DAY),
     yesterday: settlement?.ledger.yesterday
       ? { produced: { ...settlement.ledger.yesterday.produced }, consumed: { ...settlement.ledger.yesterday.consumed } }
@@ -146,6 +159,10 @@ export function settlementStats(state: SimulationState, explored: number): Settl
     averageEnergy: avg((c) => c.energy),
     averageHappiness: avg((c) => c.happiness),
     explored,
+    housed: settlement ? housingStatus(state, settlement.id).housed : 0,
+    unhoused: settlement ? housingStatus(state, settlement.id).unhoused : 0,
+    water: settlement && analysis ? waterCapacity(state, settlement.id, analysis) : Infinity,
+    storageCapacity: settlement ? settlementCapacity(state, settlement.id) : { food: 0, wood: 0, stone: 0, tools: 0 },
   };
 }
 
@@ -172,6 +189,24 @@ export function policyWarnings(
   }
   if (shares[PolicyId.ResourceGathering] < POLICY.NEGLECT_SHARE) {
     warnings.push({ severity: 'warning', message: 'Little timber or stone is being gathered, and the frontier stays unexplored.' });
+  }
+  if (shares[PolicyId.HousingConstruction] < POLICY.NEGLECT_SHARE) {
+    warnings.push({ severity: 'warning', message: 'Construction is neglected: few or no new buildings will go up, and repairs stall.' });
+  }
+  if (stats.population > stats.water) {
+    warnings.push({
+      severity: 'warning',
+      message: `Water supports ${stats.water} of ${stats.population} citizens. Wells are needed (Infrastructure).`,
+    });
+  }
+  if (stats.unhoused > 0 && stats.housed > 0 && shares[PolicyId.HousingConstruction] < POLICY.NEGLECT_SHARE) {
+    warnings.push({ severity: 'info', message: `${stats.unhoused} citizens still sleep in the communal hall.` });
+  }
+  for (const good of ['food', 'wood', 'stone'] as const) {
+    const cap = stats.storageCapacity[good];
+    if (cap > 0 && stats.stockpile[good] >= cap * 0.95) {
+      warnings.push({ severity: 'info', message: `${good[0]?.toUpperCase()}${good.slice(1)} stores are full; more is wasted until storage is built.` });
+    }
   }
   if (workforce.projected.idle / pop > 0.4) {
     warnings.push({
@@ -204,7 +239,7 @@ export function policyAdoption(state: SimulationState): number {
 export function buildGovernanceReport(ctx: TickContext, explored: number): GovernanceReport {
   const { state } = ctx;
   const workforce = { current: currentWorkforce(state), projected: projectWorkforce(ctx) };
-  const stats = settlementStats(state, explored);
+  const stats = settlementStats(state, explored, ctx.services.analysis);
   const adoption = policyAdoption(state);
   return {
     policies: describePolicyEntries(state.policies),

@@ -1,4 +1,6 @@
-import type { Building } from '../buildings';
+import type { Building, BuildingType } from '../buildings';
+import type { PathNetwork } from '../infrastructure';
+import type { PlanningState } from '../planning/state';
 import type { Citizen } from '../citizens/types';
 import type { PathService } from '../pathfinding';
 import type { PolicyId, PolicyState, PresetId } from '../policies';
@@ -30,7 +32,11 @@ export interface SimulationState {
   readonly policies: PolicyState;
   /** 1 = tile has been seen by a citizen. */
   readonly explored: Uint8Array;
-  /** Bumped whenever terrain, resources or exploration change; renderers diff on it. */
+  /** Foot traffic and footpath/road levels per tile. */
+  readonly roads: PathNetwork;
+  /** The settlement planner's latest assessment and history. */
+  readonly planning: PlanningState;
+  /** Bumped whenever terrain, resources, exploration or paths change; renderers diff on it. */
   mapRevision: number;
   nextEntityId: number;
 }
@@ -38,6 +44,14 @@ export interface SimulationState {
 /** Engine services that are not part of saved state (caches, scratch buffers). */
 export interface SimServices {
   readonly paths: PathService;
+  /** Static terrain analysis computed once at start. */
+  readonly analysis: WorldAnalysis;
+}
+
+/** Derived, unchanging facts about the map (recomputable from the world). */
+export interface WorldAnalysis {
+  /** 4-neighbour tiles to the nearest fresh water (65535 = none). */
+  readonly freshWaterDistance: Uint16Array;
 }
 
 export interface TickContext {
@@ -72,6 +86,9 @@ export interface SimSnapshot {
   readonly mapRevision: number;
   /** Fraction of the map explored, 0..1. */
   readonly explored: number;
+  /** Operating buildings and active projects (full detail: Simulation.getDevelopmentReport). */
+  readonly buildings: number;
+  readonly projects: number;
 }
 
 export interface SimEvents {
@@ -83,4 +100,10 @@ export interface SimEvents {
   citizenDied: { id: number; name: string; cause: 'starvation' | 'exhaustion' };
   /** A policy changed. */
   policyChanged: { values: Readonly<Record<PolicyId, number>>; presetId: PresetId | null };
+  /** The settlement planner decided to build something. */
+  buildingPlanned: { id: number; type: BuildingType; x: number; y: number; reason: string };
+  /** A building finished construction and is now operating. */
+  buildingCompleted: { id: number; type: BuildingType };
+  /** A newcomer joined the settlement. */
+  citizenArrived: { id: number; name: string };
 }

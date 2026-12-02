@@ -1,0 +1,294 @@
+/**
+ * Construction module: turns planned buildings into real ones.
+ *
+ *   planned ──(materials available)──▶ site_reserved ──▶ supplying ──▶ constructing ──▶ complete ──▶ operating
+ *
+ * - A planned building waits until the settlement has its *entire* material
+ *   bill free in storage. Only then is the site staked out (footprint stamped
+ *   into the occupancy grid) and the bill reserved. Construction never starts
+ *   on materials the settlement doesn't have.
+ * - Haul jobs move reserved materials, one load at a time, from storage to the
+ *   site. Every unit is carried by a citizen.
+ * - Once everything has been delivered, build jobs (one per builder slot)
+ *   accumulate labour until the building is complete.
+ * - Completion applies effects (housing, storage, jobs) and the building
+ *   starts operating.
+ * - Operating buildings decay; below REPAIR_BELOW a repair job is opened that
+ *   reuses the same pipeline (reserve → haul → work) while the building keeps
+ *   working.
+ */
+import {
+  BUILDING_DEFS,
+  BuildingStage,
+  findAccessTile,
+  fullyDelivered,
+  newConstruction,
+  outstanding,
+  stampFootprint,
+  type Building,
+  type ConstructionState,
+} from '../buildings';
+import type { Citizen } from '../citizens/types';
+import { CONSTRUCTION, SETTLERS, TIME } from '../config/balance';
+import type { SimSystem, SimulationState, TickContext } from '../core/types';
+import { assignHousing, availableGood } from '../economy';
+import { logPlanning } from '../planning/state';
+import { ALL_GOODS } from '../resources';
+import { recordUse, returnGoods } from '../settlements';
+import { postJob, removeOpenTasksFor, type WorkTask } from '../tasks';
+import { TERRAIN_INFO, type Terrain } from '../world/terrain';
+import { isWalkable } from '../world/WorldMap';
+
+/** Planned projects that can't get their materials within this time are dropped (the planner may retry). */
+export const PLAN_EXPIRY_TICKS = TIME.TICKS_PER_DAY * 8;
+
+/** Can the footprint still be built on (nothing has moved in since planning)? */
+export function siteStillFree(state: SimulationState, b: Building): boolean {
+  const { world, occupancy } = state;
+  for (let y = b.y; y < b.y + b.height; y++) {
+    for (let x = b.x; x < b.x + b.width; x++) {
+      if (x < 0 || y < 0 || x >= world.width || y >= world.height) return false;
+      const i = y * world.width + x;
+      if (occupancy[i] !== 0) return false;
+      if (!TERRAIN_INFO[world.terrain[i] as Terrain].walkable) return false;
+      if (world.resource[i] !== 0) return false;
+    }
+  }
+  return true;
+}
+
+/** True when the full bill of materials is free in storage. */
+export function canReserve(state: SimulationState, b: Building): boolean {
+  const c = b.construction;
+  if (!c) return false;
+  return ALL_GOODS.every((g) => availableGood(state, b.settlementId, g) >= c.required[g]);
+}
+
+/**
+ * Site reservation: stakes out the footprint and reserves the whole bill of
+ * materials. Returns false (changing nothing) if either is impossible.
+ */
+export function reserveSite(state: SimulationState, b: Building): boolean {
+  const c = b.construction;
+  if (!c || b.stage !== BuildingStage.Planned) return false;
+  if (!siteStillFree(state, b) || !canReserve(state, b)) return false;
+  const { world, occupancy } = state;
+  stampFootprint(occupancy, world.width, world.height, b);
+  const access = findAccessTile(b, (x, y) => isWalkable(world, x, y), occupancy, world.width);
+  if (!access) {
+    // Would be sealed in: undo.
+    for (let y = b.y; y < b.y + b.height; y++) for (let x = b.x; x < b.x + b.width; x++) occupancy[y * world.width + x] = 0;
+    return false;
+  }
+  b.access = access;
+  for (const g of ALL_GOODS) c.reserved[g] = c.required[g];
+  b.stage = BuildingStage.SiteReserved;
+  return true;
+}
+
+/** Drops a building record (planned projects only hold no footprint, so nothing else to undo). */
+function cancelPlanned(state: SimulationState, b: Building): void {
+  const i = state.buildings.indexOf(b);
+  if (i >= 0) state.buildings.splice(i, 1);
+  removeOpenTasksFor(state.board, b.id);
+}
+
+/** Re-reserves anything lost (e.g. a hauler died carrying it) from free stock. */
+function topUpReservation(state: SimulationState, b: Building, c: ConstructionState): void {
+  for (const g of ALL_GOODS) {
+    const short = c.required[g] - c.delivered[g] - c.inTransit[g] - c.reserved[g];
+    if (short <= 0) continue;
+    c.reserved[g] += Math.min(short, availableGood(state, b.settlementId, g));
+  }
+}
+
+function labourOf(b: Building): 'construction' | 'infrastructure' {
+  return BUILDING_DEFS[b.type].labour;
+}
+
+function siteTasks(state: SimulationState, b: Building, kind: WorkTask['kind']): WorkTask[] {
+  return state.board.tasks.filter((t) => t.buildingId === b.id && t.kind === kind);
+}
+
+/** Keeps enough haul jobs open to move the reserved materials (capped per site). */
+function postHaulJobs(state: SimulationState, b: Building, c: ConstructionState, tick: number): void {
+  if (!b.access) return;
+  const hauls = siteTasks(state, b, 'haul');
+  const toCarry = outstanding(c);
+  for (const g of ALL_GOODS) {
+    const carryable = Math.min(toCarry[g], c.reserved[g]);
+    const wanted = Math.ceil(carryable / SETTLERS.CARRY_CAPACITY);
+    let have = hauls.filter((t) => t.kind === 'haul' && t.good === g).length;
+    while (have < wanted && hauls.length < CONSTRUCTION.HAULERS_PER_SITE) {
+      const task = postJob(
+        state.board,
+        {
+          kind: 'haul',
+          category: labourOf(b),
+          settlementId: b.settlementId,
+          buildingId: b.id,
+          good: g,
+          tileIndex: b.access.y * state.world.width + b.access.x,
+          x: b.access.x,
+          y: b.access.y,
+        },
+        tick,
+      );
+      hauls.push(task);
+      have++;
+    }
+  }
+}
+
+function postBuildJobs(state: SimulationState, b: Building, tick: number): void {
+  if (!b.access) return;
+  const builds = siteTasks(state, b, 'build');
+  const slots = BUILDING_DEFS[b.type].builders;
+  for (let n = builds.length; n < slots; n++) {
+    postJob(
+      state.board,
+      {
+        kind: 'build',
+        category: labourOf(b),
+        settlementId: b.settlementId,
+        buildingId: b.id,
+        tileIndex: b.access.y * state.world.width + b.access.x,
+        x: b.access.x,
+        y: b.access.y,
+      },
+      tick,
+    );
+  }
+}
+
+/** Completion: the building starts working and its effects apply. */
+function complete(ctx: TickContext, b: Building): void {
+  const { state, tick } = ctx;
+  b.stage = BuildingStage.Operating;
+  b.construction = null;
+  b.condition = 100;
+  b.completedTick = tick;
+  removeOpenTasksFor(state.board, b.id);
+  assignHousing(state, b.settlementId);
+  state.mapRevision++;
+  ctx.emit('buildingCompleted', { id: b.id, type: b.type });
+}
+
+/** Called by a builder when their work finishes the job. */
+export function finishConstructionWork(state: SimulationState, b: Building): void {
+  const c = b.construction;
+  if (!c) return;
+  if (c.kind === 'repair') {
+    b.construction = null;
+    b.condition = 100;
+    removeOpenTasksFor(state.board, b.id);
+    return;
+  }
+  b.stage = BuildingStage.Complete;
+}
+
+/**
+ * What to do with construction materials a citizen still holds when their
+ * haul ends early: 'returned' puts them back in storage (still reserved for
+ * the site); 'lost' writes them off (the citizen died).
+ */
+export function settleCargo(state: SimulationState, c: Citizen, outcome: 'returned' | 'lost'): void {
+  const { good, amount, forBuilding } = c.inventory;
+  if (forBuilding === null || good === null || amount <= 0) return;
+  const site = state.buildings.find((b) => b.id === forBuilding);
+  const settlement = state.settlements.find((s) => s.id === c.settlementId);
+  if (site?.construction) site.construction.inTransit[good] = Math.max(0, site.construction.inTransit[good] - amount);
+  if (settlement) {
+    if (outcome === 'returned') {
+      returnGoods(settlement, good, amount);
+      if (site?.construction) site.construction.reserved[good] += amount;
+    } else {
+      recordUse(settlement, good, amount);
+    }
+  }
+  c.inventory.good = null;
+  c.inventory.amount = 0;
+  c.inventory.forBuilding = null;
+}
+
+/**
+ * Advances every project: reserves sites when materials allow, keeps haul and
+ * build jobs posted, finalises completed buildings, and schedules repairs.
+ */
+export class ConstructionSystem implements SimSystem {
+  readonly id = 'construction.sites';
+
+  update(ctx: TickContext): void {
+    const { state, tick } = ctx;
+    if (tick % TIME.TICKS_PER_DAY === 0) this.decay(state);
+    if (tick % CONSTRUCTION.INTERVAL_TICKS !== 0) return;
+
+    // Oldest projects claim materials first.
+    const projects = state.buildings.filter((b) => b.construction !== null || b.stage === BuildingStage.Complete);
+    projects.sort((a, b) => a.plannedTick - b.plannedTick || a.id - b.id);
+
+    for (const b of projects) {
+      switch (b.stage) {
+        case BuildingStage.Planned: {
+          if (!siteStillFree(state, b) || tick - b.plannedTick > PLAN_EXPIRY_TICKS) {
+            cancelPlanned(state, b);
+            logPlanning(state.planning, tick, `Dropped ${BUILDING_DEFS[b.type].name.toLowerCase()} plan (site or materials unavailable)`);
+            continue;
+          }
+          if (reserveSite(state, b)) {
+            // The footprint now blocks movement: forget routes through it.
+            const tiles = new Set<number>();
+            for (let y = b.y; y < b.y + b.height; y++) for (let x = b.x; x < b.x + b.width; x++) tiles.add(y * state.world.width + x);
+            ctx.services.paths.invalidateTiles(tiles);
+            state.mapRevision++;
+          }
+          break;
+        }
+        case BuildingStage.SiteReserved:
+          b.stage = BuildingStage.Supplying;
+          this.supply(ctx, b);
+          break;
+        case BuildingStage.Supplying:
+          this.supply(ctx, b);
+          break;
+        case BuildingStage.Constructing:
+          postBuildJobs(state, b, tick);
+          break;
+        case BuildingStage.Complete:
+          complete(ctx, b);
+          break;
+        case BuildingStage.Operating:
+          // Repairs.
+          if (b.construction) this.supply(ctx, b);
+          break;
+      }
+    }
+  }
+
+  private supply(ctx: TickContext, b: Building): void {
+    const { state, tick } = ctx;
+    const c = b.construction;
+    if (!c) return;
+    topUpReservation(state, b, c);
+    if (fullyDelivered(c)) {
+      removeOpenTasksFor(state.board, b.id, (t) => t.kind === 'build');
+      if (b.stage === BuildingStage.Supplying) b.stage = BuildingStage.Constructing;
+      postBuildJobs(state, b, tick);
+      return;
+    }
+    postHaulJobs(state, b, c, tick);
+  }
+
+  /** Daily wear; opens repair jobs for worn buildings. */
+  private decay(state: SimulationState): void {
+    for (const b of state.buildings) {
+      if (b.stage !== BuildingStage.Operating) continue;
+      b.condition = Math.max(0, b.condition - CONSTRUCTION.DECAY_PER_DAY);
+      if (b.condition < CONSTRUCTION.REPAIR_BELOW && !b.construction) {
+        const def = BUILDING_DEFS[b.type];
+        b.construction = newConstruction('repair', def.maintenance, Math.round(def.buildWork * CONSTRUCTION.REPAIR_WORK_FRACTION));
+      }
+    }
+  }
+}
+

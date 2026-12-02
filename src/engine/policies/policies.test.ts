@@ -92,7 +92,9 @@ describe('priority normalisation', () => {
     const available = POLICY_DEFS.filter((d) => isPolicyAvailable(d));
     expect(sum(shares)).toBeCloseTo(1);
     for (const d of POLICY_DEFS) if (!isPolicyAvailable(d)) expect(shares[d.id]).toBe(0);
-    expect(available.map((d) => d.id).sort()).toEqual([PolicyId.FoodProduction, PolicyId.ResourceGathering].sort());
+    expect(available.map((d) => d.id).sort()).toEqual(
+      [PolicyId.FoodProduction, PolicyId.ResourceGathering, PolicyId.HousingConstruction, PolicyId.Infrastructure].sort(),
+    );
   });
 });
 
@@ -114,17 +116,19 @@ describe('policy registry', () => {
   });
 
   it('marks policies unavailable until their system ships', () => {
-    const construction = POLICY_DEFS.find((d) => d.id === PolicyId.HousingConstruction) as PolicyDef;
-    expect(isPolicyAvailable(construction)).toBe(false);
-    const withConstruction = new Set([...IMPLEMENTED_FEATURES, Feature.Construction]);
-    expect(isPolicyAvailable(construction, withConstruction)).toBe(true);
+    const commerce = POLICY_DEFS.find((d) => d.id === PolicyId.Commerce) as PolicyDef;
+    expect(isPolicyAvailable(commerce)).toBe(false);
+    const withTrade = new Set([...IMPLEMENTED_FEATURES, Feature.Trade]);
+    expect(isPolicyAvailable(commerce, withTrade)).toBe(true);
+    // Construction shipped in phase 5.
+    expect(isPolicyAvailable(POLICY_DEFS.find((d) => d.id === PolicyId.HousingConstruction) as PolicyDef)).toBe(true);
   });
 
   it('supports future policies: a new available policy simply takes a share', () => {
     const futureFeatures = new Set([...IMPLEMENTED_FEATURES, Feature.Trade]);
     const values = { ...createPolicyState().values };
     const shares = policyShares(values, futureFeatures);
-    expect(shares.commerce).toBeCloseTo(1 / 3);
+    expect(shares.commerce).toBeCloseTo(1 / 5);
     expect(targetMultipliers(values, futureFeatures).commerce).toBeCloseTo(1);
   });
 
@@ -155,7 +159,9 @@ describe('presets', () => {
     expect(state.presetId).toBe('balanced');
     applyPreset(state, 'survival');
     expect(state.presetId).toBe('survival');
-    expect(policyShares(state.values).food_production).toBeGreaterThan(0.6);
+    const shares = policyShares(state.values);
+    expect(shares.food_production).toBeGreaterThan(0.5);
+    for (const id of POLICY_IDS) if (id !== 'food_production') expect(shares[id]).toBeLessThan(shares.food_production);
     setPolicyValue(state, 'food_production', 10);
     expect(state.presetId).toBeNull();
   });

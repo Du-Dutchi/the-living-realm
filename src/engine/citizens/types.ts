@@ -1,3 +1,4 @@
+import type { LabourCategory } from '../policies/registry';
 import type { GatherCategory, Good } from '../resources';
 
 /** What a citizen is visibly doing right now (drives the status icon). */
@@ -12,6 +13,9 @@ export const Activity = {
   Depositing: 'depositing',
   Eating: 'eating',
   Resting: 'resting',
+  Constructing: 'constructing',
+  Farming: 'farming',
+  Crafting: 'crafting',
 } as const;
 export type Activity = (typeof Activity)[keyof typeof Activity];
 export const ALL_ACTIVITIES = Object.values(Activity) as readonly Activity[];
@@ -24,9 +28,12 @@ export const ACTIVITY_LABELS: Readonly<Record<Activity, string>> = {
   chopping_wood: 'Chopping trees',
   gathering_stone: 'Gathering stone',
   carrying: 'Transporting goods',
-  depositing: 'Depositing into storage',
+  depositing: 'Loading or unloading goods',
   eating: 'Eating',
   resting: 'Resting',
+  constructing: 'Constructing',
+  farming: 'Tending the fields',
+  crafting: 'Crafting tools',
 };
 
 export const WORK_ACTIVITY: Readonly<Record<GatherCategory, Activity>> = {
@@ -41,6 +48,9 @@ export const Occupation = {
   Woodcutter: 'woodcutter',
   StoneGatherer: 'stone_gatherer',
   Scout: 'scout',
+  Builder: 'builder',
+  Farmer: 'farmer',
+  Craftsman: 'craftsman',
 } as const;
 export type Occupation = (typeof Occupation)[keyof typeof Occupation];
 
@@ -50,13 +60,20 @@ export const OCCUPATION_LABELS: Readonly<Record<Occupation, string>> = {
   woodcutter: 'Woodcutter',
   stone_gatherer: 'Stone gatherer',
   scout: 'Scout',
+  builder: 'Builder',
+  farmer: 'Farmer',
+  craftsman: 'Craftsman',
 };
 
-export const OCCUPATION_FOR_CATEGORY: Readonly<Record<GatherCategory | 'exploration', Occupation>> = {
+export const OCCUPATION_FOR_CATEGORY: Readonly<Record<LabourCategory, Occupation>> = {
   food: Occupation.Forager,
   wood: Occupation.Woodcutter,
   stone: Occupation.StoneGatherer,
   exploration: Occupation.Scout,
+  construction: Occupation.Builder,
+  infrastructure: Occupation.Builder,
+  farming: Occupation.Farmer,
+  crafting: Occupation.Craftsman,
 };
 
 /** 0..1 proficiency. Improves slowly with practice. */
@@ -65,6 +82,9 @@ export interface Skills {
   woodcutting: number;
   mining: number;
   scouting: number;
+  building: number;
+  farming: number;
+  crafting: number;
 }
 
 export const SKILL_FOR_CATEGORY: Readonly<Record<GatherCategory, keyof Skills>> = {
@@ -73,20 +93,43 @@ export const SKILL_FOR_CATEGORY: Readonly<Record<GatherCategory, keyof Skills>> 
   stone: 'mining',
 };
 
+/** Skill used for each kind of labour (hauling uses none). */
+export const SKILL_FOR_LABOUR: Readonly<Record<LabourCategory, keyof Skills>> = {
+  food: 'foraging',
+  wood: 'woodcutting',
+  stone: 'mining',
+  exploration: 'scouting',
+  construction: 'building',
+  infrastructure: 'building',
+  farming: 'farming',
+  crafting: 'crafting',
+};
+
 export interface Inventory {
   good: Good | null;
   amount: number;
   readonly capacity: number;
+  /** Construction site these goods are reserved for (hauling), else null. */
+  forBuilding: number | null;
 }
 
-export type ActionKind = 'work' | 'eat' | 'forage_eat' | 'rest' | 'explore' | 'idle';
+/**
+ * work: gather a resource and carry it to storage.
+ * haul: fetch reserved materials from storage and carry them to a site.
+ * build: a shift of labour on a construction or repair site.
+ * operate: a shift at a farm or workshop, then carry the output to storage.
+ */
+export type ActionKind = 'work' | 'haul' | 'build' | 'operate' | 'eat' | 'forage_eat' | 'rest' | 'explore' | 'idle';
 
 /**
  * Stages of an action. Travel stages follow `path`; timed stages count
  * `phaseTicks` up to a target.
  */
 export type ActionPhase =
+  | 'to_pickup'
+  | 'loading'
   | 'to_target'
+  | 'unloading'
   | 'working'
   | 'to_storage'
   | 'depositing'
@@ -98,9 +141,11 @@ export type ActionPhase =
 export interface CurrentAction {
   readonly kind: ActionKind;
   phase: ActionPhase;
-  /** Board task held (work only). */
+  /** Board task held (work, haul, build, operate). */
   taskId: number | null;
-  readonly category: GatherCategory | null;
+  readonly category: LabourCategory | null;
+  /** Building involved (site, workplace or gather base), else null. */
+  readonly buildingId: number | null;
   /** Destination tile of the current leg. */
   targetX: number;
   targetY: number;
@@ -145,6 +190,10 @@ export interface CitizenStats {
   tilesExplored: number;
   /** Times the AI changed its mind mid-activity. */
   switches: number;
+  /** Construction work points contributed. */
+  built: number;
+  /** Material units delivered to sites. */
+  delivered: number;
 }
 
 export interface Citizen {

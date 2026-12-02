@@ -29,6 +29,7 @@ export type Feature = (typeof Feature)[keyof typeof Feature];
 export const IMPLEMENTED_FEATURES: ReadonlySet<Feature> = new Set<Feature>([
   Feature.FoodGathering,
   Feature.ResourceGathering,
+  Feature.Construction,
 ]);
 
 export const PolicyId = {
@@ -60,8 +61,8 @@ export const POLICY_DEFS: readonly PolicyDef[] = [
   {
     id: PolicyId.FoodProduction,
     name: 'Food production',
-    description: 'Foraging wild food now; farming, fishing and hunting later.',
-    whenHigh: 'More foragers and a fuller larder, at the cost of timber and stone.',
+    description: 'Foraging and farming; granaries to keep the harvest. Fishing and hunting later.',
+    whenHigh: 'More foragers and farmers, new farms and granaries; a fuller larder at the cost of timber and stone.',
     whenLow: 'Stores dwindle; hunger spreads, then sickness and starvation.',
     age: HistoricalAge.Founding,
     requires: Feature.FoodGathering,
@@ -70,8 +71,8 @@ export const POLICY_DEFS: readonly PolicyDef[] = [
   {
     id: PolicyId.ResourceGathering,
     name: 'Resource gathering',
-    description: 'Felling timber, gathering stone and scouting for new resource sites.',
-    whenHigh: 'Stockpiles of wood and stone grow and new land is explored; food work slows.',
+    description: 'Felling timber, gathering stone, scouting, and the camps, quarries and workshops behind them.',
+    whenHigh: 'Wood, stone and tools pile up, lumber camps and quarries go up and new land is explored; food work slows.',
     whenLow: 'Little timber or stone for future building; the frontier stays unknown.',
     age: HistoricalAge.Founding,
     requires: Feature.ResourceGathering,
@@ -80,9 +81,9 @@ export const POLICY_DEFS: readonly PolicyDef[] = [
   {
     id: PolicyId.HousingConstruction,
     name: 'Housing & construction',
-    description: 'Raising homes, stores and workshops.',
-    whenHigh: 'The settlement grows quickly, consuming wood, stone and labour.',
-    whenLow: 'Overcrowding and a settlement that cannot grow.',
+    description: 'Planning and raising homes and stores, and hauling and building for every project.',
+    whenHigh: 'More projects at once and more builders: the settlement grows quickly, consuming wood, stone and labour.',
+    whenLow: 'Few or no new buildings; overcrowding, full stores and a settlement that cannot grow.',
     age: HistoricalAge.Founding,
     requires: Feature.Construction,
     defaultValue: 50,
@@ -110,11 +111,11 @@ export const POLICY_DEFS: readonly PolicyDef[] = [
   {
     id: PolicyId.Infrastructure,
     name: 'Infrastructure',
-    description: 'Roads, bridges, wells and drainage.',
-    whenHigh: 'Faster travel and healthier towns; heavy demand for stone.',
-    whenLow: 'Slow hauling over rough ground; rivers stay barriers.',
+    description: 'Wells today; roads, bridges and drainage later. Footpaths form on their own.',
+    whenHigh: 'Wells are dug early and kept in repair; heavy demand for stone.',
+    whenLow: 'Water runs short as the settlement grows; citizens grow unhappy.',
     age: HistoricalAge.Founding,
-    requires: Feature.Roads,
+    requires: Feature.Construction,
     defaultValue: 50,
   },
 ];
@@ -127,6 +128,14 @@ export const LABOUR_POLICY = {
   wood: PolicyId.ResourceGathering,
   stone: PolicyId.ResourceGathering,
   exploration: PolicyId.ResourceGathering,
+  /** Hauling materials to, and building, houses, stores, farms and camps. */
+  construction: PolicyId.HousingConstruction,
+  /** Hauling to and building wells (roads and bridges later). */
+  infrastructure: PolicyId.Infrastructure,
+  /** Working the fields. */
+  farming: PolicyId.FoodProduction,
+  /** Workshop crafting. */
+  crafting: PolicyId.ResourceGathering,
 } as const satisfies Record<string, PolicyId>;
 export type LabourCategory = keyof typeof LABOUR_POLICY;
 

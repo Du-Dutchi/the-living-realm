@@ -48,18 +48,21 @@
 | `core/` | ✅ | `Simulation`, `SimulationClock`, calendar, `EventBus`, seeded `Rng`, noise, shared types |
 | `config/` | ✅ | Balance constants (mirrored in BALANCE.md) |
 | `world/` | ✅ | Terrain types, `WorldMap` (structure-of-arrays tile data), seeded generator, hydrology, grid utilities, start-site scoring |
-| `settlements/` | ✅ basic | Settlement record + name generation; single capital founded at start |
-| `resources/` | 🟡 world layer | Resource types (timber, stone, iron, wild food) and placement data; harvesting later |
-| `buildings/` | 🟡 basic | Building definitions, placed buildings, occupancy grid; communal hall auto-placed. Planner later |
+| `settlements/` | ✅ basic | Settlement record + name generation; pooled stockpile, ledger, deposit/take/return helpers |
+| `resources/` | ✅ | Resource types and placement data; goods (food, wood, stone, tools) |
+| `buildings/` | ✅ | Placed buildings, life-cycle stages, construction/repair state, occupancy, door finding, capacities. Catalogue in `config/buildings.ts` |
+| `planning/` | ✅ | Settlement planner: needs (`needs.ts`), site scoring (`sites.ts`), `SettlementPlannerSystem`, development report |
+| `construction/` | ✅ | `ConstructionSystem`: reservation, haul/build jobs, completion, decay and repairs |
+| `infrastructure/` | ✅ footpaths | Traffic, footpath formation/fading, road levels (upgrade API for later), `FootpathSystem` |
 | `citizens/` | ✅ | Citizen entity, settler generation, `NeedsSystem`, `CitizenActionSystem` (movement, work, carry, deposit, eat, rest, explore, idle), `CitizenView` |
 | `ai/` | ✅ | Utility scoring (`evaluateOptions`), commitment/reassessment/survival triggers, decision records (`CitizenAISystem`) |
 | `tasks/` | ✅ | Task board with single-holder reservations, unreachable cooldowns, `TaskPlannerSystem` |
 | `policies/` | ✅ | Data-driven policy registry (ages, required features), normalisation, presets, eased effective weights (`PolicySystem`) |
 | `pathfinding/` | ✅ | A* (`Pathfinder`), `PathService` with LRU cache and per-tick search budget |
 | `exploration/` | 🟡 basic | Explored grid, reveal, frontier fraction, scout target selection |
-| `economy/` | ⬜ | Production chains, consumption, trade, treasury |
-| `logistics/` | ⬜ | Stockpiles, hauling, roads |
-| `population/` | ⬜ | Births, ageing, deaths, migration |
+| `economy/` | 🟡 | Reservations and available stock, store selection, capacities, housing and water, tools, farm yield, `ProductionSystem` (operate jobs, tool wear). Trade and treasury later |
+| `logistics/` | ⬜ | Per-building inventories and carting between stores |
+| `population/` | 🟡 | `ImmigrationSystem` (newcomers when beds, food and mood allow). Births, ageing later |
 | `wellbeing/` | ⬜ | Health and happiness |
 | `technology/` | ⬜ | Knowledge and unlocks |
 | `events/` | ⬜ | Seasonal and random world events |
@@ -153,7 +156,47 @@ sliders (0–100) ──normalise over available──▶ shares (Σ = 1)
   - **Warnings:** dynamic consequences.
 - **Ledger** — `depositGoods` and `consumeGoods` record production and consumption; `LedgerSystem` closes each day's books.
 
-Tick order is now: `PolicySystem → NeedsSystem → TaskPlannerSystem → CitizenAISystem → CitizenActionSystem → LedgerSystem`.
+Tick order in Phase 4 was `PolicySystem → NeedsSystem → TaskPlannerSystem → CitizenAISystem → CitizenActionSystem → LedgerSystem`; Phase 5 inserts the planner, construction, production, footpath and immigration systems (see below).
+
+## Settlement planning and construction (Phase 5)
+
+### Systems, in tick order
+
+`PolicySystem → NeedsSystem → SettlementPlannerSystem → ConstructionSystem → ProductionSystem → TaskPlannerSystem → CitizenAISystem → CitizenActionSystem → FootpathSystem → ImmigrationSystem → LedgerSystem`
+
+- **SettlementPlannerSystem** (every 100 ticks):
+  1. `assessNeeds` produces raw needs.
+  2. `prioritise` sets priority = urgency × effective policy weight.
+  3. If there are fewer active projects than `projectLimit(construction weight)`, it plans the best need on `chooseSite`'s top site, as a `planned` building with no footprint yet.
+  4. It records every need, with its blocker, in `state.planning`.
+- **ConstructionSystem** (every 10 ticks, oldest project first):
+  - `planned`: reserve the site (stamp the footprint, find the door, reserve the full bill) only when every material is free. Otherwise wait. Drop the plan after 8 days or if the site became unusable.
+  - `supplying`: top up any lost reservation and keep haul jobs open, one per load and at most 3 per site.
+  - `constructing`: once everything is delivered, keep build jobs open, one per builder slot.
+  - `complete`: apply effects (`assignHousing`, `buildingCompleted` event) and start operating.
+  - Daily: wear; open a repair `ConstructionState` below `REPAIR_BELOW`.
+- **ProductionSystem** keeps operate jobs at farms and workshops (none when policy ignores them) and wears tools out daily. Lumber camps and quarries are gather bases handled by the `TaskPlannerSystem` (tasks within their radius, tagged with the base).
+- **FootpathSystem** decays traffic and promotes or demotes footpaths. `CitizenActionSystem` records a step whenever a citizen enters a tile.
+
+### Material accounting
+
+`ConstructionState` holds `required`, `delivered`, `inTransit` and `reserved` per good. Reserved goods stay in the settlement stockpile, and `availableGood` = stockpile − Σ reserved. Loading moves goods from the stockpile and reserved into inTransit, using `takeGoods`, which isn't counted as consumption. Unloading moves inTransit to delivered and records the use in the ledger.
+- An interrupted hauler's cargo is returned to the stockpile and stays reserved.
+- A dead hauler's cargo is written off, and the site re-reserves from free stock.
+
+Tests assert that reserved never exceeds the stockpile.
+
+### Tasks and AI
+
+`WorkTask` is a union of `gather | haul | build | operate`. `evaluateOptions` scores each with `scoreWork`. The demand factor comes from stock targets for gathering, from the project's planner priority (or wear) for construction, from food demand for farms and from tool coverage for workshops. All four kinds are committed trips. The action phases are `to_pickup → loading → to_target → unloading` for hauling, `to_target → working` for building, and `to_target → working → to_storage → depositing` for gathering and operating.
+
+### Pathfinding with footpaths
+
+The grid's entry cost is terrain cost × `FOOTPATHS.COST_FACTOR[level]`, and `PathGrid.minCost` scales the octile heuristic so it stays admissible. Cached routes expire after `CACHE_MAX_AGE_TICKS`, so they can drift onto new footpaths; footpath changes don't flush the cache. Reserving a footprint calls `invalidateTiles`, which drops only the routes crossing it.
+
+### Rendering
+
+`BuildingRenderer` keeps one image (`building-<type>`, procedurally painted in `tiles/buildings.ts`) plus one Graphics overlay per building. It redraws only when stage, progress (2 % steps), deliveries or wear change. A footpath tilemap layer sits between terrain and resource overlays and is diffed on `mapRevision`.
 
 ## Key decisions
 
@@ -177,13 +220,22 @@ Tick order is now: `PolicySystem → NeedsSystem → TaskPlannerSystem → Citiz
 18. **Relative, not absolute, policy.** Sliders are normalised so they express emphasis, not headcounts. The multiplier scale (even split = 1) keeps the AI's absolute score ranges, and therefore the balance against needs and idling, stable as policies are added across ages.
 19. **Unavailable policies are excluded from normalisation** rather than silently absorbing share, so the player's real levers always sum to 100 %.
 20. **Projection reuses the live scoring function** instead of a separate model, so the panel's forecast and real behaviour can't disagree.
+21. **The planner proposes; the construction system disposes.** Planning stores intent only (no footprint, no goods). Commitment happens all at once when the materials exist, so a plan never blocks land or hoards stock it can't use.
+22. **Pooled storage with physical drop-off points.** Goods are carried to and from real buildings, but count against one settlement stockpile. That gives physical hauling and capacity now, without the inventory-routing problem; per-building inventories come with logistics.
+23. **Needs count projects in progress**, so the planner reacts to shortages exactly once. A hard project limit from policy and one plan per pass stop runaway building.
+24. **Footpaths are an emergent cost layer, not a construction**, so they need no planner. Road levels above footpath are reserved for the Infrastructure system, and the decay logic never touches them.
+25. **Cache expiry instead of flushing.** Cost changes are spread across route refreshes, which keeps the cache hit rate high while still letting traffic follow new paths.
 
 ## Known limitations
 
-- No births, homes beyond the hall, construction, farming or hauling between stockpiles yet.
+- No births or ageing yet; growth is by immigration only.
+- Storage is pooled: goods are dropped at the nearest store, but there's no carting between stores, and a workshop draws inputs from the pool without fetching them.
+- The planner never demolishes or relocates. A dropped plan is retried only when the need comes back.
+- Footpaths never become roads yet (the level and upgrade API exist).
+- Farm work is a generic shift; there are no planting/harvest cycles or crop types.
 - Exploration is limited to a 48-tile radius around home; there are no discoveries or events yet.
 - Path cache entries aren't invalidated when forest is cleared (paths stay valid, just slightly suboptimal).
-- Happiness is computed and shown but doesn't affect behaviour yet.
+- Happiness affects only immigration so far (not work speed or behaviour).
 - Citizens at the hall door overlap visually.
 - Rivers are one tile wide with no bank autotiling; large rivers don't widen yet.
 - Resources are static (no harvesting/regrowth yet). No fish resource yet.

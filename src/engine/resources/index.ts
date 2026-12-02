@@ -5,8 +5,8 @@
  * resource physically exists on a tile with a finite amount; harvesting will
  * deplete it and some resources (timber, wild food) will regrow.
  *
- * Still to come: stockpiled goods (logs, planks, food types), harvesting,
- * depletion and regrowth.
+ * Goods (food, wood, stone, tools) are what citizens carry and storage holds.
+ * Still to come: finer goods (logs, planks, food types) and regrowth.
  */
 
 export const ResourceType = {
@@ -31,24 +31,31 @@ export const Good = {
   Food: 'food',
   Wood: 'wood',
   Stone: 'stone',
+  /** Crafted in workshops; speeds up all physical work. */
+  Tools: 'tools',
 } as const;
 export type Good = (typeof Good)[keyof typeof Good];
-export const ALL_GOODS: readonly Good[] = [Good.Food, Good.Wood, Good.Stone];
+export const ALL_GOODS: readonly Good[] = [Good.Food, Good.Wood, Good.Stone, Good.Tools];
 
 export const GOOD_NAMES: Readonly<Record<Good, string>> = {
   food: 'Food',
   wood: 'Wood',
   stone: 'Stone',
+  tools: 'Tools',
 };
 
 export type Stockpile = Record<Good, number>;
 
 export function emptyStockpile(): Stockpile {
-  return { food: 0, wood: 0, stone: 0 };
+  return { food: 0, wood: 0, stone: 0, tools: 0 };
 }
 
+/** A partial bill of goods (construction cost, upkeep, storage capacity). */
+export type GoodAmounts = Partial<Readonly<Record<Good, number>>>;
+
 /** Gathering categories map a world resource to the good it yields. */
-export type GatherCategory = Good;
+export type GatherCategory = 'food' | 'wood' | 'stone';
+export const GATHER_CATEGORIES: readonly GatherCategory[] = ['food', 'wood', 'stone'];
 
 export const RESOURCE_FOR_CATEGORY: Readonly<Record<GatherCategory, ResourceType>> = {
   food: ResourceType.WildFood,

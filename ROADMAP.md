@@ -48,25 +48,34 @@ Phases are ordered; scope inside each will be refined as we go.
 - [x] Presets: Survival, Balanced development, Economic growth, Expansion, Security
 - [x] Daily production/consumption ledger
 
-## Phase 4.5 — Growth (unlocks the Housing & construction policy)
-- [ ] Autonomous building planner + construction (houses, stockpile, woodcutter, gatherer, farm), consuming wood/stone and labour
-- [ ] Population: births, ageing, death, immigration
-- [ ] Health and happiness
-- [ ] Management panels (policies, ledger, population)
+## Phase 5 — Settlement planning and construction ✅ (v0.5.0)
+- [x] Building catalogue: hall, house, farm, lumber camp, quarry, warehouse, well, granary, workshop
+- [x] Settlement planner: needs assessment, policy weighting, multi-criteria organic site selection, project limits
+- [x] Construction life cycle with material reservation, physical hauling, builder shifts, completion and operation
+- [x] Construction visuals and progress; Development panel
+- [x] Maintenance and repairs
+- [x] Farms (fertility, seasons), workshops and tools, gathering bases, capacity-limited storage
+- [x] Housing, water and happiness effects; immigration
+- [x] Organic footpaths from traffic (road levels ready)
 
-## Phase 5 — Economy and logistics
-- [ ] Production chains, workshops, tools
-- [ ] Haulers, roads emerging from traffic
-- [ ] Seasons affecting farming and needs (winter fuel)
+## Phase 5.5 — Growth and wellbeing
+- [ ] Births, ageing, households and emigration
+- [ ] Health (disease, diet variety) and happiness with real behavioural effects
+- [ ] Planner: demolition/relocation, district zoning hints, per-settlement overrides
+
+## Phase 6 — Economy and logistics
+- [ ] Per-building inventories and carting between stores (replace pooled storage)
+- [ ] Infrastructure policy builds dirt and paved roads along footpaths; bridges
+- [ ] Longer production chains (planks, flour, bread); winter fuel
 - [ ] Economy overview and treasury/taxation
 
-## Phase 6 — The wider realm
+## Phase 7 — The wider realm
 - [ ] Fog of war, scouting, exploration
 - [ ] Expansion proposals and new settlements; inter-settlement trade
 - [ ] Technology/knowledge
 - [ ] Events: weather, fire, disease, bandits, merchants; security as a need
 
-## Phase 7 — Persistence, polish and scale
+## Phase 8 — Persistence, polish and scale
 - [ ] IndexedDB save/load with versioned migrations; autosave
 - [ ] Simulation in a Web Worker
 - [ ] Larger worlds (512²+) with tilemap chunk streaming

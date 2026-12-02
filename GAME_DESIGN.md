@@ -93,12 +93,12 @@ Six policies, each a 0–100 slider expressing **strategic emphasis**, not a wor
 
 | Policy | Steers | Status |
 |---|---|---|
-| Food production | Foraging (later farming, fishing, hunting) | Active |
-| Resource gathering | Timber, stone, and scouting for new sites | Active |
-| Housing & construction | Building homes and workshops | Unavailable until construction |
+| Food production | Foraging, farming; the planner's interest in farms and granaries | Active |
+| Resource gathering | Timber, stone, scouting, crafting; interest in camps, quarries, workshops | Active |
+| Housing & construction | How many projects run at once; hauling and building labour; interest in houses and warehouses | Active |
 | Commerce | Markets and trade | Unavailable until trade |
 | Defence | Watchmen, palisades | Unavailable until militia |
-| Infrastructure | Roads, bridges, wells | Unavailable until roads |
+| Infrastructure | Wells now (roads and bridges later) | Active |
 
 - **Relative:** the sliders normalise into percentages over the active policies, so raising one lowers the others' share. The panel shows both the slider and the resulting priority.
 - **Gradual:** a change takes about a day to work through the population. People finish the job in hand, and the AI's weights ease towards the new emphasis. The panel shows the projected workforce before the change has taken hold.
@@ -107,14 +107,56 @@ Six policies, each a 0–100 slider expressing **strategic emphasis**, not a wor
 - **Presets:** Survival, Balanced development, Economic growth, Expansion, Security. Each sets all six sliders, including those for systems not yet built, which take effect when those systems arrive.
 - **Ages:** policies belong to historical ages and depend on gameplay systems. Later ages add new policies to the same panel.
 
-## Current state (Phase 4)
+## Settlement development (autonomous)
 
-Implemented: geographic world generation, automatic founding with a communal hall, 12 autonomous settlers with needs, a utility AI with task reservations, gathering and hauling to storage, eating, resting, exploring with fog of war, and the government policy engine. The governance panel has six normalised sliders, presets, current and projected workforce, statistics and warnings. There's also a citizen inspector with reasoning, status icons, a smooth camera, a minimap, the tile inspector and the HUD.
+The player never places buildings. The settlement plans and builds for itself, steered only by policy.
+
+**Needs drive plans.**
+- Citizens sleeping in the hall want houses.
+- Short food stores want farms; a full larder wants a granary.
+- Nearly full timber and stone stores want a warehouse.
+- More people than the water supports want a well.
+- High timber or stone demand wants a lumber camp or quarry.
+- A lack of tools wants a workshop.
+
+Each need gets an urgency, and the planner ranks them by urgency × the weight of the policy behind that building. Needs count buildings already planned or under way, so a shortage is never answered twice. The Housing & construction policy sets how many projects run at once (none if it is ignored).
+
+**Sites grow organically.** Homes gather around the hall and wells, granaries beside the farms, and camps at the forest edge, while quarries keep away from homes. Buildings leave lanes between them (fields may touch), avoid flood-prone riverbanks and steep hills, and keep their doors reachable. Scoring is continuous and slightly jittered, so no two villages look the same and none sit on a grid.
+
+**Building is physical.**
+- A project starts only once the settlement can reserve its whole bill of materials.
+- Citizens then carry every log and stone from storage to the site, and builders work shifts until it is done.
+- The player watches the stakes go in, material piles grow, and scaffolding rise with the building inside it.
+- Buildings wear out, and repairs go through the same reserve → haul → build steps.
+
+**Effects.**
+- Houses: beds, and a happier household.
+- Farms: food, following soil and season.
+- Granaries and warehouses: storage. Full stores waste the surplus and stop gathering.
+- Wells: water. A water shortage makes everyone unhappy.
+- Lumber camps and quarries: nearer drop-off points and better yields.
+- Workshops: tools, which make all work faster.
+- Free beds, spare food and content people attract newcomers, closing the growth loop.
+
+**Paths emerge.** Every footstep wears the ground. Well-trodden routes become footpaths, which are quicker to walk and so attract more traffic, while forgotten ones grow over. Later the Infrastructure policy will upgrade busy footpaths into dirt and paved roads.
+
+## Current state (Phase 5)
+
+Implemented:
+- Geographic world generation, and automatic founding with a communal hall.
+- Autonomous settlers with needs and skills, and a utility AI with task reservations.
+- Gathering, hauling, building, farming and crafting.
+- Exploring with fog of war.
+- The government policy engine.
+- The autonomous settlement planner, and the full construction life cycle with physical material delivery.
+- Production, tools, housing, water, repairs, immigration and organic footpaths.
+- Panels: governance (policies and development), the citizen inspector with reasoning, the tile inspector, the minimap and the HUD.
 
 ## Open design questions
 
 - Policy granularity: realm-wide vs per-settlement policies (leaning: realm-wide defaults with per-settlement overrides).
 - Win/lose conditions vs. sandbox: likely sandbox with optional goals/scenarios.
 - How visible the utility AI's reasoning should be in normal play (the inspector currently shows the full factor breakdown — great for debugging, maybe too much for players).
-- Whether surplus goods should spoil or cost upkeep, so stockpiling has a downside.
+- Whether surplus goods should spoil or cost upkeep, so stockpiling has a downside. (Partly answered: storage now has capacity, and the surplus is wasted.)
+- Should the player ever be able to *veto* a planned project (still not placing buildings), or is policy the only lever?
 - Scale target: how many citizens before needing the worker + LOD simulation.

@@ -1,0 +1,188 @@
+import type Phaser from 'phaser';
+import { ALL_BUILDING_TYPES, ALL_GOODS, constructionProgress, type Building, type Simulation } from '../../engine';
+import { TILE_SIZE } from '../palette';
+import { buildingTextureKey, createBuildingCanvas } from '../tiles/buildings';
+
+interface BuildingSprite {
+  image: Phaser.GameObjects.Image;
+  /** Site markings, material piles, scaffolding and progress bar. */
+  overlay: Phaser.GameObjects.Graphics;
+  /** Last drawn state; redraw only when it changes. */
+  key: string;
+}
+
+const PILE_COLOURS: Record<string, number> = { wood: 0x8a5a2a, stone: 0xb5b0a8, food: 0xc0394a, tools: 0x6e6660 };
+
+/**
+ * Draws every building through its life cycle (read-only):
+ * - planned:        dashed survey outline;
+ * - site reserved / supplying: staked, roped site with material piles growing as goods arrive;
+ * - constructing:   scaffolding, the building rising from the ground with labour;
+ * - operating:      the finished building, darkened as it wears, with a repair bar when under repair.
+ * A progress bar shows overall progress (materials then labour) for any active job.
+ */
+export class BuildingRenderer {
+  private readonly sprites = new Map<number, BuildingSprite>();
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly simulation: Simulation,
+  ) {
+    for (const type of ALL_BUILDING_TYPES) {
+      const key = buildingTextureKey(type);
+      if (!scene.textures.exists(key)) scene.textures.addCanvas(key, createBuildingCanvas(type));
+    }
+  }
+
+  update(): void {
+    const alive = new Set<number>();
+    for (const b of this.simulation.state.buildings) {
+      alive.add(b.id);
+      const sprite = this.sprites.get(b.id) ?? this.create(b);
+      const key = stateKey(b);
+      if (key === sprite.key) continue;
+      sprite.key = key;
+      this.redraw(b, sprite);
+    }
+    for (const [id, sprite] of this.sprites) {
+      if (alive.has(id)) continue;
+      sprite.image.destroy();
+      sprite.overlay.destroy();
+      this.sprites.delete(id);
+    }
+  }
+
+  private create(b: Building): BuildingSprite {
+    const image = this.scene.add
+      .image(b.x * TILE_SIZE, b.y * TILE_SIZE, buildingTextureKey(b.type))
+      .setOrigin(0, 0)
+      .setDepth(5);
+    const overlay = this.scene.add.graphics().setDepth(6);
+    const sprite = { image, overlay, key: '' };
+    this.sprites.set(b.id, sprite);
+    return sprite;
+  }
+
+  private redraw(b: Building, sprite: BuildingSprite): void {
+    const { image, overlay: g } = sprite;
+    const x = b.x * TILE_SIZE;
+    const y = b.y * TILE_SIZE;
+    const w = b.width * TILE_SIZE;
+    const h = b.height * TILE_SIZE;
+    const job = b.construction;
+    g.clear();
+
+    switch (b.stage) {
+      case 'planned': {
+        image.setVisible(false);
+        // Survey: dashed outline.
+        g.fillStyle(0xfff4d6, 0.9);
+        for (let d = 0; d < w; d += 4) {
+          g.fillRect(x + d, y, 2, 1);
+          g.fillRect(x + d, y + h - 1, 2, 1);
+        }
+        for (let d = 0; d < h; d += 4) {
+          g.fillRect(x, y + d, 1, 2);
+          g.fillRect(x + w - 1, y + d, 1, 2);
+        }
+        return;
+      }
+      case 'site_reserved':
+      case 'supplying': {
+        image.setVisible(false);
+        // Cleared ground, stakes at the corners and a rope between them.
+        g.fillStyle(0x8f7a50, 0.55);
+        g.fillRect(x + 1, y + 1, w - 2, h - 2);
+        g.lineStyle(1, 0xd8c49a, 0.9);
+        g.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+        g.fillStyle(0x5a3a22, 1);
+        for (const [sx, sy] of [
+          [x, y],
+          [x + w - 3, y],
+          [x, y + h - 3],
+          [x + w - 3, y + h - 3],
+        ] as const) {
+          g.fillRect(sx, sy, 3, 3);
+        }
+        if (job) this.drawPiles(g, x, y, w, h, job.required, job.delivered);
+        break;
+      }
+      case 'constructing':
+      case 'complete': {
+        // The building rises with labour; scaffolding around it.
+        const labour = job ? Math.min(1, job.work / Math.max(1, job.workRequired)) : 1;
+        const shown = Math.max(2, Math.round(h * labour));
+        image.setVisible(true).setCrop(0, h - shown, w, shown).setAlpha(0.9).clearTint();
+        g.fillStyle(0x8f7a50, 0.45);
+        g.fillRect(x + 1, y + 1, w - 2, h - shown);
+        g.lineStyle(1, 0x7a4f1c, 1);
+        for (let d = 2; d < w; d += 7) g.lineBetween(x + d + 0.5, y + 1, x + d + 0.5, y + h - 1);
+        for (let d = 4; d < h; d += 6) g.lineBetween(x + 1, y + d + 0.5, x + w - 1, y + d + 0.5);
+        break;
+      }
+      case 'operating': {
+        image.setVisible(true).setCrop().setAlpha(1);
+        // Wear shows as darkening below half condition.
+        const wear = Math.max(0, 50 - b.condition) / 50;
+        if (wear > 0) {
+          const v = Math.round(255 * (1 - 0.45 * wear));
+          image.setTint((v << 16) | (v << 8) | v);
+        } else {
+          image.clearTint();
+        }
+        if (b.condition <= 0) {
+          g.lineStyle(1, 0xc0394a, 0.9);
+          g.lineBetween(x + 2, y + 2, x + w - 2, y + h - 2);
+          g.lineBetween(x + w - 2, y + 2, x + 2, y + h - 2);
+        }
+        break;
+      }
+    }
+
+    if (job) this.drawProgressBar(g, x, y, w, constructionProgress(job), job.kind === 'repair');
+  }
+
+  /** Small piles of each material, filled as it arrives. */
+  private drawPiles(
+    g: Phaser.GameObjects.Graphics,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    required: Record<string, number>,
+    delivered: Record<string, number>,
+  ): void {
+    let px = x + 4;
+    const py = y + h - 6;
+    for (const good of ALL_GOODS) {
+      const need = required[good] ?? 0;
+      if (need <= 0) continue;
+      const have = Math.min(need, delivered[good] ?? 0);
+      const blocks = Math.ceil((have / need) * 6);
+      g.fillStyle(0x2a1d12, 0.5);
+      g.fillRect(px - 1, py - 1, 8, 5);
+      g.fillStyle(PILE_COLOURS[good] ?? 0xffffff, 1);
+      for (let n = 0; n < blocks; n++) g.fillRect(px + (n % 3) * 2 + (n >= 3 ? 1 : 0), py + (n >= 3 ? -2 : 1), 2, 2);
+      px += 10;
+      if (px > x + w - 8) break;
+    }
+  }
+
+  private drawProgressBar(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, progress: number, repair: boolean): void {
+    const barW = Math.max(12, w - 4);
+    const bx = x + (w - barW) / 2;
+    const by = y - 4;
+    g.fillStyle(0x1a120a, 0.85);
+    g.fillRect(bx - 1, by - 1, barW + 2, 4);
+    g.fillStyle(repair ? 0x3a6ea8 : 0xd4a645, 1);
+    g.fillRect(bx, by, Math.max(1, Math.round(barW * progress)), 2);
+  }
+}
+
+/** What determines the drawing: stage, progress in 2 % steps, materials, wear. */
+function stateKey(b: Building): string {
+  const job = b.construction;
+  const progress = job ? Math.round(constructionProgress(job) * 50) : -1;
+  const materials = job ? ALL_GOODS.map((g) => Math.floor(job.delivered[g])).join('.') : '';
+  return `${b.stage}|${progress}|${materials}|${Math.round(b.condition / 5)}`;
+}

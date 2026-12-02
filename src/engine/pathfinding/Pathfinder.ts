@@ -5,8 +5,10 @@ import { MinHeap } from '../world/grid';
 export interface PathGrid {
   readonly width: number;
   readonly height: number;
-  /** Cost to enter tile `i`. Must be ≥ 1 or Infinity. */
+  /** Cost to enter tile `i`. Must be ≥ minCost (default 1) or Infinity. */
   cost(i: number): number;
+  /** Lowest finite entry cost (scales the heuristic so it stays admissible). */
+  readonly minCost?: number;
 }
 
 const DIRS: ReadonlyArray<readonly [number, number]> = [
@@ -23,7 +25,7 @@ const DIRS: ReadonlyArray<readonly [number, number]> = [
 /**
  * A* on the tile grid, 8-directional with no corner cutting (a diagonal step
  * needs both orthogonal neighbours passable). Step cost = entry cost of the
- * destination tile × 1 or √2. Octile heuristic (admissible: min tile cost 1).
+ * destination tile × 1 or √2. Octile heuristic × grid.minCost (admissible).
  *
  * Scratch buffers are allocated once and invalidated with a search stamp, so
  * repeated searches allocate nothing but the returned path.
@@ -71,11 +73,12 @@ export class Pathfinder {
 
     const gx = goal % width;
     const gy = (goal - gx) / width;
+    const hScale = this.grid.minCost ?? 1;
     const h = (i: number): number => {
       const x = i % width;
       const dx = Math.abs(x - gx);
       const dy = Math.abs((i - x) / width - gy);
-      return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
+      return (Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy)) * hScale;
     };
 
     this.g[start] = 0;

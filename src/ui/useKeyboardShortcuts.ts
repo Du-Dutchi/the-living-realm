@@ -5,7 +5,7 @@ import { useGameStore } from '../state/gameStore';
 
 /**
  * Global hotkeys: Space pause, 1–4 speed, H / Home return to the settlement,
- * Esc close the inspector, F centre on the observed citizen, G toggle the governance panel.
+ * Esc close the inspector, F centre on the observed citizen, G policies, B development.
  */
 export function useKeyboardShortcuts(session: GameSession): void {
   useEffect(() => {
@@ -24,7 +24,11 @@ export function useKeyboardShortcuts(session: GameSession): void {
         return;
       }
       if (e.code === 'KeyG') {
-        useGameStore.getState().toggleGovernance();
+        useGameStore.getState().toggleGovernanceTab('policies');
+        return;
+      }
+      if (e.code === 'KeyB') {
+        useGameStore.getState().toggleGovernanceTab('development');
         return;
       }
       if (e.code === 'Escape') {

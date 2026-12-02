@@ -44,6 +44,10 @@ See ARCHITECTURE.md for detail. The rules that must never be broken:
 - **Never path-find per frame.** Request a path once per journey leg through `ctx.services.paths` (cached + budgeted), handle `deferred` by waiting a tick, and `unreachable` by giving up/cooling down the task.
 - **World changes go through `harvestTile`** (or a similar helper) that bumps `state.mapRevision`; renderers rely on it to refresh.
 - **Selection is observation only.** No UI path may move or command an individual citizen.
+- **The player never places buildings.** Every building comes from the settlement planner (`planning/`) and goes through the construction life cycle. Never start construction without reserving the full bill of materials through `reserveSite`. Materials move only in citizens' hands (haul tasks). New building types are entries in `config/buildings.ts`.
+- **Needs must count projects in progress** (planned and under construction), so the planner never answers the same shortage twice.
+- **Stock that is reserved is not available.** Use `availableGood` (stockpile minus reservations) whenever deciding whether goods can be used.
+- **Footprint changes invalidate routes through them** (`paths.invalidateTiles`); cost-only changes such as footpaths rely on cache expiry.
 - **Policies are data.** Add or change policies in `policies/registry.ts` (`POLICY_DEFS`, `LABOUR_POLICY`); gate them on a `Feature` and flip it on in `IMPLEMENTED_FEATURES` only when the system exists. The AI must read `state.policies.effective` (eased), never raw slider values, so changes stay gradual. Normalise over available policies only.
 
 ## Coding standards

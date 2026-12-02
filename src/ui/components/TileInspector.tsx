@@ -43,6 +43,22 @@ export function TileInspector() {
             <dd>Fresh</dd>
           </>
         )}
+        {tile.building && (
+          <>
+            <dt>Structure</dt>
+            <dd>
+              {tile.building.name} — {tile.building.status}
+            </dd>
+          </>
+        )}
+        {(tile.path || tile.traffic >= 1) && (
+          <>
+            <dt>Path</dt>
+            <dd>
+              {tile.path ?? 'None yet'} (traffic {tile.traffic})
+            </dd>
+          </>
+        )}
       </dl>
     </aside>
   );

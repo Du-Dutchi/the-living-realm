@@ -1,5 +1,5 @@
 /** Public surface of the simulation engine. Hosts import from here only. */
-export { Simulation, type SimulationOptions } from './core/Simulation';
+export { Simulation, type SimulationOptions, type TileDetails } from './core/Simulation';
 export { SIM_SPEEDS, isSimSpeed, type SimSpeed } from './core/SimulationClock';
 export { tickToCalendar, formatCalendar, type CalendarDate } from './core/calendar';
 export type { SimSnapshot, SimulationState, SimEvents } from './core/types';
@@ -8,7 +8,20 @@ export { Terrain, TERRAIN_INFO, TERRAIN_COUNT, ALL_TERRAINS } from './world/terr
 export type { WorldMap, TilePoint, TileInfo } from './world/WorldMap';
 export type { StartSite, StartSiteCriteria } from './world/StartSite';
 export { ResourceType, RESOURCE_INFO, Good, ALL_GOODS, GOOD_NAMES, type Stockpile } from './resources';
-export { BuildingType, BUILDING_DEFS, buildingCentre, type Building } from './buildings';
+export {
+  ALL_BUILDING_TYPES,
+  BUILDING_DEFS,
+  BuildingStage,
+  BuildingType,
+  STAGE_LABELS,
+  buildingCentre,
+  constructionProgress,
+  type Building,
+  type BuildingDef,
+} from './buildings';
+export { PathLevel, PATH_LEVEL_NAMES } from './infrastructure';
+export type { DevelopmentNeed } from './planning';
+export type { BuildingCount, DevelopmentReport, ProjectView } from './planning/report';
 export {
   Activity,
   ALL_ACTIVITIES,

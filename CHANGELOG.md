@@ -4,6 +4,47 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-02 — Phase 5: Autonomous settlement planning and construction
+
+### Added
+- Building catalogue (`config/buildings.ts`): communal hall, house, farm, lumber camp, stone quarry, warehouse, well, granary and workshop. Each defines footprint, construction cost (materials), labour, builder slots, workforce, storage, beds, water, production, terrain requirements, the policy behind it, cluster affinities and repair materials.
+- Settlement planner (`planning/`). Every half day it assesses needs (housing, food, water, storage, timber and stone demand, tools), weights them by government policy, and plans the top one on the best site, never more than the construction policy's project limit. Sites are scored on terrain, nearby resources, clustering, distance, free space, flood and slope risk, and infrastructure. Accessibility is a hard requirement. A random jitter breaks near-ties, so layouts grow organically rather than on a grid.
+- Construction life cycle (`construction/`): planned → site reserved → supplying → constructing → complete → operating. A site is reserved only when its full bill of materials can be reserved. Haulers physically carry every unit from storage to the site, and builders work in shifts once everything has arrived.
+- Construction visuals: survey outline, staked site with material piles, scaffolding with the building rising as labour goes in, and progress bars.
+- Maintenance: buildings wear daily. Below 60 % condition a repair job reserves, hauls and builds through the same pipeline.
+- Production (`economy/`):
+  - Farms: yield follows fertility and season.
+  - Workshops: wood and stone into tools.
+  - Tools: speed up all work, and wear out.
+  - Lumber camps and quarries: gathering bases with nearer drop-off and a yield bonus.
+  - Storage is capacity-limited, and pooled across all stores.
+- Housing and water. Citizens move into houses, and having a house adds happiness. Water capacity comes from natural fresh water plus wells; a shortage lowers happiness.
+- Immigration (`population/`): a newcomer arrives when there are free beds, at least 5 days of food and content citizens.
+- Organic footpaths (`infrastructure/`). Foot traffic wears tiles into footpaths that are cheaper to walk, so routes reinforce themselves. Unused paths fade. The layer has dirt-road and paved-road levels ready for the Infrastructure system.
+- A Development tab in the governance panel (B), showing ranked needs with reasons and blockers, projects with progress, buildings, capacities, newcomers and the planner log. The tile inspector shows the structure and path on each tile, the minimap shows footprints and paths, and the top bar shows tools.
+- 26 tests covering:
+  - the building catalogue;
+  - site validity and spacing;
+  - each need trigger;
+  - no reservation without materials;
+  - the full staged life cycle with physical delivery;
+  - reservation invariants and over-building limits;
+  - repairs;
+  - policy gating and ordering;
+  - footpath formation, fade, preference and upgrades;
+  - a 25-day autonomous development run;
+  - determinism.
+
+### Changed
+- The Housing & construction and Infrastructure policies are now available. Construction steers the project limit and hauling/building labour, and Infrastructure steers wells.
+- Tasks are a tagged union (`gather` / `haul` / `build` / `operate`), and the utility AI scores all of them with the same factor model. Construction demand comes from each project's planner priority.
+- Gathering demand rises with materials still needed by planned projects, and falls to zero when storage is full.
+- Path costs include footpaths (A*'s heuristic is scaled by the cheapest road factor). Cached routes expire after 2 days so they can follow new paths. New footprints invalidate only the routes through them.
+- Citizens gained building, farming and crafting skills, the Builder, Farmer and Craftsman occupations, and Constructing, Farming and Crafting activities with icons.
+
+### Removed
+- `Building.constructed` (replaced by `stage`); the standalone communal hall painter (now part of the building art).
+
 ## [0.4.0] — 2026-12-02 — Phase 4: Government policy
 
 ### Added

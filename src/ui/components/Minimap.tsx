@@ -1,5 +1,6 @@
 import { useEffect, useRef, type PointerEvent } from 'react';
-import { buildingCentre, type WorldMap } from '../../engine';
+import type { PathNetwork } from '../../engine/infrastructure';
+import type { WorldMap } from '../../engine';
 import { useGameStore } from '../../state/gameStore';
 import { useGameSession } from '../../app/GameSession';
 import { COLOURS, RESOURCE_MINIMAP_COLOURS, TERRAIN_COLOURS } from '../../game/palette';
@@ -16,8 +17,10 @@ const FOG_SHADE = 0.4;
 /** Minimum ms between terrain repaints as the world changes. */
 const REPAINT_INTERVAL_MS = 1000;
 
-/** One pixel per tile; repainted (throttled) when resources deplete or land is explored. */
-function paintTerrain(canvas: HTMLCanvasElement, world: WorldMap, explored: Uint8Array): void {
+const PATH_RGB: [number, number, number] = [168, 136, 90];
+
+/** One pixel per tile; repainted (throttled) when resources deplete, paths form or land is explored. */
+function paintTerrain(canvas: HTMLCanvasElement, world: WorldMap, explored: Uint8Array, roads: PathNetwork): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const image = ctx.createImageData(world.width, world.height);
@@ -27,7 +30,10 @@ function paintTerrain(canvas: HTMLCanvasElement, world: WorldMap, explored: Uint
   for (const [key, c] of Object.entries(RESOURCE_MINIMAP_COLOURS)) if (c) resourceRgb.set(Number(key), hexToRgb(c));
 
   for (let i = 0; i < world.width * world.height; i++) {
-    const rgb = resourceRgb.get(world.resource[i] ?? 0) ?? terrainRgb.get(world.terrain[i] ?? 0) ?? [0, 0, 0];
+    const rgb =
+      (roads.level[i] ?? 0) > 0
+        ? PATH_RGB
+        : (resourceRgb.get(world.resource[i] ?? 0) ?? terrainRgb.get(world.terrain[i] ?? 0) ?? [0, 0, 0]);
     // Subtle relief shading so hills read on the minimap.
     const shade = (0.85 + 0.3 * (world.elevation[i] ?? 0.5)) * (explored[i] === 1 ? 1 : FOG_SHADE);
     image.data[i * 4] = Math.min(255, rgb[0] * shade);
@@ -40,7 +46,7 @@ function paintTerrain(canvas: HTMLCanvasElement, world: WorldMap, explored: Uint
 
 export function Minimap() {
   const session = useGameSession();
-  const { world, buildings, explored, citizens } = session.simulation.state;
+  const { world, buildings, explored, citizens, roads } = session.simulation.state;
   const terrainRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const draggingRef = useRef(false);
@@ -53,9 +59,9 @@ export function Minimap() {
     const now = performance.now();
     const last = lastPaint.current;
     if (last.revision === mapRevision || (last.revision >= 0 && now - last.at < REPAINT_INTERVAL_MS)) return;
-    if (terrainRef.current) paintTerrain(terrainRef.current, world, explored);
+    if (terrainRef.current) paintTerrain(terrainRef.current, world, explored, roads);
     lastPaint.current = { revision: mapRevision, at: now };
-  }, [world, explored, mapRevision, tick]);
+  }, [world, explored, roads, mapRevision, tick]);
 
   // Citizens move; refresh their dots with each snapshot.
   useEffect(() => redrawOverlay.current(), [tick]);
@@ -68,13 +74,23 @@ export function Minimap() {
     const scale = DISPLAY_SIZE / Math.max(world.width, world.height);
     const draw = (): void => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      // Footprints: solid when operating, outlined while planned or being built.
       for (const b of buildings) {
-        const c = buildingCentre(b);
-        ctx.fillStyle = COLOURS.minimapSettlement;
-        ctx.fillRect(c.x * scale - 3, c.y * scale - 3, 6, 6);
-        ctx.strokeStyle = '#2a1d12';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(c.x * scale - 3.5, c.y * scale - 3.5, 7, 7);
+        const x = b.x * scale;
+        const y = b.y * scale;
+        const w = Math.max(2, b.width * scale);
+        const h = Math.max(2, b.height * scale);
+        if (b.stage === 'operating') {
+          ctx.fillStyle = b.type === 'communal_hall' ? COLOURS.minimapSettlement : '#e0b070';
+          ctx.fillRect(x, y, w, h);
+          ctx.strokeStyle = '#2a1d12';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x - 0.5, y - 0.5, w + 1, h + 1);
+        } else {
+          ctx.strokeStyle = '#fff4d6';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x, y, w, h);
+        }
       }
       ctx.fillStyle = '#fff4d6';
       for (const c of citizens) ctx.fillRect(c.x * scale - 1, c.y * scale - 1, 2, 2);

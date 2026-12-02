@@ -4,6 +4,8 @@
  * Each option a citizen could take is scored as a product of factors:
  *
  *   work    = WORK_BASE × policy × demand × needs × skill × urgency × accessibility × availability × occupation
+ *             (gathering, hauling materials, building, farming and crafting all use this form;
+ *              for construction jobs `demand` comes from the project's planner priority)
  *   explore = EXPLORE_BASE × policy × frontier × skill × needs ÷ (1 + other scouts)
  *   eat     = curve(hunger)          (+ SURVIVAL_OVERRIDE when critical)
  *   rest    = curve(fatigue)         (+ SURVIVAL_OVERRIDE when critical)
@@ -21,17 +23,28 @@
  * REASSESS_INTERVAL ticks, and the current activity's score gets a
  * COMMITMENT_BONUS so citizens don't flip between near-equal options.
  */
+import { BUILDING_DEFS, fullyDelivered, type Building } from '../buildings';
 import {
   abandonAction,
   beginAction,
+  dropOffPoint,
+  foodPoint,
   homePoint,
   isActive,
   storagePoint,
   tileOf,
   type ActionPlan,
 } from '../citizens/actions';
-import { SKILL_FOR_CATEGORY, type Citizen, type DecisionRecord, type ScoredOption } from '../citizens/types';
-import { AI, NEEDS, WORK } from '../config/balance';
+import {
+  OCCUPATION_FOR_CATEGORY,
+  SKILL_FOR_CATEGORY,
+  SKILL_FOR_LABOUR,
+  type Citizen,
+  type DecisionRecord,
+  type ScoredOption,
+} from '../citizens/types';
+import { AI, CONSTRUCTION, NEEDS, PRODUCTION, WORK } from '../config/balance';
+import { canCraft, nearestStore, pendingMaterialNeeds, settlementCapacity } from '../economy';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { frontierFraction, pickExploreTarget } from '../exploration';
 import { labourWeight, type LabourCategory } from '../policies';
@@ -53,8 +66,10 @@ function octile(a: TilePoint, b: TilePoint): number {
   return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
 }
 
+const TASK_KINDS: ReadonlySet<string> = new Set(['work', 'haul', 'build', 'operate']);
+
 export function actionKey(kind: string, taskId?: number | null): string {
-  return kind === 'work' ? `work:${taskId ?? '?'}` : kind;
+  return TASK_KINDS.has(kind) ? `${kind}:${taskId ?? '?'}` : kind;
 }
 
 export function hungerScore(hunger: number): number {
@@ -69,20 +84,41 @@ export function fatigueScore(energy: number): number {
   return 0.15 + Math.pow(t, 1.5);
 }
 
-/** Desired stock level for a good, used to turn stockpiles into demand. */
+/**
+ * Desired stock level for a good, used to turn stockpiles into demand.
+ * Materials for projects still waiting on them raise the target, so planned
+ * buildings pull gatherers towards what they need.
+ */
 function stockTarget(state: SimulationState, category: GatherCategory, settlementId: number): number {
   if (category === 'food') {
     const pop = state.citizens.filter((c) => c.settlementId === settlementId).length;
     return Math.max(1, pop * WORK.FOOD_TARGET_PER_CITIZEN);
   }
-  return category === 'wood' ? WORK.WOOD_TARGET : WORK.STONE_TARGET;
+  const pending = pendingMaterialNeeds(state, settlementId)[category];
+  return (category === 'wood' ? WORK.WOOD_TARGET : WORK.STONE_TARGET) + pending;
 }
 
-/** DEMAND_FLOOR (surplus) … 1.2 (empty). */
+/** 0 when the stores for it are full; otherwise DEMAND_FLOOR (surplus) … 1.2 (empty). */
 export function demandFactor(state: SimulationState, category: GatherCategory, settlementId: number): number {
   const settlement = state.settlements.find((s) => s.id === settlementId);
   const stock = settlement?.stockpile[category] ?? 0;
+  if (stock >= settlementCapacity(state, settlementId)[category]) return 0;
   return clamp(1.2 - stock / stockTarget(state, category, settlementId), AI.DEMAND_FLOOR, 1.2);
+}
+
+/** Demand for tools: high when citizens lack them, 0 when stores are full. */
+export function toolDemand(state: SimulationState, settlementId: number): number {
+  const settlement = state.settlements.find((s) => s.id === settlementId);
+  const pop = state.citizens.filter((c) => c.settlementId === settlementId).length;
+  if (!settlement || pop === 0) return 0;
+  if (settlement.stockpile.tools >= settlementCapacity(state, settlementId).tools) return 0;
+  return clamp(1.2 - settlement.stockpile.tools / (pop * PRODUCTION.TOOLS_PER_CITIZEN), AI.DEMAND_FLOOR, 1.2);
+}
+
+/** Construction "demand": a project's planner priority (repairs: how worn the building is). */
+export function projectDemand(b: Building): number {
+  const pressure = b.construction?.kind === 'repair' ? 1 - b.condition / 100 + 0.4 : b.priority;
+  return CONSTRUCTION.DEMAND_MIN + (CONSTRUCTION.DEMAND_MAX - CONSTRUCTION.DEMAND_MIN) * clamp(pressure, 0, 1);
 }
 
 /**
@@ -196,13 +232,13 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
     const critical = c.hunger >= NEEDS.CRITICAL_HUNGER;
     const override = critical ? AI.SURVIVAL_OVERRIDE : 0;
     const hasStock = (settlement?.stockpile.food ?? 0) >= 1;
-    if (hasStock && storage) {
+    if (hasStock && foodPoint(state, c)) {
       options.push({
         key: 'eat',
-        label: 'Eat from communal storage',
+        label: 'Eat from the food stores',
         score: hunger + override,
         factors: { hunger: round(c.hunger), need: round(hunger), critical: critical ? 1 : 0 },
-        plan: { kind: 'eat', label: 'Eat at the communal hall', score: hunger + override },
+        plan: { kind: 'eat', label: 'Eat at the food stores', score: hunger + override },
         critical,
       });
     } else {
@@ -227,12 +263,14 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
   if (fatigue > 0 && home) {
     const critical = c.energy <= NEEDS.CRITICAL_ENERGY;
     const score = fatigue + (critical ? AI.SURVIVAL_OVERRIDE : 0);
+    const where = state.buildings.find((b) => b.id === c.homeId);
+    const place = where && where.type !== 'communal_hall' ? 'Rest at home' : 'Rest in the communal hall';
     options.push({
       key: 'rest',
-      label: 'Rest in the communal hall',
+      label: place,
       score,
       factors: { energy: round(c.energy), need: round(fatigue), critical: critical ? 1 : 0 },
-      plan: { kind: 'rest', label: 'Rest at the communal hall', score },
+      plan: { kind: 'rest', label: place, score },
       critical,
     });
   }
@@ -244,29 +282,99 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
       if (task.reservedBy !== null && task.reservedBy !== c.id) continue; // reserved by someone else
       const policy = weightOf(task.category);
       if (policy <= 0) continue;
-      const amount = state.world.resourceAmount[task.tileIndex] as number;
-      if (state.world.resource[task.tileIndex] !== RESOURCE_FOR_CATEGORY[task.category] || amount <= 0) continue;
-
       const site = { x: task.x, y: task.y };
-      const skillLevel = c.skills[SKILL_FOR_CATEGORY[task.category]];
-      const tripTiles = octile(here, site) + octile(site, storage);
-      const { score, factors } = scoreWork({
-        policy,
-        demand: demandFactor(state, task.category, c.settlementId),
-        needs: staminaFactor(c, tripTiles, WORK.WORK_TICKS[task.category] / (0.6 + 0.8 * skillLevel)),
-        skillLevel,
-        waitedTicks: tick - task.createdTick,
-        tripTiles,
-        amount,
-        yieldPerTrip: WORK.YIELD[task.category],
-        sameOccupation: c.occupation === occupationFor(task.category),
-      });
+      const building = task.buildingId === null ? undefined : state.buildings.find((b) => b.id === task.buildingId);
+      const common = { policy, waitedTicks: tick - task.createdTick, sameOccupation: c.occupation === OCCUPATION_FOR_CATEGORY[task.category] };
+      let inputs: WorkScoreInputs | null = null;
+      let verb = '';
+      let kind: ActionPlan['kind'] = 'work';
+
+      switch (task.kind) {
+        case 'gather': {
+          const amount = state.world.resourceAmount[task.tileIndex] as number;
+          if (state.world.resource[task.tileIndex] !== RESOURCE_FOR_CATEGORY[task.category] || amount <= 0) continue;
+          const drop = dropOffPoint(state, c.settlementId, site, task.category) ?? storage;
+          const skillLevel = c.skills[SKILL_FOR_CATEGORY[task.category]];
+          const tripTiles = octile(here, site) + octile(site, drop);
+          inputs = {
+            ...common,
+            demand: demandFactor(state, task.category, c.settlementId),
+            needs: staminaFactor(c, tripTiles, WORK.WORK_TICKS[task.category] / (0.6 + 0.8 * skillLevel)),
+            skillLevel,
+            tripTiles,
+            amount,
+            yieldPerTrip: WORK.YIELD[task.category],
+          };
+          verb = WORK_VERB[task.category] + (building ? ` (${BUILDING_DEFS[building.type].name.toLowerCase()})` : '');
+          break;
+        }
+        case 'haul': {
+          if (!building?.construction || !building.access) continue;
+          const store = nearestStore(state, c.settlementId, building.access, task.good);
+          if (!store?.access) continue;
+          const tripTiles = octile(here, store.access) + octile(store.access, building.access);
+          inputs = {
+            ...common,
+            demand: projectDemand(building),
+            needs: staminaFactor(c, tripTiles, CONSTRUCTION.LOAD_TICKS + CONSTRUCTION.UNLOAD_TICKS),
+            skillLevel: 0.5,
+            tripTiles,
+            amount: 1,
+            yieldPerTrip: 1,
+          };
+          kind = 'haul';
+          verb = `Haul ${task.good} to the ${BUILDING_DEFS[building.type].name.toLowerCase()} site`;
+          break;
+        }
+        case 'build': {
+          if (!building?.construction || !fullyDelivered(building.construction)) continue;
+          const skillLevel = c.skills.building;
+          const tripTiles = octile(here, site);
+          inputs = {
+            ...common,
+            demand: projectDemand(building),
+            needs: staminaFactor(c, tripTiles, CONSTRUCTION.BUILD_SHIFT_TICKS),
+            skillLevel,
+            tripTiles,
+            amount: 1,
+            yieldPerTrip: 1,
+          };
+          kind = 'build';
+          verb = `${building.construction.kind === 'repair' ? 'Repair' : 'Build'} the ${BUILDING_DEFS[building.type].name.toLowerCase()}`;
+          break;
+        }
+        case 'operate': {
+          if (!building) continue;
+          const production = BUILDING_DEFS[building.type].production;
+          if (!production || (production.kind !== 'farm' && production.kind !== 'craft')) continue;
+          const output = production.kind === 'farm' ? 'food' : production.output;
+          if (production.kind === 'craft' && !canCraft(state, building)) continue;
+          const drop = dropOffPoint(state, c.settlementId, site, output) ?? storage;
+          const skillLevel = c.skills[SKILL_FOR_LABOUR[task.category]];
+          const tripTiles = octile(here, site) + octile(site, drop);
+          inputs = {
+            ...common,
+            demand: production.kind === 'farm' ? demandFactor(state, 'food', c.settlementId) : toolDemand(state, c.settlementId),
+            needs: staminaFactor(c, tripTiles, production.workTicks / (0.6 + 0.8 * skillLevel)),
+            skillLevel,
+            tripTiles,
+            amount: 1,
+            yieldPerTrip: 1,
+          };
+          kind = 'operate';
+          verb = production.kind === 'farm' ? 'Tend the farm' : 'Craft tools at the workshop';
+          break;
+        }
+      }
+      if (!inputs) continue;
+      const { score, factors } = scoreWork(inputs);
+      const label = `${verb} at ${task.x}, ${task.y}`;
       options.push({
-        key: actionKey('work', task.id),
-        label: `${WORK_VERB[task.category]} at ${task.x}, ${task.y}`,
+        key: actionKey(kind, task.id),
+        label,
         score,
         factors,
-        plan: { kind: 'work', label: `${WORK_VERB[task.category]} at ${task.x}, ${task.y}`, score, taskId: task.id, category: task.category },
+        plan: { kind, label, score, taskId: task.id, category: task.category },
         critical: false,
       });
     }
@@ -314,10 +422,6 @@ const WORK_VERB: Readonly<Record<GatherCategory, string>> = {
   stone: 'Gather stone',
 };
 
-function occupationFor(category: GatherCategory): string {
-  return category === 'food' ? 'forager' : category === 'wood' ? 'woodcutter' : 'stone_gatherer';
-}
-
 type Trigger = 'finished' | 'critical' | 'reassess';
 
 function needsCriticalAttention(c: Citizen): boolean {
@@ -328,7 +432,7 @@ function needsCriticalAttention(c: Citizen): boolean {
   return false;
 }
 
-/** Work trips are committed; only idle, exploring and resting are reconsidered on the timer. */
+/** Work, haul, build and operate trips are committed; only idle, exploring and resting are reconsidered on the timer. */
 function isInterruptible(c: Citizen): boolean {
   return c.action.kind === 'idle' || c.action.kind === 'explore' || c.action.kind === 'rest';
 }
@@ -379,7 +483,11 @@ function record(c: Citizen, ctx: TickContext, chosen: ScoredOption, reason: stri
     chosen: chosen.label,
     score: round(chosen.score),
     reason,
-    options: options.slice(0, 6).map(({ key, label, score, factors }) => ({ key, label, score: round(score), factors })),
+    // Several slots at one site (builders, farm hands) look identical: show each once.
+    options: options
+      .filter((o, i) => options.findIndex((p) => p.label === o.label) === i)
+      .slice(0, 6)
+      .map(({ key, label, score, factors }) => ({ key, label, score: round(score), factors })),
   };
   c.lastDecision = decision;
 }

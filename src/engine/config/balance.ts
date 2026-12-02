@@ -152,7 +152,7 @@ export const SETTLERS = {
   CARRY_CAPACITY: 10,
   START_HUNGER_MAX: 25,
   START_ENERGY_MIN: 70,
-  STARTING_STOCKPILE: { food: 40, wood: 0, stone: 0 },
+  STARTING_STOCKPILE: { food: 40, wood: 0, stone: 0, tools: 0 },
 } as const;
 
 /** Needs: hunger 0 = full … 100 = starving; energy 100 = rested … 0 = exhausted. Rates per tick. */
@@ -273,4 +273,133 @@ export const PATHFINDING = {
   MAX_EXPANSIONS: 40000,
   /** Cached paths (LRU). */
   CACHE_SIZE: 256,
+  /** A cached route is recomputed after this long, so it can follow new footpaths. */
+  CACHE_MAX_AGE_TICKS: 400,
+} as const;
+
+/**
+ * Settlement planning (the autonomous development AI). Building definitions
+ * themselves live in config/buildings.ts.
+ */
+export const PLANNING = {
+  /** How often the planner reassesses development needs. */
+  INTERVAL_TICKS: 100,
+  /** Candidate sites are searched within this many tiles of the communal hall. */
+  SEARCH_RADIUS: 22,
+  /** Minimum priority (need × policy weight) worth acting on. */
+  MIN_PRIORITY: 0.15,
+  /**
+   * Projects (planned or under construction) allowed at once:
+   * round(BASE + PER_WEIGHT × construction weight), capped at MAX; none at weight ≈ 0.
+   */
+  PROJECTS_BASE: 1,
+  PROJECTS_PER_WEIGHT: 1,
+  PROJECTS_MAX: 4,
+  /** Free tiles kept between unrelated buildings (lanes; organic spacing). */
+  SITE_SPACING: 1,
+  /** Small random term so near-equal sites don't always resolve the same way. */
+  SITE_JITTER: 0.03,
+  /** Site score weights (sum to 1). */
+  SITE_WEIGHTS: {
+    terrain: 0.15,
+    resources: 0.25,
+    cluster: 0.2,
+    distance: 0.15,
+    space: 0.1,
+    risk: 0.05,
+    infrastructure: 0.1,
+  },
+  /** Tiles over which the cluster (affinity) bonus fades. */
+  CLUSTER_FALLOFF: 6,
+  /** Distance (tiles) to the hall at which the distance score halves. */
+  DISTANCE_HALF: 10,
+  /** Citizens one farm is expected to feed (drives farm demand). */
+  FARM_FEEDS: 6,
+  /** A gather base (lumber camp / quarry) is wanted once population reaches this. */
+  GATHER_BASE_MIN_POP: 8,
+  /** Resource amount within a camp's radius considered "plenty". */
+  CAMP_RESOURCE_SATURATION: 3000,
+  /** Storage fill fraction at which more storage is wanted. */
+  STORAGE_PRESSURE: 0.7,
+  /** Spare house beds the planner likes to keep for newcomers. */
+  SPARE_BEDS: 2,
+} as const;
+
+/** Construction sites and building upkeep. */
+export const CONSTRUCTION = {
+  /** Construction system refresh interval (reservations, task posting, completion). */
+  INTERVAL_TICKS: 10,
+  /** Haulers allowed per site at once. */
+  HAULERS_PER_SITE: 3,
+  LOAD_TICKS: 6,
+  UNLOAD_TICKS: 6,
+  /** Ticks a builder works before leaving (the site keeps their slot open for others). */
+  BUILD_SHIFT_TICKS: 80,
+  /** Work points per tick at building skill 0.5 (scaled 0.6×–1.4× by skill). */
+  BUILD_RATE: 1,
+  BUILD_SKILL_GAIN_PER_TICK: 0.0004,
+  /** Utility "demand" for construction work: MIN at low project priority … MAX at high. */
+  DEMAND_MIN: 0.6,
+  DEMAND_MAX: 1.2,
+  /** Building condition lost per day (100 = new). */
+  DECAY_PER_DAY: 1.5,
+  /** Repairs are scheduled below this condition. */
+  REPAIR_BELOW: 60,
+  /** Repair labour as a fraction of the original build work. */
+  REPAIR_WORK_FRACTION: 0.2,
+} as const;
+
+/**
+ * Farms, workshops and gather bases (per-building yields and shift lengths
+ * are in config/buildings.ts).
+ */
+export const PRODUCTION = {
+  /** Seasonal farm yield multipliers: spring, summer, autumn, winter. */
+  FARM_SEASON: [1.0, 1.2, 1.3, 0.4],
+  /** Farm yield = def.yield × (FERTILITY_BASE + average footprint fertility). */
+  FARM_FERTILITY_BASE: 0.5,
+  /** Work speed bonus at full tool coverage (one tool per citizen). */
+  TOOL_SPEED_BONUS: 0.25,
+  /** Fraction of tools worn out per day. */
+  TOOL_WEAR_PER_DAY: 0.03,
+  /** Tools per citizen the workshop aims for. */
+  TOOLS_PER_CITIZEN: 1,
+} as const;
+
+/** Housing, water and arrivals. */
+export const HOUSING = {
+  /** Happiness bonus for living in a proper house rather than the hall. */
+  HOUSE_HAPPINESS: 6,
+  /** Happiness penalty at a total water shortage (scaled by the shortfall). */
+  WATER_SHORTAGE_HAPPINESS: 12,
+  /** People the founding site's natural fresh water supports. */
+  NATURAL_WATER: 8,
+  /** Natural water counts only if fresh water is within this many tiles of the hall. */
+  NATURAL_WATER_DISTANCE: 10,
+} as const;
+
+export const IMMIGRATION = {
+  /** Arrivals are considered once a day, at least this many days apart. */
+  MIN_DAYS_BETWEEN: 2,
+  MIN_FOOD_DAYS: 5,
+  MIN_HAPPINESS: 45,
+  MAX_POPULATION: 80,
+} as const;
+
+/**
+ * Organic paths. Every step a citizen takes adds traffic to the tile; traffic
+ * decays daily. Busy tiles become footpaths, which are cheaper to walk, so
+ * routes reinforce themselves. Dirt roads and paved roads are later upgrades
+ * (by the Infrastructure policy), built on top of the same layer.
+ */
+export const FOOTPATHS = {
+  UPDATE_INTERVAL_TICKS: 50,
+  /** Fraction of traffic that survives one day. */
+  DAILY_RETENTION: 0.85,
+  /** Traffic at which a tile becomes a footpath… */
+  FOOTPATH_AT: 10,
+  /** …and below which an unused footpath grows over again. */
+  FOOTPATH_FADE_BELOW: 4,
+  /** Movement cost multiplier per level: none, footpath, dirt road, paved road. */
+  COST_FACTOR: [1, 0.8, 0.65, 0.5],
 } as const;

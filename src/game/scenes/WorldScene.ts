@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BuildingType, buildingCentre, type Simulation } from '../../engine';
+import { buildingCentre, type Simulation } from '../../engine';
 import { useGameStore } from '../../state/gameStore';
 import { CameraController, DEFAULT_CAMERA_SETTINGS } from '../camera/CameraController';
 import type { CameraBridge } from '../CameraBridge';
@@ -8,12 +8,13 @@ import {
   FOG_TILE_INDEX,
   TILE_MARGIN,
   TILE_SPACING,
-  createCommunalHallCanvas,
   createTilesetCanvas,
   overlayTileIndex,
+  pathTileIndex,
   terrainTileIndex,
   tileHash,
 } from '../tiles/tileset';
+import { BuildingRenderer } from './BuildingRenderer';
 import { CitizenRenderer } from './CitizenRenderer';
 
 type PanKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
@@ -34,16 +35,19 @@ export class WorldScene extends Phaser.Scene {
   private keys: PanKeys | null = null;
   private cameraController: CameraController | null = null;
   private citizens: CitizenRenderer | null = null;
+  private buildings: BuildingRenderer | null = null;
   private readonly unsubscribers: Array<() => void> = [];
   private hoveredIndex = -1;
 
   private terrainLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   private overlayLayer: Phaser.Tilemaps.TilemapLayer | null = null;
+  private pathLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   private fogLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   /** Renderer-side copies used to diff against the world on change. */
   private shownTerrain: Uint8Array | null = null;
   private shownResource: Uint8Array | null = null;
   private shownExplored: Uint8Array | null = null;
+  private shownPaths: Uint8Array | null = null;
   private shownRevision = -1;
   private sinceMapSync = 0;
 
@@ -56,9 +60,9 @@ export class WorldScene extends Phaser.Scene {
 
   create(): void {
     this.textures.addCanvas('tileset', createTilesetCanvas());
-    this.textures.addCanvas('communal-hall', createCommunalHallCanvas());
     this.createMapLayers();
-    this.drawBuildings();
+    this.buildings = new BuildingRenderer(this, this.simulation);
+    this.buildings.update();
     this.drawSettlementLabels();
     this.citizens = new CitizenRenderer(this, this.simulation);
     this.citizens.update(null);
@@ -88,37 +92,44 @@ export class WorldScene extends Phaser.Scene {
       this.sinceMapSync = 0;
       this.syncMapLayers();
     }
+    this.buildings?.update();
     this.citizens?.update(useGameStore.getState().selectedCitizenId);
   }
 
   // ── Map ────────────────────────────────────────────────────────────────
 
-  /** Terrain, resource-overlay and fog tilemaps. Phaser culls off-screen tiles. */
+  /** Terrain, footpath, resource-overlay and fog tilemaps. Phaser culls off-screen tiles. */
   private createMapLayers(): void {
-    const { world, explored } = this.simulation.state;
+    const { world, explored, roads } = this.simulation.state;
     const terrainData: number[][] = [];
+    const pathData: number[][] = [];
     const overlayData: number[][] = [];
     const fogData: number[][] = [];
     for (let y = 0; y < world.height; y++) {
       const terrainRow: number[] = [];
+      const pathRow: number[] = [];
       const overlayRow: number[] = [];
       const fogRow: number[] = [];
       for (let x = 0; x < world.width; x++) {
         const i = y * world.width + x;
         terrainRow.push(this.terrainIndexAt(i, x, y));
+        pathRow.push(pathTileIndex(roads.level[i] ?? 0, tileHash(x, y) >>> 4));
         overlayRow.push(this.overlayIndexAt(i, x, y));
         fogRow.push(explored[i] === 1 ? -1 : FOG_TILE_INDEX);
       }
       terrainData.push(terrainRow);
+      pathData.push(pathRow);
       overlayData.push(overlayRow);
       fogData.push(fogRow);
     }
     this.terrainLayer = this.makeLayer(terrainData, 0);
+    this.pathLayer = this.makeLayer(pathData, 0.5);
     this.overlayLayer = this.makeLayer(overlayData, 1);
     this.fogLayer = this.makeLayer(fogData, 30);
     this.shownTerrain = new Uint8Array(world.terrain);
     this.shownResource = new Uint8Array(world.resource);
     this.shownExplored = new Uint8Array(explored);
+    this.shownPaths = new Uint8Array(roads.level);
     this.shownRevision = this.simulation.state.mapRevision;
   }
 
@@ -139,15 +150,16 @@ export class WorldScene extends Phaser.Scene {
     return overlayTileIndex(this.simulation.state.world.resource[i] ?? 0, tileHash(x, y) >>> 2);
   }
 
-  /** Applies harvested/cleared tiles and newly explored land. Only diffs when the world changed. */
+  /** Applies harvested/cleared tiles, footpaths and newly explored land. Only diffs when the world changed. */
   private syncMapLayers(): void {
-    const { world, explored, mapRevision } = this.simulation.state;
+    const { world, explored, roads, mapRevision } = this.simulation.state;
     if (mapRevision === this.shownRevision) return;
     this.shownRevision = mapRevision;
     const shownTerrain = this.shownTerrain;
     const shownResource = this.shownResource;
     const shownExplored = this.shownExplored;
-    if (!shownTerrain || !shownResource || !shownExplored) return;
+    const shownPaths = this.shownPaths;
+    if (!shownTerrain || !shownResource || !shownExplored || !shownPaths) return;
 
     for (let i = 0; i < world.terrain.length; i++) {
       const x = i % world.width;
@@ -162,17 +174,15 @@ export class WorldScene extends Phaser.Scene {
         if (index < 0) this.overlayLayer?.removeTileAt(x, y);
         else this.overlayLayer?.putTileAt(index, x, y);
       }
+      if (roads.level[i] !== shownPaths[i]) {
+        shownPaths[i] = roads.level[i] as number;
+        const index = pathTileIndex(shownPaths[i] as number, tileHash(x, y) >>> 4);
+        if (index < 0) this.pathLayer?.removeTileAt(x, y);
+        else this.pathLayer?.putTileAt(index, x, y);
+      }
       if (explored[i] !== shownExplored[i]) {
         shownExplored[i] = explored[i] as number;
         this.fogLayer?.removeTileAt(x, y);
-      }
-    }
-  }
-
-  private drawBuildings(): void {
-    for (const b of this.simulation.state.buildings) {
-      if (b.type === BuildingType.CommunalHall) {
-        this.add.image(b.x * TILE_SIZE, b.y * TILE_SIZE, 'communal-hall').setOrigin(0, 0).setDepth(5);
       }
     }
   }
@@ -182,7 +192,7 @@ export class WorldScene extends Phaser.Scene {
       const hall = this.simulation.state.buildings.find((b) => b.settlementId === s.id);
       const top = hall ? hall.y * TILE_SIZE : s.center.y * TILE_SIZE;
       this.add
-        .text((s.center.x + 0.5) * TILE_SIZE, top - 2, s.name, {
+        .text((s.center.x + 0.5) * TILE_SIZE, top - 7, s.name, {
           fontFamily: 'ui-monospace, Consolas, monospace',
           fontSize: '11px',
           color: COLOURS.label,

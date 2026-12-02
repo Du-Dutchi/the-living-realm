@@ -6,6 +6,7 @@
  * Citizens are NEVER directly controlled by the player — behaviour comes from
  * the utility AI (src/engine/ai) weighted by policies.
  */
+import { BUILDING_DEFS } from '../config/buildings';
 import type { SimulationState } from '../core/types';
 import { GOOD_NAMES } from '../resources';
 import { getTask } from '../tasks';
@@ -50,6 +51,10 @@ export interface CitizenView {
     readonly tilesExplored: number;
     readonly switches: number;
     readonly gathered: string;
+    /** Construction work points contributed. */
+    readonly built: number;
+    /** Material units carried to building sites. */
+    readonly delivered: number;
   };
 }
 
@@ -77,7 +82,7 @@ export function describeCitizen(state: SimulationState, c: Citizen, tick: number
     speed: c.speed,
     skills: { ...c.skills },
     inventory: c.inventory.good ? `${c.inventory.amount}/${c.inventory.capacity} ${GOOD_NAMES[c.inventory.good].toLowerCase()}` : 'Empty',
-    home: home ? 'Communal Hall' : 'Homeless',
+    home: home ? `${BUILDING_DEFS[home.type].name} (${home.access?.x ?? home.x}, ${home.access?.y ?? home.y})` : 'Homeless',
     location: { x: Math.floor(c.x), y: Math.floor(c.y) },
     task: {
       label: c.action.phase === 'done' ? 'Deciding…' : c.action.label,
@@ -89,13 +94,17 @@ export function describeCitizen(state: SimulationState, c: Citizen, tick: number
     },
     decision: c.lastDecision,
     nextReassessIn:
-      c.action.kind === 'work' && c.action.phase !== 'done' ? null : Math.max(0, c.nextReassessTick - tick),
+      ['work', 'haul', 'build', 'operate'].includes(c.action.kind) && c.action.phase !== 'done'
+        ? null
+        : Math.max(0, c.nextReassessTick - tick),
     stats: {
       trips: c.stats.trips,
       mealsEaten: c.stats.mealsEaten,
       tilesExplored: c.stats.tilesExplored,
       switches: c.stats.switches,
       gathered: gathered || 'nothing yet',
+      built: Math.round(c.stats.built),
+      delivered: c.stats.delivered,
     },
   };
 }

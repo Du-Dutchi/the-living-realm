@@ -1,6 +1,7 @@
 import { POLICY_PRESETS, WORKFORCE_BUCKET_LABELS, type GovernanceReport, type Workforce, type WorkforceBucket } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
 import { useGameStore } from '../../state/gameStore';
+import { DevelopmentView } from './DevelopmentView';
 
 const BUCKET_COLOURS: Readonly<Record<WorkforceBucket, string>> = {
   food_production: '#c0394a',
@@ -57,9 +58,13 @@ function Stats({ report }: { report: GovernanceReport }) {
       <dd className={s.foodDays < 3 ? 'is-bad' : ''}>
         {Math.floor(s.stockpile.food)} ({Number.isFinite(s.foodDays) ? `${s.foodDays.toFixed(1)} days` : '—'})
       </dd>
-      <dt>Wood · Stone</dt>
+      <dt>Wood · Stone · Tools</dt>
       <dd>
-        {Math.floor(s.stockpile.wood)} · {Math.floor(s.stockpile.stone)}
+        {Math.floor(s.stockpile.wood)} · {Math.floor(s.stockpile.stone)} · {Math.floor(s.stockpile.tools)}
+      </dd>
+      <dt>Housing</dt>
+      <dd>
+        {s.housed} in houses · {s.unhoused} in the hall
       </dd>
       <dt>Yesterday</dt>
       <dd>
@@ -85,6 +90,8 @@ function Stats({ report }: { report: GovernanceReport }) {
 export function GovernancePanel() {
   const session = useGameSession();
   const open = useGameStore((s) => s.governanceOpen);
+  const tab = useGameStore((s) => s.governanceTab);
+  const setTab = useGameStore((s) => s.setGovernanceTab);
   const toggle = useGameStore((s) => s.toggleGovernance);
   // Recompute with every snapshot (≈5 Hz) and immediately after a policy change.
   useGameStore((s) => s.snapshot?.tick);
@@ -92,9 +99,48 @@ export function GovernancePanel() {
 
   if (!open) {
     return (
-      <button type="button" className="gov-toggle panel btn" onClick={toggle} title="Open governance (G)">
+      <button type="button" className="gov-toggle panel btn" onClick={toggle} title="Open governance (G / B)">
         ⚖ Governance
       </button>
+    );
+  }
+
+  const header = (
+    <div className="governance__header">
+      <div className="gov-tabs" role="tablist" aria-label="Governance views">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'policies'}
+          className={`gov-tab ${tab === 'policies' ? 'is-active' : ''}`}
+          onClick={() => setTab('policies')}
+          title="Policies (G)"
+        >
+          Policies
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'development'}
+          className={`gov-tab ${tab === 'development' ? 'is-active' : ''}`}
+          onClick={() => setTab('development')}
+          title="Settlement development (B)"
+        >
+          Development
+        </button>
+      </div>
+      <button type="button" className="btn btn--small" onClick={toggle} aria-label="Collapse governance panel" title="Collapse">
+        ▾
+      </button>
+    </div>
+  );
+
+  if (tab === 'development') {
+    return (
+      <section className="governance panel" aria-label="Settlement development">
+        {header}
+        <DevelopmentView />
+      </section>
     );
   }
 
@@ -103,12 +149,7 @@ export function GovernancePanel() {
 
   return (
     <section className="governance panel" aria-label="Governance">
-      <div className="governance__header">
-        <span className="panel__title">Governance</span>
-        <button type="button" className="btn btn--small" onClick={toggle} aria-label="Collapse governance panel" title="Collapse (G)">
-          ▾
-        </button>
-      </div>
+      {header}
 
       <div className="presets" role="group" aria-label="Policy presets">
         {POLICY_PRESETS.map((p) => (

@@ -7,9 +7,13 @@
  * requests is spread over several ticks instead of spiking one frame.
  *
  * Paths are computed once per journey leg and stored on the citizen; nothing
- * re-paths per frame.
+ * re-paths per frame. Cached routes expire after CACHE_MAX_AGE_TICKS so they
+ * pick up footpaths that formed since (costs change slowly, so this is spread
+ * out rather than clearing the whole cache at once). Building footprints
+ * invalidate just the routes through them.
  */
 import { PATHFINDING } from '../config/balance';
+import { MIN_PATH_COST_FACTOR, pathCostFactor, type PathNetwork } from '../infrastructure';
 import type { WorldMap } from '../world/WorldMap';
 import { Pathfinder, type PathGrid } from './Pathfinder';
 
@@ -22,19 +26,25 @@ export type PathResult =
   /** Over this tick's search budget; ask again next tick. */
   | { readonly status: 'deferred' };
 
-/** Walkable terrain, excluding building footprints. */
-export function createWorldGrid(world: WorldMap, occupancy: Int32Array): PathGrid {
+/** Walkable terrain, excluding building footprints; footpaths and roads are cheaper. */
+export function createWorldGrid(world: WorldMap, occupancy: Int32Array, roads?: PathNetwork): PathGrid {
   return {
     width: world.width,
     height: world.height,
-    cost: (i) => (occupancy[i] !== 0 ? Infinity : (world.moveCost[i] ?? Infinity)),
+    minCost: roads ? MIN_PATH_COST_FACTOR : 1,
+    cost: (i) => {
+      if (occupancy[i] !== 0) return Infinity;
+      const base = world.moveCost[i] ?? Infinity;
+      return roads ? base * pathCostFactor(roads, i) : base;
+    },
   };
 }
 
 export class PathService {
   private readonly pathfinder: Pathfinder;
-  private readonly cache = new Map<number, readonly number[] | null>();
+  private readonly cache = new Map<number, { readonly path: readonly number[] | null; readonly born: number }>();
   private searchesThisTick = 0;
+  private now = 0;
   /** Lifetime counters, for diagnostics and tests. */
   readonly stats = { searches: 0, cacheHits: 0, deferred: 0, unreachable: 0 };
 
@@ -42,6 +52,7 @@ export class PathService {
     private readonly grid: PathGrid,
     private readonly budgetPerTick: number = PATHFINDING.MAX_SEARCHES_PER_TICK,
     private readonly cacheSize: number = PATHFINDING.CACHE_SIZE,
+    private readonly maxAge: number = PATHFINDING.CACHE_MAX_AGE_TICKS,
   ) {
     this.pathfinder = new Pathfinder(grid);
   }
@@ -49,17 +60,18 @@ export class PathService {
   /** Call once at the start of every tick. */
   beginTick(): void {
     this.searchesThisTick = 0;
+    this.now++;
   }
 
   request(from: number, to: number): PathResult {
     const key = from * this.grid.width * this.grid.height + to;
     const cached = this.cache.get(key);
-    if (cached !== undefined) {
+    if (cached !== undefined && this.now - cached.born <= this.maxAge) {
       // Refresh LRU position.
       this.cache.delete(key);
       this.cache.set(key, cached);
       this.stats.cacheHits++;
-      return cached ? { status: 'found', path: cached } : { status: 'unreachable' };
+      return cached.path ? { status: 'found', path: cached.path } : { status: 'unreachable' };
     }
     if (this.searchesThisTick >= this.budgetPerTick) {
       this.stats.deferred++;
@@ -76,16 +88,28 @@ export class PathService {
     return { status: 'found', path };
   }
 
-  /** Drop cached paths, e.g. after terrain becomes impassable. */
+  /** Drop all cached paths (e.g. after movement costs change everywhere). */
   invalidate(): void {
     this.cache.clear();
   }
 
+  /**
+   * Drop only cached paths that pass through (or end on) any of `tiles` —
+   * e.g. a new building footprint. Unreachable results are dropped too, since
+   * the change may have opened a way.
+   */
+  invalidateTiles(tiles: ReadonlySet<number>): void {
+    for (const [key, entry] of this.cache) {
+      if (entry.path === null || entry.path.some((t) => tiles.has(t))) this.cache.delete(key);
+    }
+  }
+
   private remember(key: number, path: readonly number[] | null): void {
+    this.cache.delete(key);
     if (this.cache.size >= this.cacheSize) {
       const oldest = this.cache.keys().next();
       if (!oldest.done) this.cache.delete(oldest.value);
     }
-    this.cache.set(key, path);
+    this.cache.set(key, { path, born: this.now });
   }
 }

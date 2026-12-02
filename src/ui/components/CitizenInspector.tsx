@@ -103,11 +103,12 @@ export function CitizenInspector() {
         <dt>Skills</dt>
         <dd>
           Forage {pct(view.skills.foraging)} · Wood {pct(view.skills.woodcutting)} · Stone {pct(view.skills.mining)} · Scout{' '}
-          {pct(view.skills.scouting)}
+          {pct(view.skills.scouting)} · Build {pct(view.skills.building)} · Farm {pct(view.skills.farming)} · Craft{' '}
+          {pct(view.skills.crafting)}
         </dd>
         <dt>Record</dt>
         <dd>
-          {view.stats.trips} trips · {view.stats.gathered}
+          {view.stats.trips} trips · {view.stats.gathered} · built {view.stats.built} · hauled {view.stats.delivered}
         </dd>
       </dl>
 

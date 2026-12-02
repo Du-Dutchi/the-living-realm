@@ -22,10 +22,10 @@ Open http://localhost:5173. Add `?seed=anything` (e.g. `?seed=riverlands`) to ge
 | Mouse wheel | Zoom (towards cursor) |
 | Minimap click / drag | Travel there |
 | H / Home, or ⌂ Home button | Return to the settlement |
-| Hover a tile | Inspect its terrain, fertility, resources… |
+| Hover a tile | Inspect its terrain, fertility, resources, buildings and footpaths |
 | Click a citizen | Observe them: needs, task and reasoning (observation only) |
 | ◀ ▶ in the inspector / F / Esc | Cycle citizens / centre on them / close |
-| Governance panel (G to toggle) | Policy sliders and presets: set the realm's strategic emphasis |
+| Governance panel — G (Policies) / B (Development) | Policy sliders and presets; what the settlement plans to build and why, projects and progress |
 | Space | Pause / resume |
 | 1 · 2 · 3 · 4 | 1x · 2x · 5x · 10x speed |
 

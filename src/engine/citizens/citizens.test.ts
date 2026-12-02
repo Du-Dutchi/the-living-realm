@@ -59,9 +59,9 @@ describe('founding settlers', () => {
         expect(v).toBeGreaterThanOrEqual(0);
         expect(v).toBeLessThanOrEqual(100);
       }
-      expect(Object.keys(c.skills).sort()).toEqual(['foraging', 'mining', 'scouting', 'woodcutting']);
+      expect(Object.keys(c.skills).sort()).toEqual(['building', 'crafting', 'farming', 'foraging', 'mining', 'scouting', 'woodcutting']);
       expect(c.homeId).toBe(hall?.id);
-      expect(c.inventory).toEqual({ good: null, amount: 0, capacity: SETTLERS.CARRY_CAPACITY });
+      expect(c.inventory).toEqual({ good: null, amount: 0, capacity: SETTLERS.CARRY_CAPACITY, forBuilding: null });
       expect(c.occupation).toBe('settler');
       expect(c.action.kind).toBe('idle');
       // Arrive at the hall door.

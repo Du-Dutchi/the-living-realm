@@ -1,10 +1,16 @@
 import { CitizenAISystem } from '../ai';
 import { buildGovernanceReport, type GovernanceReport } from '../ai/governance';
-import { BuildingType, findAccessTile, placeBuilding } from '../buildings';
+import { BUILDING_DEFS, BuildingType, findAccessTile, isProject, placeBuilding } from '../buildings';
 import { CitizenActionSystem, NeedsSystem, describeCitizen, generateSettlers, type CitizenView } from '../citizens';
 import { AI, TIME } from '../config/balance';
+import { ConstructionSystem } from '../construction';
+import { ProductionSystem } from '../economy';
 import { revealAround } from '../exploration';
+import { FootpathSystem, PATH_LEVEL_NAMES, createPathNetwork, type PathLevel } from '../infrastructure';
 import { PathService, createWorldGrid } from '../pathfinding';
+import { SettlementPlannerSystem, createPlanningState } from '../planning';
+import { buildDevelopmentReport, buildingStatusText, type DevelopmentReport } from '../planning/report';
+import { ImmigrationSystem } from '../population';
 import {
   PolicySystem,
   applyPreset,
@@ -19,6 +25,8 @@ import { LedgerSystem, foundSettlement } from '../settlements';
 import { TaskPlannerSystem, createTaskBoard } from '../tasks';
 import { findStartSite } from '../world/StartSite';
 import { generateWorld } from '../world/WorldGenerator';
+import { distanceField } from '../world/grid';
+import { TERRAIN_INFO, type Terrain } from '../world/terrain';
 import { getTileInfo, isWalkable, type TileInfo } from '../world/WorldMap';
 import { tickToCalendar } from './calendar';
 import { EventBus } from './EventBus';
@@ -28,6 +36,14 @@ import type { SimEvents, SimServices, SimSnapshot, SimSystem, SimulationState, T
 
 export interface SimulationOptions {
   seed: number | string;
+}
+
+/** Tile details for the inspector: terrain data plus what people have made of it. */
+export interface TileDetails extends TileInfo {
+  readonly building: { readonly id: number; readonly name: string; readonly status: string } | null;
+  readonly path: string | null;
+  /** Recent foot traffic (decays daily). */
+  readonly traffic: number;
 }
 
 /**
@@ -53,6 +69,7 @@ export class Simulation {
     const world = generateWorld({ seed });
     const startSite = findStartSite(world);
     const occupancy = new Int32Array(world.width * world.height);
+    const roads = createPathNetwork(world.width * world.height);
     this.state = {
       seed,
       world,
@@ -64,10 +81,17 @@ export class Simulation {
       board: createTaskBoard(),
       policies: createPolicyState(),
       explored: new Uint8Array(world.width * world.height),
+      roads,
+      planning: createPlanningState(),
       mapRevision: 0,
       nextEntityId: 1,
     };
-    this.services = { paths: new PathService(createWorldGrid(world, occupancy)) };
+    this.services = {
+      paths: new PathService(createWorldGrid(world, occupancy, roads)),
+      analysis: {
+        freshWaterDistance: distanceField(world.width, world.height, (i) => TERRAIN_INFO[world.terrain[i] as Terrain].isFreshWater),
+      },
+    };
 
     // ── Founding ────────────────────────────────────────────────────────
     const capital = foundSettlement(this.state.nextEntityId++, startSite.location, this.rng);
@@ -77,7 +101,6 @@ export class Simulation {
       type: BuildingType.CommunalHall,
       settlementId: capital.id,
       centre: startSite.location,
-      constructed: true,
     });
     hall.access = findAccessTile(hall, (x, y) => isWalkable(world, x, y), occupancy, world.width);
     this.state.buildings.push(hall);
@@ -92,14 +115,21 @@ export class Simulation {
     });
     this.state.citizens.push(...settlers);
 
-    // Order matters: policy weights ease, needs change, the planner posts
-    // work, citizens decide, then act, and the books are closed.
+    // Order matters: policy weights ease, needs change, the settlement
+    // planner decides what to build, construction and production post their
+    // jobs, the task planner posts gathering, citizens decide, then act;
+    // footpaths and arrivals update, and the books are closed.
     this.systems = [
       new PolicySystem(),
       new NeedsSystem(),
+      new SettlementPlannerSystem(),
+      new ConstructionSystem(),
+      new ProductionSystem(),
       new TaskPlannerSystem(),
       new CitizenAISystem(),
       new CitizenActionSystem(),
+      new FootpathSystem(),
+      new ImmigrationSystem(),
       new LedgerSystem(),
     ];
   }
@@ -184,16 +214,35 @@ export class Simulation {
       calendar: tickToCalendar(this.clock.tick),
       population: this.state.citizens.length,
       settlementName: settlement?.name ?? 'Unnamed',
-      stockpile: settlement ? { ...settlement.stockpile } : { food: 0, wood: 0, stone: 0 },
+      stockpile: settlement ? { ...settlement.stockpile } : { food: 0, wood: 0, stone: 0, tools: 0 },
       policies: this.clonePolicies(),
       mapRevision: this.state.mapRevision,
       explored: this.exploredFraction(),
+      buildings: this.state.buildings.filter((b) => !isProject(b)).length,
+      projects: this.state.buildings.filter((b) => isProject(b) || b.construction !== null).length,
     };
   }
 
   /** Read-only query: all simulation data for one tile, or null off-map. */
-  getTileInfo(x: number, y: number): TileInfo | null {
-    return getTileInfo(this.state.world, x, y);
+  getTileInfo(x: number, y: number): TileDetails | null {
+    const info = getTileInfo(this.state.world, x, y);
+    if (!info) return null;
+    const i = y * this.state.world.width + x;
+    const id = this.state.occupancy[i] as number;
+    const planned = id === 0 ? this.state.buildings.find((b) => b.stage === 'planned' && x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height) : undefined;
+    const b = id !== 0 ? this.state.buildings.find((x2) => x2.id === id) : planned;
+    const level = this.state.roads.level[i] as PathLevel;
+    return {
+      ...info,
+      building: b ? { id: b.id, name: BUILDING_DEFS[b.type].name, status: buildingStatusText(b) } : null,
+      path: level > 0 ? PATH_LEVEL_NAMES[level] : null,
+      traffic: Math.round((this.state.roads.traffic[i] as number) * 10) / 10,
+    };
+  }
+
+  /** Everything the development panel shows: needs, projects, buildings, capacities. */
+  getDevelopmentReport(): DevelopmentReport {
+    return buildDevelopmentReport(this.state, this.services.analysis, this.clock.tick);
   }
 
   /** Everything the policy panel shows: policies, workforce, statistics, warnings. */

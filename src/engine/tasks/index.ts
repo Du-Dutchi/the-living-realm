@@ -7,20 +7,30 @@
  * the citizen leaves the site, gives up or is interrupted by a survival need;
  * the task then returns to the board for anyone (including them) to take.
  *
- * Today: gather tasks (wild food, timber, stone) posted by the planner on
- * explored tiles near storage. Later: hauling, construction, farming.
+ * Task kinds:
+ * - gather:  harvest a resource tile (wild food, timber, stone). Posted by the
+ *            TaskPlannerSystem near storage, and near lumber camps / quarries
+ *            (`buildingId` = the base, which gives a yield bonus).
+ * - haul:    carry one load of a reserved material from storage to a
+ *            construction or repair site (posted by the ConstructionSystem).
+ * - build:   one shift of labour on a site whose materials have all arrived.
+ * - operate: one shift at a farm or workshop (posted by the ProductionSystem).
  */
+import { BUILDING_DEFS, isOperational } from '../buildings';
 import { POLICY, TASKS } from '../config/balance';
 import type { SimSystem, TickContext } from '../core/types';
-import { labourWeight } from '../policies';
-import { RESOURCE_FOR_CATEGORY, type GatherCategory } from '../resources';
+import { labourWeight, type LabourCategory } from '../policies';
+import { GATHER_CATEGORIES, RESOURCE_FOR_CATEGORY, type GatherCategory, type Good } from '../resources';
 import type { TilePoint } from '../world/WorldMap';
 
-export interface WorkTask {
+export type TaskKind = 'gather' | 'haul' | 'build' | 'operate';
+
+interface TaskBase {
   readonly id: number;
-  readonly category: GatherCategory;
+  readonly kind: TaskKind;
+  readonly category: LabourCategory;
   readonly settlementId: number;
-  /** Resource tile to work. */
+  /** Where the work happens: the resource tile, or the building's door. */
   readonly tileIndex: number;
   readonly x: number;
   readonly y: number;
@@ -28,6 +38,39 @@ export interface WorkTask {
   reservedBy: number | null;
   readonly createdTick: number;
 }
+
+export interface GatherTask extends TaskBase {
+  readonly kind: 'gather';
+  readonly category: GatherCategory;
+  /** Lumber camp / quarry this task belongs to, or null for general gathering. */
+  readonly buildingId: number | null;
+}
+
+export interface HaulTask extends TaskBase {
+  readonly kind: 'haul';
+  readonly category: 'construction' | 'infrastructure';
+  /** Site to supply. */
+  readonly buildingId: number;
+  readonly good: Good;
+}
+
+export interface BuildTask extends TaskBase {
+  readonly kind: 'build';
+  readonly category: 'construction' | 'infrastructure';
+  readonly buildingId: number;
+}
+
+export interface OperateTask extends TaskBase {
+  readonly kind: 'operate';
+  readonly category: 'farming' | 'crafting';
+  readonly buildingId: number;
+}
+
+export type WorkTask = GatherTask | HaulTask | BuildTask | OperateTask;
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+/** Everything needed to post a non-gather job. */
+export type JobSpec = DistributiveOmit<HaulTask | BuildTask | OperateTask, 'id' | 'reservedBy' | 'createdTick'>;
 
 export interface TaskBoard {
   readonly tasks: WorkTask[];
@@ -44,22 +87,57 @@ export function getTask(board: TaskBoard, id: number | null): WorkTask | undefin
   return id === null ? undefined : board.tasks.find((t) => t.id === id);
 }
 
+/** Posts a gather task on a resource tile. */
 export function postTask(
   board: TaskBoard,
-  params: { category: GatherCategory; settlementId: number; tileIndex: number; x: number; y: number; tick: number },
-): WorkTask {
-  const task: WorkTask = {
+  params: {
+    category: GatherCategory;
+    settlementId: number;
+    tileIndex: number;
+    x: number;
+    y: number;
+    tick: number;
+    buildingId?: number | null;
+  },
+): GatherTask {
+  const task: GatherTask = {
     id: board.nextTaskId++,
+    kind: 'gather',
     category: params.category,
     settlementId: params.settlementId,
     tileIndex: params.tileIndex,
     x: params.x,
     y: params.y,
+    buildingId: params.buildingId ?? null,
     reservedBy: null,
     createdTick: params.tick,
   };
   board.tasks.push(task);
   return task;
+}
+
+/** Posts a haul, build or operate job. */
+export function postJob(board: TaskBoard, spec: JobSpec, tick: number): WorkTask {
+  const task = { ...spec, id: board.nextTaskId++, reservedBy: null, createdTick: tick } as WorkTask;
+  board.tasks.push(task);
+  return task;
+}
+
+export function isGatherTask(t: WorkTask | undefined): t is GatherTask {
+  return t?.kind === 'gather';
+}
+
+/** Tasks attached to a building (site, workplace or gather base). */
+export function tasksFor(board: TaskBoard, buildingId: number): WorkTask[] {
+  return board.tasks.filter((t) => t.buildingId === buildingId);
+}
+
+/** Removes every unreserved task attached to a building that `keep` doesn't want kept. */
+export function removeOpenTasksFor(board: TaskBoard, buildingId: number, keep?: (t: WorkTask) => boolean): void {
+  for (let k = board.tasks.length - 1; k >= 0; k--) {
+    const t = board.tasks[k] as WorkTask;
+    if (t.buildingId === buildingId && t.reservedBy === null && !(keep?.(t) ?? false)) board.tasks.splice(k, 1);
+  }
 }
 
 /**
@@ -95,26 +173,71 @@ export function releaseAllFor(board: TaskBoard, citizenId: number): void {
 export function markUnreachable(board: TaskBoard, taskId: number | null, tick: number): void {
   const task = getTask(board, taskId);
   if (!task) return;
-  board.cooldowns[task.tileIndex] = tick + TASKS.UNREACHABLE_COOLDOWN_TICKS;
+  if (task.kind === 'gather') board.cooldowns[task.tileIndex] = tick + TASKS.UNREACHABLE_COOLDOWN_TICKS;
   removeTask(board, taskId);
 }
 
 /**
  * How many gather tasks of a category the planner keeps posted, given the
- * effective policy weight: 0 when the policy is ignored, MAX_OPEN at an even
- * split, scaled within [PLANNER_MIN_SCALE, PLANNER_MAX_SCALE] × MAX_OPEN.
+ * effective policy weight: 0 when the policy is ignored, `base` at an even
+ * split, scaled within [PLANNER_MIN_SCALE, PLANNER_MAX_SCALE] × base.
  * Emphasised work therefore offers more (and closer) choices to citizens.
  */
-export function plannedTaskCount(category: GatherCategory, weight: number): number {
+export function plannedTaskCount(category: GatherCategory, weight: number, base: number = TASKS.MAX_OPEN[category]): number {
   if (weight <= 0.02) return 0;
   const scale = Math.min(POLICY.PLANNER_MAX_SCALE, Math.max(POLICY.PLANNER_MIN_SCALE, weight));
-  return Math.max(1, Math.round(TASKS.MAX_OPEN[category] * scale));
+  return Math.max(1, Math.round(base * scale));
+}
+
+interface GatherGroup {
+  settlementId: number;
+  category: GatherCategory;
+  /** Gather base, or null for general gathering around storage. */
+  buildingId: number | null;
+  origin: TilePoint;
+  radius: number;
+  /** Tasks kept at an even policy split. */
+  base: number;
+}
+
+/** General gathering around each settlement's storage, plus each operating gather base. */
+function gatherGroups(state: TickContext['state']): GatherGroup[] {
+  const groups: GatherGroup[] = [];
+  for (const settlement of state.settlements) {
+    const storage = state.buildings.find((b) => b.id === settlement.storageBuildingId);
+    if (!storage?.access) continue;
+    for (const category of GATHER_CATEGORIES) {
+      groups.push({
+        settlementId: settlement.id,
+        category,
+        buildingId: null,
+        origin: storage.access,
+        radius: TASKS.WORK_RADIUS,
+        base: TASKS.MAX_OPEN[category],
+      });
+    }
+  }
+  for (const b of state.buildings) {
+    const def = BUILDING_DEFS[b.type];
+    const production = def.production;
+    if (production?.kind !== 'gather_base' || !isOperational(b) || !b.access) continue;
+    groups.push({
+      settlementId: b.settlementId,
+      category: production.category,
+      buildingId: b.id,
+      origin: b.access,
+      radius: production.radius,
+      base: def.workers,
+    });
+  }
+  return groups;
 }
 
 /**
  * Keeps a handful of open gather tasks per category on the board, choosing
- * the nearest explored resource tiles to each settlement's storage. Removes
- * open tasks whose resource has run out.
+ * the nearest explored resource tiles to each settlement's storage, plus a
+ * set around every operating lumber camp and quarry. Removes open tasks whose
+ * resource has run out or that policy no longer calls for.
  */
 export class TaskPlannerSystem implements SimSystem {
   readonly id = 'tasks.planner';
@@ -123,19 +246,25 @@ export class TaskPlannerSystem implements SimSystem {
     if (tick % TASKS.PLANNER_INTERVAL_TICKS !== 1 && tick !== 1) return;
     const { world, board } = state;
 
-    // Prune exhausted tasks, and open tasks beyond what policy now calls for
-    // (farthest first). Reserved tasks are never pulled from under a worker.
+    // Prune exhausted tasks and tasks of bases that stopped working.
+    // Reserved tasks are never pulled from under a worker.
     for (let k = board.tasks.length - 1; k >= 0; k--) {
       const t = board.tasks[k] as WorkTask;
+      if (t.kind !== 'gather' || t.reservedBy !== null) continue;
       const stillThere =
         world.resource[t.tileIndex] === RESOURCE_FOR_CATEGORY[t.category] && (world.resourceAmount[t.tileIndex] as number) > 0;
-      if (!stillThere && t.reservedBy === null) board.tasks.splice(k, 1);
+      const base = t.buildingId === null ? undefined : state.buildings.find((b) => b.id === t.buildingId);
+      const baseGone = t.buildingId !== null && (!base || !isOperational(base));
+      if (!stillThere || baseGone) board.tasks.splice(k, 1);
     }
-    for (const category of Object.keys(TASKS.MAX_OPEN) as GatherCategory[]) {
-      const limit = plannedTaskCount(category, labourWeight(state.policies, category));
-      const open = board.tasks.filter((t) => t.category === category && t.reservedBy === null);
-      const reserved = board.tasks.filter((t) => t.category === category).length - open.length;
-      let excess = reserved + open.length - limit;
+
+    const groups = gatherGroups(state);
+    // Drop open tasks beyond what policy now calls for (farthest first).
+    for (const group of groups) {
+      const limit = plannedTaskCount(group.category, labourWeight(state.policies, group.category), group.base);
+      const mine = board.tasks.filter((t) => t.kind === 'gather' && t.category === group.category && t.buildingId === group.buildingId);
+      const open = mine.filter((t) => t.reservedBy === null);
+      let excess = mine.length - limit;
       for (let k = open.length - 1; k >= 0 && excess > 0; k--, excess--) {
         board.tasks.splice(board.tasks.indexOf(open[k] as WorkTask), 1);
       }
@@ -145,25 +274,21 @@ export class TaskPlannerSystem implements SimSystem {
       if ((board.cooldowns[tile] as number) <= tick) delete board.cooldowns[tile];
     }
 
-    for (const settlement of state.settlements) {
-      const storage = state.buildings.find((b) => b.id === settlement.storageBuildingId);
-      if (!storage?.access) continue;
-      for (const category of Object.keys(TASKS.MAX_OPEN) as GatherCategory[]) {
-        this.topUp(ctxFor(state, settlement.id, storage.access), category, tick);
-      }
-    }
+    for (const group of groups) this.topUp(state, group, tick);
   }
 
-  private topUp(ctx: PlannerContext, category: GatherCategory, tick: number): void {
-    const { state, settlementId, origin } = ctx;
+  private topUp(state: TickContext['state'], group: GatherGroup, tick: number): void {
     const { world, board, explored } = state;
-    const existing = board.tasks.filter((t) => t.category === category && t.settlementId === settlementId);
-    const wanted = plannedTaskCount(category, labourWeight(state.policies, category)) - existing.length;
+    const { category, settlementId, origin } = group;
+    const existing = board.tasks.filter(
+      (t) => t.kind === 'gather' && t.category === category && t.settlementId === settlementId && t.buildingId === group.buildingId,
+    );
+    const wanted = plannedTaskCount(category, labourWeight(state.policies, category), group.base) - existing.length;
     if (wanted <= 0) return;
 
-    const taken = new Set(board.tasks.map((t) => t.tileIndex));
+    const taken = new Set(board.tasks.filter((t) => t.kind === 'gather').map((t) => t.tileIndex));
     const resourceType = RESOURCE_FOR_CATEGORY[category];
-    const r = TASKS.WORK_RADIUS;
+    const r = group.radius;
     const candidates: Array<{ index: number; x: number; y: number; d2: number }> = [];
     for (let y = Math.max(0, origin.y - r); y <= Math.min(world.height - 1, origin.y + r); y++) {
       for (let x = Math.max(0, origin.x - r); x <= Math.min(world.width - 1, origin.x + r); x++) {
@@ -177,17 +302,7 @@ export class TaskPlannerSystem implements SimSystem {
     }
     candidates.sort((a, b) => a.d2 - b.d2 || a.index - b.index);
     for (const c of candidates.slice(0, wanted)) {
-      postTask(board, { category, settlementId, tileIndex: c.index, x: c.x, y: c.y, tick });
+      postTask(board, { category, settlementId, tileIndex: c.index, x: c.x, y: c.y, tick, buildingId: group.buildingId });
     }
   }
-}
-
-interface PlannerContext {
-  state: TickContext['state'];
-  settlementId: number;
-  origin: TilePoint;
-}
-
-function ctxFor(state: TickContext['state'], settlementId: number, origin: TilePoint): PlannerContext {
-  return { state, settlementId, origin };
 }
