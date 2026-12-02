@@ -1,11 +1,21 @@
 import { CitizenAISystem } from '../ai';
+import { buildGovernanceReport, type GovernanceReport } from '../ai/governance';
 import { BuildingType, findAccessTile, placeBuilding } from '../buildings';
 import { CitizenActionSystem, NeedsSystem, describeCitizen, generateSettlers, type CitizenView } from '../citizens';
 import { AI, TIME } from '../config/balance';
 import { revealAround } from '../exploration';
 import { PathService, createWorldGrid } from '../pathfinding';
-import { defaultPolicies, isLabourCategory, isPriority, type LabourCategory, type Priority } from '../policies';
-import { foundSettlement } from '../settlements';
+import {
+  PolicySystem,
+  applyPreset,
+  createPolicyState,
+  isPolicyId,
+  isPresetId,
+  setPolicyValue,
+  type PolicyId,
+  type PresetId,
+} from '../policies';
+import { LedgerSystem, foundSettlement } from '../settlements';
 import { TaskPlannerSystem, createTaskBoard } from '../tasks';
 import { findStartSite } from '../world/StartSite';
 import { generateWorld } from '../world/WorldGenerator';
@@ -52,7 +62,7 @@ export class Simulation {
       occupancy,
       citizens: [],
       board: createTaskBoard(),
-      policies: defaultPolicies(),
+      policies: createPolicyState(),
       explored: new Uint8Array(world.width * world.height),
       mapRevision: 0,
       nextEntityId: 1,
@@ -82,9 +92,16 @@ export class Simulation {
     });
     this.state.citizens.push(...settlers);
 
-    // Order matters: needs change first, the planner posts work, citizens
-    // decide, then act.
-    this.systems = [new NeedsSystem(), new TaskPlannerSystem(), new CitizenAISystem(), new CitizenActionSystem()];
+    // Order matters: policy weights ease, needs change, the planner posts
+    // work, citizens decide, then act, and the books are closed.
+    this.systems = [
+      new PolicySystem(),
+      new NeedsSystem(),
+      new TaskPlannerSystem(),
+      new CitizenAISystem(),
+      new CitizenActionSystem(),
+      new LedgerSystem(),
+    ];
   }
 
   /** Feed real elapsed milliseconds; runs however many ticks are due. */
@@ -101,7 +118,12 @@ export class Simulation {
 
   private step(tick: number): void {
     this.services.paths.beginTick();
-    const ctx: TickContext = {
+    const ctx = this.context(tick);
+    for (const system of this.systems) system.update(ctx);
+  }
+
+  private context(tick: number): TickContext {
+    return {
       tick,
       dtSeconds: 1 / TIME.TICKS_PER_SECOND,
       state: this.state,
@@ -109,7 +131,6 @@ export class Simulation {
       services: this.services,
       emit: (event, payload) => this.events.emit(event, payload),
     };
-    for (const system of this.systems) system.update(ctx);
   }
 
   // ── Commands ───────────────────────────────────────────────────────────
@@ -134,12 +155,21 @@ export class Simulation {
     this.emitControl();
   }
 
-  /** Government policy: how much the realm values a category of labour. */
-  setLabourPriority(category: LabourCategory, priority: Priority): void {
-    if (!isLabourCategory(category)) throw new Error(`Unknown labour category: ${String(category)}`);
-    if (!isPriority(priority)) throw new Error(`Invalid priority: ${String(priority)}`);
-    this.state.policies.labour[category] = priority;
-    this.events.emit('policyChanged', { policies: this.clonePolicies() });
+  /**
+   * Government policy: set one slider (0–100). Relative priorities are
+   * renormalised immediately; behaviour follows gradually.
+   */
+  setPolicy(id: PolicyId, value: number): void {
+    if (!isPolicyId(id)) throw new Error(`Unknown policy: ${String(id)}`);
+    setPolicyValue(this.state.policies, id, value);
+    this.events.emit('policyChanged', this.clonePolicies());
+  }
+
+  /** Apply a named preset to every slider. */
+  applyPolicyPreset(id: PresetId): void {
+    if (!isPresetId(id)) throw new Error(`Unknown preset: ${String(id)}`);
+    applyPreset(this.state.policies, id);
+    this.events.emit('policyChanged', this.clonePolicies());
   }
 
   // ── Queries (read-only, copy-safe) ─────────────────────────────────────
@@ -166,6 +196,12 @@ export class Simulation {
     return getTileInfo(this.state.world, x, y);
   }
 
+  /** Everything the policy panel shows: policies, workforce, statistics, warnings. */
+  getGovernanceReport(): GovernanceReport {
+    // Projection only reads state, but evaluateOptions takes a tick context.
+    return buildGovernanceReport(this.context(this.clock.tick), this.exploredFraction());
+  }
+
   /** Inspector view of a citizen, or null if they no longer exist. */
   getCitizenView(id: number): CitizenView | null {
     const c = this.state.citizens.find((x) => x.id === id);
@@ -177,7 +213,7 @@ export class Simulation {
   }
 
   private clonePolicies(): SimSnapshot['policies'] {
-    return { labour: { ...this.state.policies.labour } };
+    return { values: { ...this.state.policies.values }, presetId: this.state.policies.presetId };
   }
 
   private exploredFraction(): number {

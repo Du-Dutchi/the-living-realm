@@ -5,7 +5,7 @@ import { useGameStore } from '../state/gameStore';
 
 /**
  * Global hotkeys: Space pause, 1–4 speed, H / Home return to the settlement,
- * Esc close the inspector, F centre on the observed citizen.
+ * Esc close the inspector, F centre on the observed citizen, G toggle the governance panel.
  */
 export function useKeyboardShortcuts(session: GameSession): void {
   useEffect(() => {
@@ -21,6 +21,10 @@ export function useKeyboardShortcuts(session: GameSession): void {
       }
       if (e.code === 'KeyH' || e.code === 'Home') {
         session.camera.returnHome();
+        return;
+      }
+      if (e.code === 'KeyG') {
+        useGameStore.getState().toggleGovernance();
         return;
       }
       if (e.code === 'Escape') {

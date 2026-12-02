@@ -7,6 +7,7 @@ import { AI, NEEDS, WORK } from '../config/balance';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { revealAround } from '../exploration';
 import { RESOURCE_FOR_CATEGORY, type GatherCategory } from '../resources';
+import { consumeGoods, depositGoods } from '../settlements';
 import { claimTask, getTask, markUnreachable, releaseTask, removeTask } from '../tasks';
 import { harvestTile } from '../world/mutate';
 import type { TilePoint } from '../world/WorldMap';
@@ -173,7 +174,7 @@ function depositAll(c: Citizen, state: SimulationState): void {
   if (!good || amount <= 0) return;
   const settlement = state.settlements.find((s) => s.id === c.settlementId);
   if (!settlement) return;
-  settlement.stockpile[good] += amount;
+  depositGoods(settlement, good, amount);
   c.inventory.good = null;
   c.inventory.amount = 0;
 }
@@ -246,7 +247,7 @@ export function stepAction(c: Citizen, ctx: TickContext): void {
         finish(c);
         return;
       }
-      settlement.stockpile.food -= 1;
+      consumeGoods(settlement, 'food', 1);
       c.hunger = Math.max(0, c.hunger - NEEDS.FOOD_SATIATION);
       c.stats.mealsEaten++;
       if (c.hunger <= NEEDS.SATED_HUNGER) finish(c);

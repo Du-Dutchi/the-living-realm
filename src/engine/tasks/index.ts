@@ -10,8 +10,9 @@
  * Today: gather tasks (wild food, timber, stone) posted by the planner on
  * explored tiles near storage. Later: hauling, construction, farming.
  */
-import { TASKS } from '../config/balance';
+import { POLICY, TASKS } from '../config/balance';
 import type { SimSystem, TickContext } from '../core/types';
+import { labourWeight } from '../policies';
 import { RESOURCE_FOR_CATEGORY, type GatherCategory } from '../resources';
 import type { TilePoint } from '../world/WorldMap';
 
@@ -99,6 +100,18 @@ export function markUnreachable(board: TaskBoard, taskId: number | null, tick: n
 }
 
 /**
+ * How many gather tasks of a category the planner keeps posted, given the
+ * effective policy weight: 0 when the policy is ignored, MAX_OPEN at an even
+ * split, scaled within [PLANNER_MIN_SCALE, PLANNER_MAX_SCALE] × MAX_OPEN.
+ * Emphasised work therefore offers more (and closer) choices to citizens.
+ */
+export function plannedTaskCount(category: GatherCategory, weight: number): number {
+  if (weight <= 0.02) return 0;
+  const scale = Math.min(POLICY.PLANNER_MAX_SCALE, Math.max(POLICY.PLANNER_MIN_SCALE, weight));
+  return Math.max(1, Math.round(TASKS.MAX_OPEN[category] * scale));
+}
+
+/**
  * Keeps a handful of open gather tasks per category on the board, choosing
  * the nearest explored resource tiles to each settlement's storage. Removes
  * open tasks whose resource has run out.
@@ -110,12 +123,22 @@ export class TaskPlannerSystem implements SimSystem {
     if (tick % TASKS.PLANNER_INTERVAL_TICKS !== 1 && tick !== 1) return;
     const { world, board } = state;
 
-    // Prune exhausted, unreserved tasks.
+    // Prune exhausted tasks, and open tasks beyond what policy now calls for
+    // (farthest first). Reserved tasks are never pulled from under a worker.
     for (let k = board.tasks.length - 1; k >= 0; k--) {
       const t = board.tasks[k] as WorkTask;
       const stillThere =
         world.resource[t.tileIndex] === RESOURCE_FOR_CATEGORY[t.category] && (world.resourceAmount[t.tileIndex] as number) > 0;
       if (!stillThere && t.reservedBy === null) board.tasks.splice(k, 1);
+    }
+    for (const category of Object.keys(TASKS.MAX_OPEN) as GatherCategory[]) {
+      const limit = plannedTaskCount(category, labourWeight(state.policies, category));
+      const open = board.tasks.filter((t) => t.category === category && t.reservedBy === null);
+      const reserved = board.tasks.filter((t) => t.category === category).length - open.length;
+      let excess = reserved + open.length - limit;
+      for (let k = open.length - 1; k >= 0 && excess > 0; k--, excess--) {
+        board.tasks.splice(board.tasks.indexOf(open[k] as WorkTask), 1);
+      }
     }
     for (const key of Object.keys(board.cooldowns)) {
       const tile = Number(key);
@@ -135,7 +158,7 @@ export class TaskPlannerSystem implements SimSystem {
     const { state, settlementId, origin } = ctx;
     const { world, board, explored } = state;
     const existing = board.tasks.filter((t) => t.category === category && t.settlementId === settlementId);
-    const wanted = TASKS.MAX_OPEN[category] - existing.length;
+    const wanted = plannedTaskCount(category, labourWeight(state.policies, category)) - existing.length;
     if (wanted <= 0) return;
 
     const taken = new Set(board.tasks.map((t) => t.tileIndex));

@@ -39,9 +39,17 @@ Phases are ordered; scope inside each will be refined as we go.
 - [ ] Wild food regrowth; forest regrowth
 - [ ] Spread citizens around the hall door; simple walk animation
 
-## Phase 4 — Governance and growth
-- [ ] Policy system (labour priorities, rationing) wired into AI weights
-- [ ] Autonomous building planner + construction (houses, stockpile, woodcutter, gatherer, farm)
+## Phase 4 — Government policy ✅ (v0.4.0)
+- [x] Six policies as 0–100 sliders, normalised into relative priorities
+- [x] Data-driven registry with historical ages and required features; unavailable policies marked
+- [x] Policy weights in AI task scoring and planner task generation; survival override preserved
+- [x] Gradual adoption (eased weights) and workforce projection
+- [x] Governance panel: sliders, priorities, workforce now/projected, statistics, descriptions, consequences, warnings
+- [x] Presets: Survival, Balanced development, Economic growth, Expansion, Security
+- [x] Daily production/consumption ledger
+
+## Phase 4.5 — Growth (unlocks the Housing & construction policy)
+- [ ] Autonomous building planner + construction (houses, stockpile, woodcutter, gatherer, farm), consuming wood/stone and labour
 - [ ] Population: births, ageing, death, immigration
 - [ ] Health and happiness
 - [ ] Management panels (policies, ledger, population)

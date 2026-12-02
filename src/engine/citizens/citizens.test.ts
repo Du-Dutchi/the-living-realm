@@ -8,6 +8,13 @@ import { claimTask, createTaskBoard, postTask, releaseAllFor, releaseTask } from
 import { Terrain } from '../world/terrain';
 import { harvestTile } from '../world/mutate';
 import type { Citizen } from './types';
+import { POLICY_IDS, targetMultipliers, type PolicyId } from '../policies';
+
+/** Set a slider and skip the gradual easing (tests that aren't about easing). */
+function setPolicyNow(sim: Simulation, id: PolicyId, value: number): void {
+  sim.setPolicy(id, value);
+  Object.assign(sim.state.policies.effective, targetMultipliers(sim.state.policies.values));
+}
 
 const DAY = 200;
 const SEED = 'citizen-tests';
@@ -231,9 +238,9 @@ describe('survival behaviour', () => {
     expect(c.hunger).toBeLessThan(50);
   });
 
-  it('policy cannot suppress survival: eating still wins with every labour category forbidden', () => {
+  it('policy cannot suppress survival: eating still wins with every policy at zero', () => {
     const sim = new Simulation({ seed: SEED });
-    for (const cat of ['food', 'wood', 'stone', 'exploration'] as const) sim.setLabourPriority(cat, 0);
+    for (const id of POLICY_IDS) setPolicyNow(sim, id, 0);
     const c = sim.state.citizens[0] as Citizen;
     c.hunger = 90;
     sim.runTicks(1);
@@ -255,22 +262,28 @@ describe('survival behaviour', () => {
 });
 
 describe('policy and stability', () => {
-  it('a forbidden labour category is never worked', () => {
+  it('a policy at zero means its labour is never worked', () => {
     const sim = new Simulation({ seed: SEED });
-    sim.setLabourPriority('wood', 0);
+    setPolicyNow(sim, 'resource_gathering', 0);
     sim.runTicks(DAY * 3);
     expect(sim.state.settlements[0]?.stockpile.wood).toBe(0);
-    expect(sim.state.citizens.every((c) => c.stats.gathered.wood === 0)).toBe(true);
+    expect(sim.state.settlements[0]?.stockpile.stone).toBe(0);
+    expect(sim.state.citizens.every((c) => c.stats.gathered.wood === 0 && c.stats.gathered.stone === 0)).toBe(true);
   });
 
-  it('a high priority shifts labour towards that category', () => {
-    const run = (priority: 1 | 3): number => {
+  it('emphasising a policy shifts labour towards it', () => {
+    const run = (food: number, resources: number) => {
       const sim = new Simulation({ seed: SEED });
-      sim.setLabourPriority('stone', priority);
+      setPolicyNow(sim, 'food_production', food);
+      setPolicyNow(sim, 'resource_gathering', resources);
       sim.runTicks(DAY * 3);
-      return sim.state.citizens.reduce((n, c) => n + c.stats.gathered.stone, 0);
+      const sum = (g: 'food' | 'wood' | 'stone'): number => sim.state.citizens.reduce((n, c) => n + c.stats.gathered[g], 0);
+      return { food: sum('food'), resources: sum('wood') + sum('stone') };
     };
-    expect(run(3)).toBeGreaterThan(run(1));
+    const foodFirst = run(100, 20);
+    const resourcesFirst = run(20, 100);
+    expect(foodFirst.food).toBeGreaterThan(resourcesFirst.food);
+    expect(resourcesFirst.resources).toBeGreaterThan(foodFirst.resources);
   });
 
   it('citizens commit to activities instead of flip-flopping', () => {

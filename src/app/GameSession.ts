@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { Simulation, type LabourCategory, type Priority, type SimSpeed } from '../engine';
+import { Simulation, type PolicyId, type PresetId, type SimSpeed } from '../engine';
 import { useGameStore } from '../state/gameStore';
 import { CameraBridge } from '../game/CameraBridge';
 import { SimulationDriver } from './SimulationDriver';
@@ -16,7 +16,8 @@ export interface GameSession {
   togglePause(): void;
   setSpeed(speed: SimSpeed): void;
   /** Government policy — the player's only lever over what citizens do. */
-  setLabourPriority(category: LabourCategory, priority: Priority): void;
+  setPolicy(id: PolicyId, value: number): void;
+  applyPolicyPreset(id: PresetId): void;
   dispose(): void;
 }
 
@@ -47,7 +48,8 @@ export function createGameSession(seed: number | string): GameSession {
     camera,
     togglePause: () => simulation.togglePause(),
     setSpeed: (speed) => simulation.setSpeed(speed),
-    setLabourPriority: (category, priority) => simulation.setLabourPriority(category, priority),
+    setPolicy: (id, value) => simulation.setPolicy(id, value),
+    applyPolicyPreset: (id) => simulation.applyPolicyPreset(id),
     dispose: () => {
       driver.stop();
       camera.dispose();

@@ -19,12 +19,24 @@ export {
   type ScoredOption,
 } from './citizens';
 export {
-  LABOUR_CATEGORIES,
-  LABOUR_LABELS,
-  PRIORITY_LEVELS,
-  PRIORITY_LABELS,
-  type LabourCategory,
-  type Policies,
-  type Priority,
+  POLICY_DEFS,
+  POLICY_IDS,
+  POLICY_PRESETS,
+  PolicyId,
+  PresetId,
+  HistoricalAge,
+  Feature,
+  IMPLEMENTED_FEATURES,
+  type PolicyDef,
+  type PolicyEntryView,
+  type PolicyPreset,
 } from './policies';
+export {
+  WORKFORCE_BUCKET_LABELS,
+  type GovernanceReport,
+  type PolicyWarning,
+  type SettlementStats,
+  type Workforce,
+  type WorkforceBucket,
+} from './ai/governance';
 export type { Settlement } from './settlements';

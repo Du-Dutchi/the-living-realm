@@ -148,8 +148,8 @@ Skill scales work speed by `0.6 + 0.8·skill` and grows by 0.0004 per working ti
 ## Utility AI (`AI`)
 
 ```
-work    = 0.9 × policy × demand × skill × distance × urgency × availability × occupation × stamina
-explore = 0.45 × policy × frontier × skill × occupation × stamina ÷ (1 + other scouts)
+work    = 0.9 × policy × demand × needs × skill × urgency × accessibility × availability × occupation
+explore = 0.45 × policy × frontier × skill × occupation × needs ÷ (1 + other scouts)
 eat     = 0.2 + t^1.5,  t = (hunger − 30) / 50         (+10 at hunger ≥ 80)
 rest    = 0.15 + t^1.5, t = (70 − energy) / 55          (+10 at energy ≤ 15)
 idle    = 0.05
@@ -157,14 +157,14 @@ idle    = 0.05
 
 | Factor | Definition |
 |---|---|
-| policy | Forbidden 0 · Low 0.5 · Normal 1 · High 1.6 |
+| policy | Effective government weight for the labour's policy (see **Policies** below): 1 at an even split, up to 2.5, 0 when ignored |
 | demand | `clamp(1.2 − stock/target, 0.02, 1.2)` (floor 0.02 so surplus work scores below idling) |
 | skill | `0.7 + 0.6·skill` |
-| distance | `1 / (1 + roundTripTiles / 40)` (octile estimate: citizen → site → storage) |
+| accessibility | `1 / (1 + roundTripTiles / 40)` (octile estimate: citizen → site → storage) |
 | urgency | `1 + min(0.5, ticksUnclaimed / 4000)` |
 | availability | `min(1, tileAmount / yield)` |
 | occupation | ×1.15 for one's current trade |
-| stamina | Projects hunger/energy at the end of the trip; ×1 if hunger stays ≤ 65 and energy ≥ 30, falling linearly to ×0.1 |
+| needs (stamina) | Projects hunger/energy at the end of the trip; ×1 if hunger stays ≤ 65 and energy ≥ 30, falling linearly to ×0.1 |
 | frontier | Unexplored fraction within 48 tiles of home |
 
 | Constant | Value | Purpose |
@@ -176,6 +176,38 @@ idle    = 0.05
 | `EXPLORE_RADIUS` / `EXPLORE_MIN_DISTANCE` | 48 / 8 | |
 | `VISION_RADIUS` / `SCOUT_VISION_RADIUS` | 4 / 6 | |
 | `STARTING_REVEAL_RADIUS` | 24 | The founders' surveyed area (matches start-site stone radius) |
+
+## Policies (`POLICY`)
+
+```
+share_i      = value_i / Σ value_j          over AVAILABLE policies (sliders 0–100)
+target_i     = min(2.5, share_i × N_available)   → 1.0 at an even split
+effective_i += (target_i − effective_i) × (1 − e^(−1/200))   every tick
+```
+
+| Constant | Value | Purpose |
+|---|---|---|
+| `MAX_VALUE` | 100 | Slider range 0–100 |
+| `MAX_MULTIPLIER` | 2.5 | Cap on a dominant policy's weight |
+| `ADJUST_TICKS` | 200 (1 day) | Easing time constant: ~63 % adopted after 1 day, ~95 % after 3 |
+| `PLANNER_MIN_SCALE` / `PLANNER_MAX_SCALE` | 0.5 / 2 | Open tasks per category = `MAX_OPEN × clamp(weight, 0.5, 2)`; none at weight ≤ 0.02 |
+| `FOOD_WARNING_DAYS` | 3 | Panel warns when stored food covers fewer days |
+| `NEGLECT_SHARE` | 15 % | Panel warns when a policy's share falls below this |
+
+Labour → policy: food → Food production; wood, stone, exploration → Resource gathering.
+Food eaten per citizen per day = `0.15 × 200 / 30 = 1` unit.
+
+| Preset | Food | Resources | Housing | Commerce | Defence | Infra | Effective split today (food : resources) |
+|---|---|---|---|---|---|---|---|
+| Survival | 90 | 35 | 25 | 0 | 20 | 10 | 72 : 28 |
+| Balanced development | 50 | 50 | 50 | 50 | 50 | 50 | 50 : 50 |
+| Economic growth | 45 | 75 | 50 | 80 | 15 | 60 | 38 : 62 |
+| Expansion | 55 | 70 | 85 | 25 | 30 | 70 | 44 : 56 |
+| Security | 60 | 40 | 40 | 15 | 90 | 35 | 60 : 40 |
+
+Values for unavailable policies are stored and take effect when those systems ship.
+
+**20-day soak (seed riverlands):** every preset runs without deaths. Food production at 0 empties the stores (citizens then forage for themselves, with danger warnings). Resource gathering at 0 piles up food (~430) and gets only 48 wood and 36 stone, all gathered while the change was still easing in.
 
 ## Pathfinding (`PATHFINDING`)
 
@@ -201,6 +233,7 @@ No deaths. Food never dropped below the starting 40. Stockpiles settle near thei
 | Wheel step | ×1.2 per notch |
 
 ## Change log
+- 2026-12-02 — Phase 4 (policies): labour priority levels (0/0.5/1/1.6) replaced by six normalised 0–100 sliders with eased effective weights; `POLICY` constants added; AI factors renamed `distance → accessibility`, `stamina → needs`.
 - 2026-12-02 — Phase 3 (citizens): settlers, needs, work, task, AI and pathfinding constants added. Tuning: walking speed 1.0–1.4 → 1.6–2.2 and starting reveal 14 → 24, because stone trips took ~4 days; stamina factor added after soak runs showed hungry citizens starting long trips; demand floor 0.2 → 0.02 after wood piled up past 1,000 with nothing to use it.
 - 2026-12-02 — Phase 2 (world generation): map 128→256; quantile-based elevation bands; hydrology, resources and start-site constants added. Tuned so fertile soil ≈ 3–7 % (river valleys), lakes ≈ 1–6 %, stone moderate; edge rim added after a test found land on the map border.
 - 2026-12-02 — initial values (Phase 1).

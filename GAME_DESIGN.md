@@ -17,7 +17,7 @@ A single-player, 16-bit medieval civilisation simulator where you **govern rathe
 
 The player is the realm's governing council. Planned verbs:
 
-- **Policies** — labour priorities (food / materials / construction / crafts), rationing, taxation, trade openness, expansion stance, exploration effort, building style/density.
+- **Policies** — six strategic sliders today (food production, resource gathering, housing & construction, commerce, defence, infrastructure), more in later ages; later also rationing, taxation, expansion stance.
 - **Charters & approvals** — approve proposals raised by the simulation (e.g. "Found a new settlement at Riverbend?", "Commission a granary?").
 - **Edicts** — temporary measures in response to events (quarantine, festival, emergency rations).
 - **Observation tools** — overlays, ledgers, citizen biographies, settlement reports.
@@ -85,11 +85,31 @@ Each citizen weighs every option with a transparent utility score built from gov
 
 ### The player's role
 
-The player sets **labour priorities** (Forbidden / Low / Normal / High) for food, wood, stone and exploration. These make kinds of work more or less attractive; they never order anyone, and they can't stop people eating or resting. The player can click any citizen to observe them: needs, task, inventory, skills and the reasoning behind their current choice. Selection is purely for observation.
+The player governs through **policies** (below) and can click any citizen to observe them: needs, task, inventory, skills and the reasoning behind their current choice. Selection is purely for observation.
 
-## Current state (Phase 3)
+## Government policy
 
-Implemented: geographic world generation, automatic founding with a communal hall, 12 autonomous settlers with needs, a utility AI with task reservations, gathering and hauling to storage, eating, resting, exploring with fog of war, labour-priority policies, a citizen inspector with reasoning, status icons, a smooth camera, a minimap, the tile inspector and the HUD.
+Six policies, each a 0–100 slider expressing **strategic emphasis**, not a workforce quota:
+
+| Policy | Steers | Status |
+|---|---|---|
+| Food production | Foraging (later farming, fishing, hunting) | Active |
+| Resource gathering | Timber, stone, and scouting for new sites | Active |
+| Housing & construction | Building homes and workshops | Unavailable until construction |
+| Commerce | Markets and trade | Unavailable until trade |
+| Defence | Watchmen, palisades | Unavailable until militia |
+| Infrastructure | Roads, bridges, wells | Unavailable until roads |
+
+- **Relative:** the sliders normalise into percentages over the active policies, so raising one lowers the others' share. The panel shows both the slider and the resulting priority.
+- **Gradual:** a change takes about a day to work through the population. People finish the job in hand, and the AI's weights ease towards the new emphasis. The panel shows the projected workforce before the change has taken hold.
+- **Never absolute:** no policy can stop people eating or resting. An emergency need overrides any emphasis.
+- **Consequences emerge from the simulation, not from scripted penalties.** Neglect food production and the stores are eaten until people must forage for themselves. Pour everything into food and timber and stone stop coming in. The panel warns about looming shortages, neglected policies and idle hands, and the ledger shows yesterday's production and consumption.
+- **Presets:** Survival, Balanced development, Economic growth, Expansion, Security. Each sets all six sliders, including those for systems not yet built, which take effect when those systems arrive.
+- **Ages:** policies belong to historical ages and depend on gameplay systems. Later ages add new policies to the same panel.
+
+## Current state (Phase 4)
+
+Implemented: geographic world generation, automatic founding with a communal hall, 12 autonomous settlers with needs, a utility AI with task reservations, gathering and hauling to storage, eating, resting, exploring with fog of war, and the government policy engine. The governance panel has six normalised sliders, presets, current and projected workforce, statistics and warnings. There's also a citizen inspector with reasoning, status icons, a smooth camera, a minimap, the tile inspector and the HUD.
 
 ## Open design questions
 

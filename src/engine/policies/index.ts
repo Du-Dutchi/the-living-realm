@@ -1,53 +1,199 @@
 /**
- * Policies module.
+ * Policies module — the government.
  *
- * The player's levers. Policies never command individuals: they only scale
- * the utility the AI assigns to categories of work. Survival needs are not
- * affected by policy at all.
- *
- * Today: labour priorities. Later: rationing, taxation, expansion stance.
+ * The player sets strategic emphasis with 0–100 sliders. Slider values are
+ * normalised into relative priorities (normalise.ts), converted into utility
+ * multipliers, and eased over time into the *effective* multipliers that the
+ * citizen AI and task planner read. Policies never assign individuals and
+ * never touch survival needs.
  */
+import type { SimSystem, TickContext } from '../core/types';
+import { clampPolicyValue, easeTowards, normalisePolicies, sharesToMultipliers } from './normalise';
+import {
+  IMPLEMENTED_FEATURES,
+  LABOUR_POLICY,
+  POLICY_DEFS,
+  POLICY_IDS,
+  isPolicyAvailable,
+  type Feature,
+  type LabourCategory,
+  type PolicyDef,
+  type PolicyId,
+} from './registry';
 
-export const LABOUR_CATEGORIES = ['food', 'wood', 'stone', 'exploration'] as const;
-export type LabourCategory = (typeof LABOUR_CATEGORIES)[number];
+export * from './registry';
+export { clampPolicyValue, easeTowards, normalisePolicies, sharesToMultipliers } from './normalise';
 
-export const PRIORITY_LEVELS = [0, 1, 2, 3] as const;
-export type Priority = (typeof PRIORITY_LEVELS)[number];
-
-export const PRIORITY_LABELS: Readonly<Record<Priority, string>> = {
-  0: 'Forbidden',
-  1: 'Low',
-  2: 'Normal',
-  3: 'High',
-};
-
-/** Utility multiplier per priority level. 0 removes the work from consideration. */
-export const PRIORITY_MULTIPLIER: Readonly<Record<Priority, number>> = {
-  0: 0,
-  1: 0.5,
-  2: 1,
-  3: 1.6,
-};
-
-export const LABOUR_LABELS: Readonly<Record<LabourCategory, string>> = {
-  food: 'Food gathering',
-  wood: 'Woodcutting',
-  stone: 'Stone gathering',
-  exploration: 'Exploration',
-};
-
-export interface Policies {
-  labour: Record<LabourCategory, Priority>;
+export interface PolicyState {
+  /** Slider positions, 0..100, for every policy (including unavailable ones). */
+  values: Record<PolicyId, number>;
+  /** Multipliers the AI uses now; they ease towards the target over time. */
+  effective: Record<PolicyId, number>;
+  /** Preset the current values match, if any. */
+  presetId: PresetId | null;
 }
 
-export function defaultPolicies(): Policies {
-  return { labour: { food: 2, wood: 2, stone: 2, exploration: 2 } };
+// ── Presets ──────────────────────────────────────────────────────────────
+
+export const PresetId = {
+  Survival: 'survival',
+  Balanced: 'balanced',
+  EconomicGrowth: 'economic_growth',
+  Expansion: 'expansion',
+  Security: 'security',
+} as const;
+export type PresetId = (typeof PresetId)[keyof typeof PresetId];
+
+export interface PolicyPreset {
+  readonly id: PresetId;
+  readonly name: string;
+  readonly description: string;
+  readonly values: Readonly<Record<PolicyId, number>>;
 }
 
-export function isPriority(value: number): value is Priority {
-  return (PRIORITY_LEVELS as readonly number[]).includes(value);
+export const POLICY_PRESETS: readonly PolicyPreset[] = [
+  {
+    id: PresetId.Survival,
+    name: 'Survival',
+    description: 'Everything into food and the bare essentials.',
+    values: { food_production: 90, resource_gathering: 35, housing_construction: 25, commerce: 0, defence: 20, infrastructure: 10 },
+  },
+  {
+    id: PresetId.Balanced,
+    name: 'Balanced development',
+    description: 'Even emphasis across the realm.',
+    values: { food_production: 50, resource_gathering: 50, housing_construction: 50, commerce: 50, defence: 50, infrastructure: 50 },
+  },
+  {
+    id: PresetId.EconomicGrowth,
+    name: 'Economic growth',
+    description: 'Materials, trade and roads; food kept adequate.',
+    values: { food_production: 45, resource_gathering: 75, housing_construction: 50, commerce: 80, defence: 15, infrastructure: 60 },
+  },
+  {
+    id: PresetId.Expansion,
+    name: 'Expansion',
+    description: 'Build, explore and push outwards.',
+    values: { food_production: 55, resource_gathering: 70, housing_construction: 85, commerce: 25, defence: 30, infrastructure: 70 },
+  },
+  {
+    id: PresetId.Security,
+    name: 'Security',
+    description: 'Watchmen and stores against hard times.',
+    values: { food_production: 60, resource_gathering: 40, housing_construction: 40, commerce: 15, defence: 90, infrastructure: 35 },
+  },
+];
+
+export function getPreset(id: PresetId): PolicyPreset {
+  const preset = POLICY_PRESETS.find((p) => p.id === id);
+  if (!preset) throw new Error(`Unknown preset: ${id}`);
+  return preset;
 }
 
-export function isLabourCategory(value: string): value is LabourCategory {
-  return (LABOUR_CATEGORIES as readonly string[]).includes(value);
+export function isPresetId(value: string): value is PresetId {
+  return POLICY_PRESETS.some((p) => p.id === value);
+}
+
+function matchPreset(values: Readonly<Record<PolicyId, number>>): PresetId | null {
+  const match = POLICY_PRESETS.find((p) => POLICY_IDS.every((id) => p.values[id] === values[id]));
+  return match?.id ?? null;
+}
+
+// ── State & commands ─────────────────────────────────────────────────────
+
+export function availabilityOf(features: ReadonlySet<Feature> = IMPLEMENTED_FEATURES): (id: PolicyId) => boolean {
+  const available = new Set(POLICY_DEFS.filter((d) => isPolicyAvailable(d, features)).map((d) => d.id));
+  return (id) => available.has(id);
+}
+
+/** Relative priorities (0..1) from the current slider values. */
+export function policyShares(values: Readonly<Record<PolicyId, number>>, features?: ReadonlySet<Feature>): Record<PolicyId, number> {
+  return normalisePolicies(values, availabilityOf(features));
+}
+
+/** Target multipliers implied by the slider values (before easing). */
+export function targetMultipliers(values: Readonly<Record<PolicyId, number>>, features?: ReadonlySet<Feature>): Record<PolicyId, number> {
+  const isAvailable = availabilityOf(features);
+  const count = POLICY_IDS.filter(isAvailable).length;
+  return sharesToMultipliers(normalisePolicies(values, isAvailable), count);
+}
+
+export function createPolicyState(): PolicyState {
+  const values = Object.fromEntries(POLICY_DEFS.map((d) => [d.id, d.defaultValue])) as Record<PolicyId, number>;
+  return { values, effective: targetMultipliers(values), presetId: matchPreset(values) };
+}
+
+/** Moves one slider. Takes effect gradually via the PolicySystem. */
+export function setPolicyValue(state: PolicyState, id: PolicyId, value: number): void {
+  state.values[id] = clampPolicyValue(value);
+  state.presetId = matchPreset(state.values);
+}
+
+export function applyPreset(state: PolicyState, id: PresetId): void {
+  const preset = getPreset(id);
+  for (const pid of POLICY_IDS) state.values[pid] = clampPolicyValue(preset.values[pid]);
+  state.presetId = id;
+}
+
+/** Effective multiplier for a kind of labour (what the AI uses). */
+export function labourWeight(state: PolicyState, category: LabourCategory): number {
+  return state.effective[LABOUR_POLICY[category]];
+}
+
+/** Eases effective weights towards the slider targets every tick. */
+export class PolicySystem implements SimSystem {
+  readonly id = 'policies.easing';
+
+  update({ state }: TickContext): void {
+    easeTowards(state.policies.effective, targetMultipliers(state.policies.values));
+  }
+}
+
+// ── View ─────────────────────────────────────────────────────────────────
+
+export interface PolicyEntryView {
+  readonly id: PolicyId;
+  readonly name: string;
+  readonly description: string;
+  readonly whenHigh: string;
+  readonly whenLow: string;
+  readonly available: boolean;
+  /** Why it's unavailable, if it is. */
+  readonly unavailableReason: string | null;
+  readonly value: number;
+  /** Normalised relative priority, 0..1. */
+  readonly share: number;
+  /** Multiplier the AI is using right now (eases towards target). */
+  readonly effective: number;
+  readonly target: number;
+}
+
+const FEATURE_NAMES: Readonly<Record<Feature, string>> = {
+  food_gathering: 'food gathering',
+  resource_gathering: 'resource gathering',
+  construction: 'construction',
+  trade: 'trade',
+  military: 'militia',
+  roads: 'roads',
+};
+
+export function describePolicyEntries(state: PolicyState, defs: readonly PolicyDef[] = POLICY_DEFS): PolicyEntryView[] {
+  const shares = policyShares(state.values);
+  const targets = targetMultipliers(state.values);
+  return defs.map((d) => {
+    const available = isPolicyAvailable(d);
+    return {
+      id: d.id,
+      name: d.name,
+      description: d.description,
+      whenHigh: d.whenHigh,
+      whenLow: d.whenLow,
+      available,
+      unavailableReason: available ? null : `Requires ${FEATURE_NAMES[d.requires]} — not yet in the game`,
+      value: state.values[d.id],
+      share: shares[d.id],
+      effective: Math.round(state.effective[d.id] * 100) / 100,
+      target: Math.round(targets[d.id] * 100) / 100,
+    };
+  });
 }

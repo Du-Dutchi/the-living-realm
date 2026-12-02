@@ -4,6 +4,27 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-02 — Phase 4: Government policy
+
+### Added
+- Policy engine: six policies (Food production, Resource gathering, Housing & construction, Commerce, Defence, Infrastructure) as 0–100 sliders, normalised into relative priorities over the available policies.
+- Data-driven policy registry with historical ages and required gameplay features. Policies whose systems don't exist yet are marked unavailable and excluded from normalisation.
+- Eased effective weights (`PolicySystem`, ~1 day time constant), so policy changes shift behaviour gradually.
+- Policy weights drive the AI's work and exploration scoring and the planner's task counts (none when ignored, up to 2× when emphasised).
+- Pure `scoreWork()` with factors policy, demand, needs, skill, urgency, accessibility, availability and occupation.
+- Governance panel: presets (Survival, Balanced development, Economic growth, Expansion, Security), sliders with normalised %, AI-weight easing indicator, descriptions and consequences, current vs projected workforce, settlement statistics, warnings. G toggles it.
+- Workforce projection using the real AI scoring under target weights.
+- Settlement ledger (production/consumption, yesterday's totals) and the `LedgerSystem`.
+- `Simulation.setPolicy()`, `applyPolicyPreset()`, `getGovernanceReport()`.
+- Tests: normalisation, registry/availability/extensibility, presets, gradual adoption, task scoring factors, survival-over-policy, planner scaling, projection, shortage warnings (109 total).
+
+### Changed
+- Phase 3 labour priorities (Forbidden/Low/Normal/High per category) replaced by the policy engine.
+- AI factor names: `distance` → `accessibility`, `stamina` → `needs`.
+
+### Removed
+- `PoliciesPanel` and `setLabourPriority`.
+
 ## [0.3.0] — 2026-12-02 — Phase 3: Autonomous citizens
 
 ### Added

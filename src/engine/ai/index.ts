@@ -3,14 +3,18 @@
  *
  * Each option a citizen could take is scored as a product of factors:
  *
- *   work    = WORK_BASE × policy × demand × skill × distance × urgency × availability × occupation × stamina
- *   explore = EXPLORE_BASE × policy × frontier × skill × stamina ÷ (1 + other scouts)
+ *   work    = WORK_BASE × policy × demand × needs × skill × urgency × accessibility × availability × occupation
+ *   explore = EXPLORE_BASE × policy × frontier × skill × needs ÷ (1 + other scouts)
  *   eat     = curve(hunger)          (+ SURVIVAL_OVERRIDE when critical)
  *   rest    = curve(fatigue)         (+ SURVIVAL_OVERRIDE when critical)
  *   idle    = IDLE_SCORE
  *
- * Tasks reserved by someone else are never considered. Policies scale work
- * and exploration only — they cannot suppress eating or resting.
+ * `policy` is the *effective* government weight for that labour (see
+ * src/engine/policies): 1.0 for an even split, higher when emphasised, 0 when
+ * ignored, easing gradually after a change. `needs` (stamina) discourages
+ * trips the citizen can't finish before hunger or fatigue bite. Tasks
+ * reserved by someone else are never considered. Policies scale work and
+ * exploration only — they cannot suppress eating or resting.
  *
  * Stability: work trips are committed until delivered (only a critical need
  * interrupts them). Other activities are reconsidered every
@@ -30,7 +34,7 @@ import { SKILL_FOR_CATEGORY, type Citizen, type DecisionRecord, type ScoredOptio
 import { AI, NEEDS, WORK } from '../config/balance';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { frontierFraction, pickExploreTarget } from '../exploration';
-import { PRIORITY_MULTIPLIER } from '../policies';
+import { labourWeight, type LabourCategory } from '../policies';
 import { RESOURCE_FOR_CATEGORY, ResourceType, type GatherCategory } from '../resources';
 import type { TilePoint } from '../world/WorldMap';
 
@@ -117,14 +121,73 @@ function nearestWildFood(state: SimulationState, from: TilePoint, radius = 40): 
   return best;
 }
 
+/** Everything that goes into a work task's score. All factors are ≥ 0. */
+export interface WorkScoreInputs {
+  /** Effective policy multiplier (1 = even split). */
+  readonly policy: number;
+  /** DEMAND_FLOOR (surplus) … 1.2 (empty stores). */
+  readonly demand: number;
+  /** Personal-needs factor (stamina), STAMINA_FLOOR … 1. */
+  readonly needs: number;
+  /** Skill level 0..1. */
+  readonly skillLevel: number;
+  /** Ticks the task has waited unclaimed. */
+  readonly waitedTicks: number;
+  /** Estimated round-trip tiles (citizen → site → storage). */
+  readonly tripTiles: number;
+  /** Units left at the site and units per trip. */
+  readonly amount: number;
+  readonly yieldPerTrip: number;
+  /** Is this the citizen's current trade? */
+  readonly sameOccupation: boolean;
+}
+
+export interface FactorScore {
+  readonly score: number;
+  readonly factors: Readonly<Record<string, number>>;
+}
+
+/**
+ * Pure work-task utility, exported for unit tests and forecasts. Covers the
+ * six evaluation criteria (policy, demand, personal needs, skill, urgency,
+ * accessibility) plus resource availability and occupation.
+ */
+export function scoreWork(i: WorkScoreInputs): FactorScore {
+  const skill = 0.7 + 0.6 * clamp(i.skillLevel, 0, 1);
+  const urgency = 1 + Math.min(AI.URGENCY_MAX_BONUS, Math.max(0, i.waitedTicks) / AI.URGENCY_GROWTH_TICKS);
+  const accessibility = 1 / (1 + Math.max(0, i.tripTiles) / (2 * AI.DISTANCE_HALF));
+  const availability = i.yieldPerTrip > 0 ? Math.min(1, Math.max(0, i.amount) / i.yieldPerTrip) : 0;
+  const occupation = i.sameOccupation ? AI.OCCUPATION_BONUS : 1;
+  const score =
+    AI.WORK_BASE * Math.max(0, i.policy) * i.demand * i.needs * skill * urgency * accessibility * availability * occupation;
+  return {
+    score,
+    factors: {
+      policy: round(i.policy),
+      demand: round(i.demand),
+      needs: round(i.needs),
+      skill: round(skill),
+      urgency: round(urgency),
+      accessibility: round(accessibility),
+      availability: round(availability),
+      occupation,
+    },
+  };
+}
+
+export interface EvaluateOptions {
+  /** Override the policy weight per labour category (used for workforce projection). */
+  readonly weightOf?: (category: LabourCategory) => number;
+}
+
 /** Scores every option open to a citizen, best first. */
-export function evaluateOptions(c: Citizen, ctx: TickContext): CandidateOption[] {
+export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOptions = {}): CandidateOption[] {
   const { state, tick } = ctx;
   const here = tileOf(c);
   const storage = storagePoint(state, c.settlementId);
   const home = homePoint(state, c) ?? storage;
   const settlement = state.settlements.find((s) => s.id === c.settlementId);
-  const policy = state.policies.labour;
+  const weightOf = opts.weightOf ?? ((category: LabourCategory) => labourWeight(state.policies, category));
   const options: CandidateOption[] = [];
 
   // ── Survival: eating ────────────────────────────────────────────────
@@ -179,36 +242,30 @@ export function evaluateOptions(c: Citizen, ctx: TickContext): CandidateOption[]
     for (const task of state.board.tasks) {
       if (task.settlementId !== c.settlementId) continue;
       if (task.reservedBy !== null && task.reservedBy !== c.id) continue; // reserved by someone else
-      const p = PRIORITY_MULTIPLIER[policy[task.category]];
-      if (p === 0) continue;
+      const policy = weightOf(task.category);
+      if (policy <= 0) continue;
       const amount = state.world.resourceAmount[task.tileIndex] as number;
       if (state.world.resource[task.tileIndex] !== RESOURCE_FOR_CATEGORY[task.category] || amount <= 0) continue;
 
       const site = { x: task.x, y: task.y };
-      const demand = demandFactor(state, task.category, c.settlementId);
       const skillLevel = c.skills[SKILL_FOR_CATEGORY[task.category]];
-      const skill = 0.7 + 0.6 * skillLevel;
       const tripTiles = octile(here, site) + octile(site, storage);
-      const distance = 1 / (1 + tripTiles / (2 * AI.DISTANCE_HALF));
-      const stamina = staminaFactor(c, tripTiles, WORK.WORK_TICKS[task.category] / (0.6 + 0.8 * skillLevel));
-      const urgency = 1 + Math.min(AI.URGENCY_MAX_BONUS, (tick - task.createdTick) / AI.URGENCY_GROWTH_TICKS);
-      const availability = Math.min(1, amount / WORK.YIELD[task.category]);
-      const occupation = c.occupation === occupationFor(task.category) ? AI.OCCUPATION_BONUS : 1;
-      const score = AI.WORK_BASE * p * demand * skill * distance * urgency * availability * occupation * stamina;
+      const { score, factors } = scoreWork({
+        policy,
+        demand: demandFactor(state, task.category, c.settlementId),
+        needs: staminaFactor(c, tripTiles, WORK.WORK_TICKS[task.category] / (0.6 + 0.8 * skillLevel)),
+        skillLevel,
+        waitedTicks: tick - task.createdTick,
+        tripTiles,
+        amount,
+        yieldPerTrip: WORK.YIELD[task.category],
+        sameOccupation: c.occupation === occupationFor(task.category),
+      });
       options.push({
         key: actionKey('work', task.id),
         label: `${WORK_VERB[task.category]} at ${task.x}, ${task.y}`,
         score,
-        factors: {
-          policy: p,
-          demand: round(demand),
-          skill: round(skill),
-          distance: round(distance),
-          urgency: round(urgency),
-          availability: round(availability),
-          occupation: occupation,
-          stamina: round(stamina),
-        },
+        factors,
         plan: { kind: 'work', label: `${WORK_VERB[task.category]} at ${task.x}, ${task.y}`, score, taskId: task.id, category: task.category },
         critical: false,
       });
@@ -216,7 +273,7 @@ export function evaluateOptions(c: Citizen, ctx: TickContext): CandidateOption[]
   }
 
   // ── Exploration ─────────────────────────────────────────────────────
-  const exploreP = PRIORITY_MULTIPLIER[policy.exploration];
+  const exploreP = weightOf('exploration');
   if (exploreP > 0 && home) {
     const frontier = frontierFraction(state, home);
     if (frontier > 0) {
@@ -230,7 +287,7 @@ export function evaluateOptions(c: Citizen, ctx: TickContext): CandidateOption[]
         key: 'explore',
         label: 'Explore nearby terrain',
         score,
-        factors: { policy: exploreP, frontier: round(frontier), skill: round(skill), otherScouts: scouts, occupation, stamina: round(stamina) },
+        factors: { policy: round(exploreP), frontier: round(frontier), needs: round(stamina), skill: round(skill), otherScouts: scouts, occupation },
         plan: { kind: 'explore', label: 'Explore nearby terrain', score },
         critical: false,
       });

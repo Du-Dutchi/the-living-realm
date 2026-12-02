@@ -1,7 +1,7 @@
 import { PhaserGame } from '../game/PhaserGame';
 import { CitizenInspector } from '../ui/components/CitizenInspector';
 import { Minimap } from '../ui/components/Minimap';
-import { PoliciesPanel } from '../ui/components/PoliciesPanel';
+import { GovernancePanel } from '../ui/components/GovernancePanel';
 import { StatusFooter } from '../ui/components/StatusFooter';
 import { TileInspector } from '../ui/components/TileInspector';
 import { TimeControls } from '../ui/components/TimeControls';
@@ -19,7 +19,7 @@ export function App({ session }: { session: GameSession }) {
         <div className="hud">
           <TopBar />
           <CitizenInspector />
-          <PoliciesPanel />
+          <GovernancePanel />
           <TileInspector />
           <Minimap />
           <TimeControls />

@@ -54,7 +54,7 @@
 | `citizens/` | ✅ | Citizen entity, settler generation, `NeedsSystem`, `CitizenActionSystem` (movement, work, carry, deposit, eat, rest, explore, idle), `CitizenView` |
 | `ai/` | ✅ | Utility scoring (`evaluateOptions`), commitment/reassessment/survival triggers, decision records (`CitizenAISystem`) |
 | `tasks/` | ✅ | Task board with single-holder reservations, unreachable cooldowns, `TaskPlannerSystem` |
-| `policies/` | 🟡 labour | Labour priorities per category → AI multipliers |
+| `policies/` | ✅ | Data-driven policy registry (ages, required features), normalisation, presets, eased effective weights (`PolicySystem`) |
 | `pathfinding/` | ✅ | A* (`Pathfinder`), `PathService` with LRU cache and per-tick search budget |
 | `exploration/` | 🟡 basic | Explored grid, reveal, frontier fraction, scout target selection |
 | `economy/` | ⬜ | Production chains, consumption, trade, treasury |
@@ -127,6 +127,34 @@ Work trips (walk → work → carry → deposit) are **committed**: they're not 
 - **Policies** are the only gameplay command: `GameSession.setLabourPriority` → `Simulation.setLabourPriority` → `policyChanged` event.
 - **Status icons** are an 11×11 procedural texture with one frame per `Activity`, drawn above each citizen. A coloured square shows carried goods.
 
+## Government policy engine (Phase 4)
+
+```
+sliders (0–100) ──normalise over available──▶ shares (Σ = 1)
+      │                                          │ × N_available, cap 2.5
+      │                                          ▼
+      │                                   target multipliers (1 = even split)
+      │                                          │ PolicySystem: exponential easing, τ = 1 day
+      ▼                                          ▼
+ presets / UI                          effective multipliers ──▶ AI `policy` factor
+                                                                 └▶ planner task counts
+```
+
+- **Registry (`policies/registry.ts`)** — `POLICY_DEFS` lists each policy's name, description, consequences (`whenHigh`/`whenLow`), `age` and the `Feature` it `requires`. `IMPLEMENTED_FEATURES` lists the systems that exist. A policy is *available* only when its feature is implemented. Unavailable policies keep their slider value but take no share. Adding a later-age policy means adding a registry entry, and `LABOUR_POLICY` if it steers labour. Nothing else changes, because the multiplier keeps an even split at 1.0 however many policies exist.
+- **Normalisation (`policies/normalise.ts`)** — pure functions: `normalisePolicies`, `sharesToMultipliers`, `easeTowards`, `clampPolicyValue`.
+- **Gradual change** — the AI reads `state.policies.effective`, which `PolicySystem` eases towards the targets every tick (63 % after a day). Combined with committed work trips and reassessment hysteresis, a policy change ripples through the population over a day or two rather than reassigning everyone at once.
+- **AI integration** — `scoreWork(inputs)` is the pure work-utility function: policy × demand × needs × skill × urgency × accessibility × availability × occupation. Exploration uses the Resource gathering weight. Survival options never read policy.
+- **Planner integration** — `plannedTaskCount(category, weight)` scales the open gather tasks per category (none when ignored, up to 2× when emphasised), and trims surplus *open* tasks when emphasis drops. Reserved tasks are never pulled from under a worker.
+- **Governance report (`ai/governance.ts`)** — `Simulation.getGovernanceReport()` returns:
+  - **Policy entries:** value, share, effective and target weight, availability.
+  - **Current workforce:** citizens' current actions bucketed by policy, or as personal needs or idle.
+  - **Projected workforce:** each citizen's best option under the *target* weights, using the real `evaluateOptions`, so the projection can't drift from actual behaviour.
+  - **Statistics:** stockpile, food days, yesterday's ledger, average needs, explored share.
+  - **Warnings:** dynamic consequences.
+- **Ledger** — `depositGoods` and `consumeGoods` record production and consumption; `LedgerSystem` closes each day's books.
+
+Tick order is now: `PolicySystem → NeedsSystem → TaskPlannerSystem → CitizenAISystem → CitizenActionSystem → LedgerSystem`.
+
 ## Key decisions
 
 1. **Headless engine enforced by the compiler.** `tsconfig.engine.json` compiles `src/engine` with only the ES library — any DOM/Node/Phaser reference fails `npm run typecheck`. This keeps the path to a Web Worker open.
@@ -146,6 +174,9 @@ Work trips (walk → work → carry → deposit) are **committed**: they're not 
 15. **Tasks are posted lazily near storage** (a handful per category) rather than one per resource tile. The board stays tiny, so scoring is O(tasks) per decision.
 16. **Pathfinder lives in services, not state.** Caches and scratch buffers aren't saved; a loaded game simply rebuilds them.
 17. **`runTicks(n)`** runs the simulation headless and synchronously, used by tests and future fast-forward.
+18. **Relative, not absolute, policy.** Sliders are normalised so they express emphasis, not headcounts. The multiplier scale (even split = 1) keeps the AI's absolute score ranges, and therefore the balance against needs and idling, stable as policies are added across ages.
+19. **Unavailable policies are excluded from normalisation** rather than silently absorbing share, so the player's real levers always sum to 100 %.
+20. **Projection reuses the live scoring function** instead of a separate model, so the panel's forecast and real behaviour can't disagree.
 
 ## Known limitations
 

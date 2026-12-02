@@ -15,10 +15,13 @@ export interface GameStore {
   hoveredTile: TilePoint | null;
   /** Citizen being observed in the inspector (observation only — no commands). */
   selectedCitizenId: number | null;
+  /** Whether the governance (policy) panel is expanded. */
+  governanceOpen: boolean;
   setSnapshot: (snapshot: SimSnapshot) => void;
   setOverloaded: (overloaded: boolean) => void;
   setHoveredTile: (tile: TilePoint | null) => void;
   selectCitizen: (id: number | null) => void;
+  toggleGovernance: () => void;
 }
 
 export const useGameStore = create<GameStore>()((set) => ({
@@ -26,8 +29,10 @@ export const useGameStore = create<GameStore>()((set) => ({
   overloaded: false,
   hoveredTile: null,
   selectedCitizenId: null,
+  governanceOpen: true,
   setSnapshot: (snapshot) => set({ snapshot }),
   setOverloaded: (overloaded) => set({ overloaded }),
   setHoveredTile: (hoveredTile) => set({ hoveredTile }),
   selectCitizen: (selectedCitizenId) => set({ selectedCitizenId }),
+  toggleGovernance: () => set((s) => ({ governanceOpen: !s.governanceOpen })),
 }));

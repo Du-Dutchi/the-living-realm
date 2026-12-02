@@ -247,6 +247,25 @@ export const AI = {
   STARTING_REVEAL_RADIUS: 24,
 } as const;
 
+/** Government policy engine. */
+export const POLICY = {
+  MAX_VALUE: 100,
+  /** Even split ⇒ multiplier 1; a single dominant policy is capped here. */
+  MAX_MULTIPLIER: 2.5,
+  /**
+   * Time constant (ticks) for effective weights to follow a change: ~63 %
+   * after one day, ~95 % after three.
+   */
+  ADJUST_TICKS: 200,
+  /** Planner keeps MAX_OPEN × multiplier tasks, within these bounds of MAX_OPEN. */
+  PLANNER_MIN_SCALE: 0.5,
+  PLANNER_MAX_SCALE: 2,
+  /** Warn when stored food covers fewer days than this. */
+  FOOD_WARNING_DAYS: 3,
+  /** Warn when a policy's share falls below this. */
+  NEGLECT_SHARE: 0.15,
+} as const;
+
 export const PATHFINDING = {
   /** A* searches allowed per tick; extra requests wait a tick (cache hits are free). */
   MAX_SEARCHES_PER_TICK: 4,

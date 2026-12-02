@@ -44,6 +44,7 @@ See ARCHITECTURE.md for detail. The rules that must never be broken:
 - **Never path-find per frame.** Request a path once per journey leg through `ctx.services.paths` (cached + budgeted), handle `deferred` by waiting a tick, and `unreachable` by giving up/cooling down the task.
 - **World changes go through `harvestTile`** (or a similar helper) that bumps `state.mapRevision`; renderers rely on it to refresh.
 - **Selection is observation only.** No UI path may move or command an individual citizen.
+- **Policies are data.** Add or change policies in `policies/registry.ts` (`POLICY_DEFS`, `LABOUR_POLICY`); gate them on a `Feature` and flip it on in `IMPLEMENTED_FEATURES` only when the system exists. The AI must read `state.policies.effective` (eased), never raw slider values, so changes stay gradual. Normalise over available policies only.
 
 ## Coding standards
 
@@ -71,7 +72,7 @@ Update with every meaningful change:
 npm install        # once
 npm run dev        # dev server at http://localhost:5173 (add ?seed=anything)
                    # controls: drag/WASD pan, wheel zoom, H home, Space pause, 1–4 speed,
-                   # click citizen to observe (F centre, Esc close)
+                   # click citizen to observe (F centre, Esc close), G governance panel
 npm run typecheck  # app + headless-engine checks
 npm test           # Vitest
 npm run build      # typecheck + production bundle in dist/
