@@ -38,6 +38,8 @@ See ARCHITECTURE.md for detail. The rules that must never be broken:
 - **Data-driven balance.** Gameplay numbers live in `src/engine/config/` and are mirrored in BALANCE.md. No magic numbers inside systems.
 - **Systems are ordered, single-purpose and implement `SimSystem`.** Register them in `Simulation` in explicit order.
 - Prefer flat typed arrays / plain objects for state so it stays serialisable and worker-transferable. No classes with hidden state inside `SimulationState`.
+- **World generation is deterministic per layer.** Each noise layer gets its own `subSeed(seed, layer)`; add new layers with a new layer id rather than reusing one, so existing seeds keep their geography.
+- **Test 65k-tile invariants by collecting violations** and asserting once — per-tile `expect()` is far too slow.
 
 ## Coding standards
 
@@ -64,6 +66,7 @@ Update with every meaningful change:
 ```
 npm install        # once
 npm run dev        # dev server at http://localhost:5173 (add ?seed=anything)
+                   # controls: drag/WASD pan, wheel zoom, H home, Space pause, 1–4 speed
 npm run typecheck  # app + headless-engine checks
 npm test           # Vitest
 npm run build      # typecheck + production bundle in dist/

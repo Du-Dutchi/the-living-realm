@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateWorld, findStartLocation } from '../world/WorldGenerator';
-import { isWalkable } from '../world/WorldMap';
+import { generateWorld } from '../world/WorldGenerator';
 import { createRng, normaliseSeed } from './rng';
 import { Simulation } from './Simulation';
 
@@ -33,14 +32,6 @@ describe('world generation', () => {
     const b = generateWorld({ seed: 8, width: 64, height: 64 });
     expect(a.terrain).not.toEqual(b.terrain);
   });
-
-  it('always finds a walkable start location across many seeds', () => {
-    for (let seed = 1; seed <= 25; seed++) {
-      const world = generateWorld({ seed });
-      const start = findStartLocation(world);
-      expect(isWalkable(world, start.x, start.y)).toBe(true);
-    }
-  });
 });
 
 describe('Simulation', () => {
@@ -54,6 +45,20 @@ describe('Simulation', () => {
     expect(a.clock.tick).toBeGreaterThan(0);
     expect(a.state.citizens).toEqual(b.state.citizens);
     expect(a.getSnapshot().settlementName).toBe(b.getSnapshot().settlementName);
+  });
+
+  it('places a communal hall at the chosen start site', () => {
+    const sim = new Simulation({ seed: 'hall-test' });
+    const { buildings, occupancy, startSite, settlements, citizens, world } = sim.state;
+    expect(buildings).toHaveLength(1);
+    const hall = buildings[0];
+    expect(hall?.type).toBe('communal_hall');
+    expect(hall?.x).toBe(startSite.location.x - 1);
+    expect(hall?.y).toBe(startSite.location.y - 1);
+    expect(settlements[0]?.center).toEqual(startSite.location);
+    expect(occupancy.filter((id) => id === hall?.id).length).toBe(9);
+    // Nobody starts inside the hall.
+    for (const c of citizens) expect(occupancy[Math.floor(c.y) * world.width + Math.floor(c.x)]).toBe(0);
   });
 
   it('emits control events on pause and speed change', () => {

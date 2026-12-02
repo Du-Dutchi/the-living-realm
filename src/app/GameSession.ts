@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import { Simulation, type SimSpeed } from '../engine';
 import { useGameStore } from '../state/gameStore';
+import { CameraBridge } from '../game/CameraBridge';
 import { SimulationDriver } from './SimulationDriver';
 
 /**
@@ -10,6 +11,8 @@ import { SimulationDriver } from './SimulationDriver';
  */
 export interface GameSession {
   readonly simulation: Simulation;
+  /** UI ↔ renderer camera channel (minimap, home button). */
+  readonly camera: CameraBridge;
   togglePause(): void;
   setSpeed(speed: SimSpeed): void;
   dispose(): void;
@@ -31,13 +34,16 @@ export function createGameSession(seed: number | string): GameSession {
   ];
 
   driver.start();
+  const camera = new CameraBridge();
 
   return {
     simulation,
+    camera,
     togglePause: () => simulation.togglePause(),
     setSpeed: (speed) => simulation.setSpeed(speed),
     dispose: () => {
       driver.stop();
+      camera.dispose();
       clearTimeout(overloadTimer);
       unsubscribers.forEach((off) => off());
       simulation.dispose();

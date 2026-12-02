@@ -1,10 +1,20 @@
 import Phaser from 'phaser';
-import { Terrain, type Simulation, type WorldMap } from '../../engine';
-import { COLOURS, TERRAIN_COLOURS, TILE_SIZE } from '../palette';
+import { BuildingType, buildingCentre, type Simulation } from '../../engine';
+import { useGameStore } from '../../state/gameStore';
+import { CameraController, DEFAULT_CAMERA_SETTINGS } from '../camera/CameraController';
+import type { CameraBridge } from '../CameraBridge';
+import { COLOURS, TILE_SIZE } from '../palette';
+import {
+  TILE_MARGIN,
+  TILE_SPACING,
+  createCommunalHallCanvas,
+  createTilesetCanvas,
+  overlayTileIndex,
+  terrainTileIndex,
+  tileHash,
+} from '../tiles/tileset';
 
-const MIN_ZOOM = 0.35;
-const MAX_ZOOM = 4;
-const KEY_PAN_SPEED = 600; // screen px per second
+type PanKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
 
 /**
  * Renders the simulation. Strictly read-only: it never mutates simulation
@@ -12,111 +22,99 @@ const KEY_PAN_SPEED = 600; // screen px per second
  */
 export class WorldScene extends Phaser.Scene {
   private readonly citizenSprites = new Map<number, Phaser.GameObjects.Rectangle>();
-  private keys: Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key> | null = null;
+  private keys: PanKeys | null = null;
+  private cameraController: CameraController | null = null;
+  private readonly unsubscribers: Array<() => void> = [];
+  private hoveredIndex = -1;
 
-  constructor(private readonly simulation: Simulation) {
+  constructor(
+    private readonly simulation: Simulation,
+    private readonly cameraBridge: CameraBridge,
+  ) {
     super('world');
   }
 
   create(): void {
-    const { world } = this.simulation.state;
-    this.createTerrainTexture(world);
-    this.add.image(0, 0, 'terrain').setOrigin(0, 0);
-    this.drawSettlements();
+    this.createTextures();
+    this.createTerrainLayers();
+    this.drawBuildings();
+    this.drawSettlementLabels();
     this.syncCitizens();
-    this.setUpCamera(world);
+    this.setUpCamera();
+    this.setUpInput();
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.unsubscribers.forEach((off) => off());
+      useGameStore.getState().setHoveredTile(null);
+    });
   }
 
   override update(_time: number, deltaMs: number): void {
-    this.handleKeyboardPan(deltaMs);
+    const controller = this.cameraController;
+    if (!controller) return;
+    if (this.keys) {
+      const k = this.keys;
+      const dx = (k.right.isDown || k.d.isDown ? 1 : 0) - (k.left.isDown || k.a.isDown ? 1 : 0);
+      const dy = (k.down.isDown || k.s.isDown ? 1 : 0) - (k.up.isDown || k.w.isDown ? 1 : 0);
+      controller.pan(dx, dy, deltaMs);
+    }
+    controller.update(deltaMs);
+    this.publishView();
     this.syncCitizens();
   }
 
-  // ── Terrain ────────────────────────────────────────────────────────────
+  // ── Map ────────────────────────────────────────────────────────────────
 
-  private createTerrainTexture(world: WorldMap): void {
-    const texture = this.textures.createCanvas('terrain', world.width * TILE_SIZE, world.height * TILE_SIZE);
-    if (!texture) throw new Error('Failed to create terrain canvas texture');
-    const ctx = texture.getContext();
-
-    for (let ty = 0; ty < world.height; ty++) {
-      for (let tx = 0; tx < world.width; tx++) {
-        const terrain = (world.terrain[ty * world.width + tx] ?? Terrain.DeepWater) as Terrain;
-        this.paintTile(ctx, tx * TILE_SIZE, ty * TILE_SIZE, terrain, tileHash(tx, ty));
-      }
-    }
-    texture.refresh();
+  private createTextures(): void {
+    this.textures.addCanvas('tileset', createTilesetCanvas());
+    this.textures.addCanvas('communal-hall', createCommunalHallCanvas());
   }
 
-  /** Cheap procedural pixel detail so the placeholder map reads as 16-bit. */
-  private paintTile(ctx: CanvasRenderingContext2D, px: number, py: number, terrain: Terrain, hash: number): void {
-    const c = TERRAIN_COLOURS[terrain];
-    const T = TILE_SIZE;
-    ctx.fillStyle = c.base;
-    ctx.fillRect(px, py, T, T);
-
-    // Scattered 2×2 speckles, positions derived from the tile hash.
-    ctx.fillStyle = c.detail;
-    for (let i = 0; i < 4; i++) {
-      const h = (hash >>> (i * 8)) & 0xff;
-      ctx.fillRect(px + (h & 0x0f) % (T - 2), py + (h >>> 4) % (T - 2), 2, 2);
+  /**
+   * Two Phaser tilemaps: terrain, then a sparse resource overlay. Tilemaps
+   * cull off-screen tiles, so this scales far better than one huge texture.
+   */
+  private createTerrainLayers(): void {
+    const { world } = this.simulation.state;
+    const terrainData: number[][] = [];
+    const overlayData: number[][] = [];
+    for (let y = 0; y < world.height; y++) {
+      const terrainRow: number[] = [];
+      const overlayRow: number[] = [];
+      for (let x = 0; x < world.width; x++) {
+        const i = y * world.width + x;
+        const variant = tileHash(x, y);
+        terrainRow.push(terrainTileIndex(world.terrain[i] ?? 0, variant));
+        overlayRow.push(overlayTileIndex(world.resource[i] ?? 0, variant >>> 2));
+      }
+      terrainData.push(terrainRow);
+      overlayData.push(overlayRow);
     }
 
-    ctx.fillStyle = c.accent;
-    switch (terrain) {
-      case Terrain.Forest: {
-        // Two little conifers.
-        for (const [ox, oy] of [[3, 3], [9, 8]] as const) {
-          ctx.fillStyle = c.detail;
-          ctx.fillRect(px + ox + 1, py + oy, 2, 1);
-          ctx.fillRect(px + ox, py + oy + 1, 4, 2);
-          ctx.fillRect(px + ox - 1, py + oy + 3, 6, 2);
-          ctx.fillStyle = '#4a3420';
-          ctx.fillRect(px + ox + 1, py + oy + 5, 2, 2);
-        }
-        break;
+    const makeLayer = (data: number[][], depth: number): void => {
+      const map = this.make.tilemap({ data, tileWidth: TILE_SIZE, tileHeight: TILE_SIZE });
+      const tiles = map.addTilesetImage('tileset', 'tileset', TILE_SIZE, TILE_SIZE, TILE_MARGIN, TILE_SPACING);
+      if (!tiles) throw new Error('Failed to create tileset');
+      map.createLayer(0, tiles, 0, 0)?.setDepth(depth);
+    };
+    makeLayer(terrainData, 0);
+    makeLayer(overlayData, 1);
+  }
+
+  private drawBuildings(): void {
+    for (const b of this.simulation.state.buildings) {
+      if (b.type === BuildingType.CommunalHall) {
+        this.add.image(b.x * TILE_SIZE, b.y * TILE_SIZE, 'communal-hall').setOrigin(0, 0).setDepth(5);
       }
-      case Terrain.Mountain:
-        ctx.fillStyle = c.detail;
-        ctx.fillRect(px + 3, py + 8, 10, 6);
-        ctx.fillRect(px + 5, py + 5, 6, 3);
-        ctx.fillStyle = c.accent;
-        ctx.fillRect(px + 7, py + 3, 2, 3);
-        break;
-      case Terrain.Hills:
-        ctx.fillRect(px + 2, py + 9, 6, 2);
-        ctx.fillRect(px + 9, py + 5, 5, 2);
-        break;
-      case Terrain.DeepWater:
-      case Terrain.ShallowWater:
-        if (hash & 1) ctx.fillRect(px + 4, py + 6, 4, 1);
-        if (hash & 2) ctx.fillRect(px + 9, py + 11, 4, 1);
-        break;
-      case Terrain.Grassland:
-        if ((hash & 7) === 0) {
-          ctx.fillStyle = '#e8d870';
-          ctx.fillRect(px + 6, py + 6, 1, 1); // the odd wildflower
-        }
-        break;
-      case Terrain.Sand:
-        break;
     }
   }
 
-  // ── Entities ───────────────────────────────────────────────────────────
-
-  private drawSettlements(): void {
+  private drawSettlementLabels(): void {
     for (const s of this.simulation.state.settlements) {
-      const cx = (s.center.x + 0.5) * TILE_SIZE;
-      const cy = (s.center.y + 0.5) * TILE_SIZE;
-      const g = this.add.graphics();
-      // Placeholder keep: shadow, walls, roof, door.
-      g.fillStyle(COLOURS.keepShadow, 0.5).fillRect(cx - 12, cy - 6, 28, 22);
-      g.fillStyle(COLOURS.keepWall).fillRect(cx - 14, cy - 8, 28, 20);
-      g.fillStyle(COLOURS.keepRoof).fillTriangle(cx - 17, cy - 8, cx + 17, cy - 8, cx, cy - 24);
-      g.fillStyle(COLOURS.keepShadow).fillRect(cx - 3, cy + 3, 6, 9);
+      const hall = this.simulation.state.buildings.find((b) => b.settlementId === s.id);
+      const top = hall ? hall.y * TILE_SIZE : s.center.y * TILE_SIZE;
       this.add
-        .text(cx, cy - 30, s.name, {
+        .text((s.center.x + 0.5) * TILE_SIZE, top - 2, s.name, {
           fontFamily: 'ui-monospace, Consolas, monospace',
           fontSize: '11px',
           color: COLOURS.label,
@@ -124,7 +122,8 @@ export class WorldScene extends Phaser.Scene {
           strokeThickness: 3,
         })
         .setOrigin(0.5, 1)
-        .setResolution(2);
+        .setResolution(2)
+        .setDepth(20);
     }
   }
 
@@ -144,59 +143,80 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
-  // ── Camera ─────────────────────────────────────────────────────────────
+  // ── Camera & input ─────────────────────────────────────────────────────
 
-  private setUpCamera(world: WorldMap): void {
+  private homePoint(): { x: number; y: number } {
+    const hall = this.simulation.state.buildings[0];
+    const centre = hall ? buildingCentre(hall) : this.simulation.state.startSite.location;
+    return { x: (centre.x + 0.5) * TILE_SIZE, y: (centre.y + 0.5) * TILE_SIZE };
+  }
+
+  private setUpCamera(): void {
+    const { world } = this.simulation.state;
     const cam = this.cameras.main;
     cam.setBackgroundColor(COLOURS.background);
-    cam.setBounds(0, 0, world.width * TILE_SIZE, world.height * TILE_SIZE);
-    cam.setZoom(2);
     cam.setRoundPixels(true);
-    const home = this.simulation.state.settlements[0];
-    if (home) cam.centerOn((home.center.x + 0.5) * TILE_SIZE, (home.center.y + 0.5) * TILE_SIZE);
+    this.cameraController = new CameraController(
+      cam,
+      { ...DEFAULT_CAMERA_SETTINGS, worldWidth: world.width * TILE_SIZE, worldHeight: world.height * TILE_SIZE },
+      this.homePoint(),
+    );
 
-    // Drag to pan.
+    this.unsubscribers.push(
+      this.cameraBridge.onHome(() => {
+        const home = this.homePoint();
+        this.cameraController?.glideTo(home.x, home.y, DEFAULT_CAMERA_SETTINGS.defaultZoom);
+      }),
+      this.cameraBridge.onFocus(({ tileX, tileY }) => {
+        this.cameraController?.glideTo((tileX + 0.5) * TILE_SIZE, (tileY + 0.5) * TILE_SIZE);
+      }),
+    );
+  }
+
+  private setUpInput(): void {
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      if (!pointer.isDown) return;
-      cam.scrollX -= (pointer.x - pointer.prevPosition.x) / cam.zoom;
-      cam.scrollY -= (pointer.y - pointer.prevPosition.y) / cam.zoom;
+      const controller = this.cameraController;
+      if (!controller) return;
+      if (pointer.isDown) controller.dragBy(pointer.x - pointer.prevPosition.x, pointer.y - pointer.prevPosition.y);
+      this.updateHover(pointer);
     });
-
-    // Wheel zooms towards the cursor.
+    this.input.on('gameout', () => this.setHovered(-1));
     this.input.on('wheel', (pointer: Phaser.Input.Pointer, _objects: unknown, _dx: number, dy: number) => {
-      const oldZoom = cam.zoom;
-      const newZoom = Phaser.Math.Clamp(oldZoom * (dy > 0 ? 0.85 : 1 / 0.85), MIN_ZOOM, MAX_ZOOM);
-      if (newZoom === oldZoom) return;
-      // Phaser zooms around the viewport centre; keep the world point under the cursor fixed.
-      const offX = pointer.x - cam.width / 2;
-      const offY = pointer.y - cam.height / 2;
-      cam.scrollX += offX / oldZoom - offX / newZoom;
-      cam.scrollY += offY / oldZoom - offY / newZoom;
-      cam.setZoom(newZoom);
+      this.cameraController?.zoomAt(pointer.x, pointer.y, dy);
     });
 
     const kb = this.input.keyboard;
     if (kb) {
-      // enableCapture=false so Space/digits still reach the React shortcut handler.
+      // enableCapture=false so Space/digits/H still reach the React shortcut handler.
       const keys = kb.addKeys({ up: 'UP', down: 'DOWN', left: 'LEFT', right: 'RIGHT', w: 'W', a: 'A', s: 'S', d: 'D' }, false);
-      this.keys = keys as NonNullable<typeof this.keys>;
+      this.keys = keys as PanKeys;
     }
   }
 
-  private handleKeyboardPan(deltaMs: number): void {
-    if (!this.keys) return;
-    const k = this.keys;
-    const cam = this.cameras.main;
-    const step = (KEY_PAN_SPEED * deltaMs) / 1000 / cam.zoom;
-    if (k.left.isDown || k.a.isDown) cam.scrollX -= step;
-    if (k.right.isDown || k.d.isDown) cam.scrollX += step;
-    if (k.up.isDown || k.w.isDown) cam.scrollY -= step;
-    if (k.down.isDown || k.s.isDown) cam.scrollY += step;
+  private updateHover(pointer: Phaser.Input.Pointer): void {
+    const controller = this.cameraController;
+    if (!controller) return;
+    const { world } = this.simulation.state;
+    const p = controller.screenToWorld(pointer.x, pointer.y);
+    const tx = Math.floor(p.x / TILE_SIZE);
+    const ty = Math.floor(p.y / TILE_SIZE);
+    const inside = tx >= 0 && ty >= 0 && tx < world.width && ty < world.height;
+    this.setHovered(inside ? ty * world.width + tx : -1);
   }
-}
 
-function tileHash(x: number, y: number): number {
-  let h = Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-  return (h ^ (h >>> 13)) >>> 0;
+  private setHovered(index: number): void {
+    if (index === this.hoveredIndex) return;
+    this.hoveredIndex = index;
+    const width = this.simulation.state.world.width;
+    useGameStore.getState().setHoveredTile(index < 0 ? null : { x: index % width, y: Math.floor(index / width) });
+  }
+
+  private publishView(): void {
+    const controller = this.cameraController;
+    if (!controller) return;
+    const v = controller.worldView;
+    // Rounded to 1/4 tile so tiny float jitter doesn't spam the minimap.
+    const q = (n: number): number => Math.round((n / TILE_SIZE) * 4) / 4;
+    this.cameraBridge.publishView({ x: q(v.x), y: q(v.y), width: q(v.width), height: q(v.height) });
+  }
 }

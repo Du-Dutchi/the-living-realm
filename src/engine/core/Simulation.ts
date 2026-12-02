@@ -1,7 +1,10 @@
+import { BuildingType, placeBuilding } from '../buildings';
 import { PlaceholderWanderSystem, spawnPlaceholderCitizens } from '../citizens';
 import { TIME } from '../config/balance';
 import { foundSettlement } from '../settlements';
-import { findStartLocation, generateWorld } from '../world/WorldGenerator';
+import { findStartSite } from '../world/StartSite';
+import { generateWorld } from '../world/WorldGenerator';
+import { getTileInfo, type TileInfo } from '../world/WorldMap';
 import { tickToCalendar } from './calendar';
 import { EventBus } from './EventBus';
 import { createRng, normaliseSeed, type Rng } from './rng';
@@ -31,10 +34,29 @@ export class Simulation {
     this.rng = createRng(seed ^ 0x5bd1e995);
 
     const world = generateWorld({ seed });
-    this.state = { seed, world, settlements: [], citizens: [], nextEntityId: 1 };
+    const startSite = findStartSite(world);
+    this.state = {
+      seed,
+      world,
+      startSite,
+      settlements: [],
+      buildings: [],
+      occupancy: new Int32Array(world.width * world.height),
+      citizens: [],
+      nextEntityId: 1,
+    };
 
-    const capital = foundSettlement(this.state.nextEntityId++, findStartLocation(world), this.rng);
+    const capital = foundSettlement(this.state.nextEntityId++, startSite.location, this.rng);
     this.state.settlements.push(capital);
+    this.state.buildings.push(
+      placeBuilding(this.state.occupancy, world.width, world.height, {
+        id: this.state.nextEntityId++,
+        type: BuildingType.CommunalHall,
+        settlementId: capital.id,
+        centre: startSite.location,
+        constructed: true,
+      }),
+    );
     spawnPlaceholderCitizens(this.state, capital, this.rng);
 
     // Order matters: systems run in this sequence every tick.
@@ -88,6 +110,11 @@ export class Simulation {
       population: this.state.citizens.length,
       settlementName: this.state.settlements[0]?.name ?? 'Unnamed',
     };
+  }
+
+  /** Read-only query: all simulation data for one tile, or null off-map. */
+  getTileInfo(x: number, y: number): TileInfo | null {
+    return getTileInfo(this.state.world, x, y);
   }
 
   dispose(): void {

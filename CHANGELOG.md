@@ -4,6 +4,31 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-02 — Phase 2: World generation
+
+### Added
+- Seeded procedural world generator, 256×256 by default and configurable (size and every tuning constant can be overridden per call).
+- Terrain: deep sea, coastal shallows, sand beaches, grassland, fertile soil, forest, dense forest, hills, mountains, rivers, lakes.
+- Domain-warped elevation with ridged mountain ranges; quantile-based sea/hill/mountain levels; guaranteed sea border.
+- Priority-flood hydrology: every river is continuous and drains to a lake, the sea or the map edge; lakes form in natural depressions.
+- Moisture, slope and fertility layers; fertile soil concentrates in river valleys.
+- Resource layer: timber (forests), stone (hills/foothills), iron (hills near mountains), wild food (moist forest edges), with finite amounts.
+- Per-tile data: terrain, elevation, moisture, fertility, movement cost, resource + amount, building suitability, water flow; `getTileInfo()` / `Simulation.getTileInfo()` query.
+- Start-site finder scoring fresh water, fertile land, timber, stone, flatness, space and centrality, with hard requirements and a compromise fallback.
+- Buildings module: definitions, placed buildings, occupancy grid; communal hall placed automatically at the founding site.
+- Tilemap renderer with a procedural 16-bit tileset (4 variants per terrain, resource overlays) and a pixel-art communal hall.
+- Smooth camera: eased keyboard panning, 1:1 drag, cursor-anchored smooth zoom, map-bound clamping, zoom-out to whole map.
+- Minimap (click/drag to travel, live viewport rectangle, settlement marker) and Home button; `H`/`Home` hotkey.
+- Tile inspector showing the hovered tile's data.
+- Tests: world determinism, terrain/resource coverage, coastlines, river continuity, resource placement rules, tile data consistency, start-site quality, hall placement, camera controller (44 total).
+
+### Changed
+- World size 128² → 256²; terrain enum extended (renumbered).
+- Placeholder citizens avoid rivers and building footprints when choosing targets.
+
+### Removed
+- Single-canvas terrain texture and `findStartLocation` (replaced by tilemaps and `findStartSite`).
+
 ## [0.1.0] — 2026-12-02 — Phase 1: Foundations
 
 ### Added

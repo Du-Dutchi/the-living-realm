@@ -50,9 +50,26 @@ Real-time with pause and 1x / 2x / 5x / 10x speeds. One in-game day = 20 real se
 
 16-bit pixel art, top-down and zoomed-out, warm medieval palette, wood-and-parchment UI. Readability at a glance over detail. Current build uses procedural placeholder tiles.
 
-## Current state (Phase 1)
+## The world
 
-Implemented: seeded world (water, sand, grassland, forest, hills, mountains), a named founding settlement, eight placeholder wandering citizens, calendar, pause and four speeds, camera pan/zoom, HUD.
+Each seed produces a 256×256-tile landmass ringed by sea. Geography is generated, not scattered:
+
+- **Coasts** — shallows and sandy beaches where land meets sea.
+- **Highlands** — mountain ranges (impassable) flanked by hills; hills hold **stone**, and hills near mountains hold rarer **iron**.
+- **Rivers and lakes** — rivers gather in the highlands, merge into larger rivers and always reach a lake or the sea. They are fordable but slow, and are the best source of fresh water.
+- **Fertile soil** — concentrated in well-watered, flat lowland river valleys: prime farmland.
+- **Forests and dense forests** — in moist regions; the realm's **timber**. Dense forest is slower to cross and richer in wood.
+- **Wild food** — berry thickets and game on moist forest edges: the first food source before farming.
+
+Every tile carries elevation, moisture, fertility, movement cost, resources and a building-suitability score that future planners and citizen AI will read.
+
+### Founding
+
+In keeping with "govern, don't command", the realm chooses its own founding site. It looks for flat, open ground near (but not on) fresh water, with fertile land, timber and stone close by, away from the map edge. A **communal hall** — shared shelter, meeting place and first store — is raised there.
+
+## Current state (Phase 2)
+
+Implemented: geographic world generation (above), automatic founding with a communal hall, eight placeholder wandering citizens, calendar, pause and four speeds, smooth camera with minimap and Home button, tile inspector, HUD.
 
 ## Open design questions
 

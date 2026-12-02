@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import type { Simulation } from '../engine';
+import type { CameraBridge } from './CameraBridge';
 import { COLOURS } from './palette';
 import { WorldScene } from './scenes/WorldScene';
 
 /** Builds the Phaser game that renders (but never drives) the simulation. */
-export function createPhaserGame(parent: HTMLElement, simulation: Simulation): Phaser.Game {
+export function createPhaserGame(parent: HTMLElement, simulation: Simulation, cameraBridge: CameraBridge): Phaser.Game {
   return new Phaser.Game({
     type: Phaser.AUTO,
     parent,
@@ -20,6 +21,6 @@ export function createPhaserGame(parent: HTMLElement, simulation: Simulation): P
     input: { mouse: { preventDefaultWheel: true } },
     disableContextMenu: true,
     banner: false,
-    scene: [new WorldScene(simulation)],
+    scene: [new WorldScene(simulation, cameraBridge)],
   });
 }

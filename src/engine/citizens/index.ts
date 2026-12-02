@@ -13,7 +13,17 @@ import { PLACEHOLDER_CITIZENS, TIME } from '../config/balance';
 import type { Rng } from '../core/rng';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import type { Settlement } from '../settlements';
-import { isWalkable } from '../world/WorldMap';
+import { Terrain } from '../world/terrain';
+import { inBounds, isWalkable, terrainAt } from '../world/WorldMap';
+
+/** Placeholder target filter: dry, walkable and not inside a building. */
+function isOpenGround(state: SimulationState, x: number, y: number): boolean {
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  if (!inBounds(state.world, tx, ty) || !isWalkable(state.world, tx, ty)) return false;
+  if (terrainAt(state.world, tx, ty) === Terrain.River) return false;
+  return state.occupancy[ty * state.world.width + tx] === 0;
+}
 
 export interface Citizen {
   readonly id: number;
@@ -37,9 +47,10 @@ function pickWanderTarget(state: SimulationState, settlement: Settlement, rng: R
   for (let attempt = 0; attempt < 12; attempt++) {
     const x = settlement.center.x + rng.int(-r, r + 1) + 0.5;
     const y = settlement.center.y + rng.int(-r, r + 1) + 0.5;
-    if (isWalkable(state.world, x, y)) return { x, y };
+    if (isOpenGround(state, x, y)) return { x, y };
   }
-  return { x: settlement.center.x + 0.5, y: settlement.center.y + 0.5 };
+  // Just outside the hall's south door.
+  return { x: settlement.center.x + 0.5, y: settlement.center.y + 2.5 };
 }
 
 export function spawnPlaceholderCitizens(state: SimulationState, settlement: Settlement, rng: Rng): void {

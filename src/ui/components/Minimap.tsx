@@ -1,0 +1,108 @@
+import { useEffect, useRef, type PointerEvent } from 'react';
+import { buildingCentre, type WorldMap } from '../../engine';
+import { useGameSession } from '../../app/GameSession';
+import { COLOURS, RESOURCE_MINIMAP_COLOURS, TERRAIN_COLOURS } from '../../game/palette';
+
+const DISPLAY_SIZE = 192;
+
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** One pixel per tile; drawn once because terrain is static. */
+function paintTerrain(canvas: HTMLCanvasElement, world: WorldMap): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const image = ctx.createImageData(world.width, world.height);
+  const terrainRgb = new Map<number, [number, number, number]>();
+  const resourceRgb = new Map<number, [number, number, number]>();
+  for (const [key, c] of Object.entries(TERRAIN_COLOURS)) terrainRgb.set(Number(key), hexToRgb(c.base));
+  for (const [key, c] of Object.entries(RESOURCE_MINIMAP_COLOURS)) if (c) resourceRgb.set(Number(key), hexToRgb(c));
+
+  for (let i = 0; i < world.width * world.height; i++) {
+    const rgb = resourceRgb.get(world.resource[i] ?? 0) ?? terrainRgb.get(world.terrain[i] ?? 0) ?? [0, 0, 0];
+    // Subtle relief shading so hills read on the minimap.
+    const shade = 0.85 + 0.3 * (world.elevation[i] ?? 0.5);
+    image.data[i * 4] = Math.min(255, rgb[0] * shade);
+    image.data[i * 4 + 1] = Math.min(255, rgb[1] * shade);
+    image.data[i * 4 + 2] = Math.min(255, rgb[2] * shade);
+    image.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(image, 0, 0);
+}
+
+export function Minimap() {
+  const session = useGameSession();
+  const { world, buildings } = session.simulation.state;
+  const terrainRef = useRef<HTMLCanvasElement>(null);
+  const overlayRef = useRef<HTMLCanvasElement>(null);
+  const draggingRef = useRef(false);
+
+  useEffect(() => {
+    if (terrainRef.current) paintTerrain(terrainRef.current, world);
+  }, [world]);
+
+  // Viewport rectangle: redrawn straight from the camera bridge, no React re-render.
+  useEffect(() => {
+    const canvas = overlayRef.current;
+    const ctx = canvas?.getContext('2d');
+    if (!canvas || !ctx) return;
+    const scale = DISPLAY_SIZE / Math.max(world.width, world.height);
+    const draw = (): void => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (const b of buildings) {
+        const c = buildingCentre(b);
+        ctx.fillStyle = COLOURS.minimapSettlement;
+        ctx.fillRect(c.x * scale - 3, c.y * scale - 3, 6, 6);
+        ctx.strokeStyle = '#2a1d12';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(c.x * scale - 3.5, c.y * scale - 3.5, 7, 7);
+      }
+      const view = session.camera.view;
+      if (view) {
+        ctx.strokeStyle = COLOURS.minimapView;
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(view.x * scale, view.y * scale, view.width * scale, view.height * scale);
+      }
+    };
+    draw();
+    return session.camera.onView(draw);
+  }, [session, world, buildings]);
+
+  const focusFromPointer = (e: PointerEvent<HTMLCanvasElement>): void => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const tx = Math.floor(((e.clientX - rect.left) / rect.width) * world.width);
+    const ty = Math.floor(((e.clientY - rect.top) / rect.height) * world.height);
+    session.camera.focusTile(Math.max(0, Math.min(world.width - 1, tx)), Math.max(0, Math.min(world.height - 1, ty)));
+  };
+
+  return (
+    <section className="minimap panel" aria-label="Minimap">
+      <div className="minimap__header">
+        <span>Realm</span>
+        <button type="button" className="btn btn--small" onClick={() => session.camera.returnHome()} title="Return to settlement (H)">
+          ⌂ Home
+        </button>
+      </div>
+      <div className="minimap__frame" style={{ width: DISPLAY_SIZE, height: DISPLAY_SIZE }}>
+        <canvas ref={terrainRef} width={world.width} height={world.height} className="minimap__terrain" />
+        <canvas
+          ref={overlayRef}
+          width={DISPLAY_SIZE}
+          height={DISPLAY_SIZE}
+          className="minimap__overlay"
+          onPointerDown={(e) => {
+            draggingRef.current = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            focusFromPointer(e);
+          }}
+          onPointerMove={(e) => draggingRef.current && focusFromPointer(e)}
+          onPointerUp={() => {
+            draggingRef.current = false;
+          }}
+        />
+      </div>
+    </section>
+  );
+}

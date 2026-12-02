@@ -2,7 +2,7 @@
 
 A browser-based, single-player, 16-bit medieval civilisation simulator. **Govern, don't command.**
 
-> Working title. Phase 1 (foundations) — see [ROADMAP.md](ROADMAP.md).
+> Working title. Phase 2 (world generation) — see [ROADMAP.md](ROADMAP.md).
 
 ## Run it locally
 
@@ -20,6 +20,9 @@ Open http://localhost:5173. Add `?seed=anything` (e.g. `?seed=riverlands`) to ge
 |---|---|
 | Drag / WASD / arrows | Pan |
 | Mouse wheel | Zoom (towards cursor) |
+| Minimap click / drag | Travel there |
+| H / Home, or ⌂ Home button | Return to the settlement |
+| Hover a tile | Inspect its terrain, fertility, resources… |
 | Space | Pause / resume |
 | 1 · 2 · 3 · 4 | 1x · 2x · 5x · 10x speed |
 
