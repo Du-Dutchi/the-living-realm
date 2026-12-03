@@ -1,37 +1,74 @@
 import type Phaser from 'phaser';
 import { ALL_ACTIVITIES, type Citizen } from '../../engine';
+import { FIG_H, FIG_OX, FIG_OY, FIG_RES, FIG_W, figureFrameName, paintFigureSheet } from '../art/iso/figures';
+import { FIGURE_HEIGHT, facingOf, figureDetail, hatFor, paintedFacing, strideFrame, type CargoGood } from '../art/iso/rig';
 import { COLOURS } from '../palette';
 import type { Projection } from '../projection';
+import { renderStats } from '../renderStats';
 import type { DeepReadonly, WorldView } from '../view/WorldView';
 import { CITIZEN_H, CITIZEN_W, FRAME_ORDER, createCitizenSheets, frameName } from '../tiles/citizens';
 import { ICON_SIZE, createActivityIconsCanvas } from '../tiles/tileset';
-import { appearanceOf, poseFor, poseFrame } from '../visual/rules';
+import { HAIRS, POSE_ANIMATION, SKINS, TUNICS, appearanceOf, poseFor, poseFrame, type Pose } from '../visual/rules';
 
 const GOOD_COLOURS: Record<string, number> = { food: 0xc0394a, wood: 0x8a5a2a, stone: 0xb5b0a8, firewood: 0x9a6a34, tools: 0x6e6660 };
 /** Activity bubbles appear at this zoom and closer (and always for the observed citizen). */
 const ICON_ZOOM = 2.2;
+/** Dimetric figures are drawn at this scale (an adult stands about 30 world px, a third of a cottage's height). */
+const ISO_FIGURE_SCALE = 0.75;
+
+/** The dimetric figure's layers, bottom to top. */
+interface IsoLayers {
+  gear: Phaser.GameObjects.Image;
+  skin: Phaser.GameObjects.Image;
+  cloth: Phaser.GameObjects.Image;
+  cargo: Phaser.GameObjects.Image;
+  hair: Phaser.GameObjects.Image;
+  hat: Phaser.GameObjects.Image;
+}
 
 interface CitizenSprite {
-  body: Phaser.GameObjects.Image;
-  hair: Phaser.GameObjects.Image;
-  cargo: Phaser.GameObjects.Rectangle;
+  /** Classic view: body, hair and a cargo square (null in the dimetric view). */
+  body: Phaser.GameObjects.Image | null;
+  hair: Phaser.GameObjects.Image | null;
+  cargo: Phaser.GameObjects.Rectangle | null;
+  /** Dimetric view: the layered figure (null in the classic view). */
+  iso: IsoLayers | null;
+  /** Dimetric: the occupational hat, if any. */
+  hat: string | null;
   icon: Phaser.GameObjects.Image;
-  /** Body and hair rows in the sheets (from the citizen's appearance). */
+  /** Body and hair rows in the classic sheets (from the citizen's appearance). */
   bodyRow: number;
   hairRow: number;
-  /** Faces left? Kept while standing still. */
+  /** Classic: faces left? Kept while standing still. */
   left: boolean;
+  /** Dimetric: facing 0..7 (S, SE, E, NE, N, NW, W, SW), kept while standing still. */
+  facing: number;
+  /** Dimetric: distance walked (tiles); it drives the stride, so feet don't slide. */
+  walked: number;
+  lastTx: number;
+  lastTy: number;
   /** Stagger so neighbours don't animate in lockstep. */
   phase: number;
   occupation: string;
+  visible: boolean;
+  /** Dimetric: the frame, mirroring, size and layers last shown, and the depth last set. */
+  look: string;
+  depth: number;
 }
 
 /**
- * Draws citizens as small animated figures (read-only): walking, carrying,
- * chopping, mining, farming, gathering, building, eating, resting and more,
- * facing the way they move, dressed by trade, with what they carry and an
- * activity bubble when zoomed in. Plus a highlight and the remaining path
- * for the observed citizen.
+ * Draws citizens (read-only) as animated figures: walking, carrying what
+ * they actually hold, chopping, mining, farming, gathering, building,
+ * eating, studying, resting and more. They face the way they move or the
+ * work in front of them, dress by trade, and show an activity bubble when
+ * zoomed in. The observed citizen also gets a highlight and their
+ * remaining path.
+ *
+ * - Classic view: 16 px sprites, mirrored for left.
+ * - Dimetric view (graphics Phase 06): layered figures from
+ *   `art/iso/figures.ts`, in 8 facings, tinted per citizen. They are sorted
+ *   among the buildings, stride by distance walked, and simplify when far
+ *   away.
  */
 export class CitizenRenderer {
   private readonly sprites = new Map<number, CitizenSprite>();
@@ -40,10 +77,8 @@ export class CitizenRenderer {
   /** Citizens drawn last frame (in view), for the debug overlay. */
   drawn = 0;
   private readonly selection: Phaser.GameObjects.Graphics;
-  private readonly sheets: ReturnType<typeof createCitizenSheets>;
-
-  /** Figure scale: 1 top-down; larger on the dimetric map's 128 × 64 tiles (placeholder art until graphics Phase 06). */
-  private readonly figure: number;
+  private readonly sheets: ReturnType<typeof createCitizenSheets> | null = null;
+  private readonly isoView: boolean;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -52,16 +87,35 @@ export class CitizenRenderer {
     /** Dimetric: the depth a figure at a point must exceed to stand in front of nearby buildings. */
     private readonly frontDepthAt: ((tx: number, ty: number) => number) | null = null,
   ) {
-    this.figure = projection.id === 'dimetric' ? 2.75 : 1;
+    this.isoView = projection.id === 'dimetric';
     const { canvas, offsets } = createActivityIconsCanvas(ALL_ACTIVITIES);
     const texture = scene.textures.addCanvas('activity-icons', canvas);
     if (!texture) throw new Error('Failed to create activity icons');
     for (const [activity, x] of offsets) texture.add(activity, 0, x, 0, ICON_SIZE, ICON_SIZE);
 
-    this.sheets = createCitizenSheets();
-    this.registerSheet('citizen-bodies', this.sheets.bodies);
-    this.registerSheet('citizen-hair', this.sheets.hair);
+    if (this.isoView) {
+      // The base layers now; long hair, hats and loads when someone first needs them.
+      for (const id of ['gear', 'skin', 'cloth', 'hair-short', 'cargo-food']) this.sheet(id);
+    } else {
+      this.sheets = createCitizenSheets();
+      this.registerSheet('citizen-bodies', this.sheets.bodies);
+      this.registerSheet('citizen-hair', this.sheets.hair);
+    }
     this.selection = scene.add.graphics().setDepth(9);
+  }
+
+  /** Texture key of a dimetric figure sheet, painted and uploaded on first use. */
+  private sheet(id: string): string {
+    const key = `figure-${id}`;
+    if (this.scene.textures.exists(key)) return key;
+    const t0 = performance.now();
+    const sheet = paintFigureSheet(id);
+    const tex = this.scene.textures.addCanvas(key, sheet.canvas);
+    if (!tex) throw new Error(`Failed to create ${key}`);
+    for (const [name, [x, y]] of sheet.frames) tex.add(name, 0, x, y, sheet.frameW, sheet.frameH);
+    renderStats.figurePaintMs += Math.round(performance.now() - t0);
+    renderStats.figureSheets++;
+    return key;
   }
 
   /** Frames named `row:pose-frame` for every row of a sheet. */
@@ -80,54 +134,42 @@ export class CitizenRenderer {
   }
 
   update(selectedId: number | null): void {
+    const t0 = performance.now();
     const alpha = this.simulation.clock.alpha;
     const now = this.scene.time.now;
     const cam = this.scene.cameras.main;
     const zoom = cam.zoom;
     // Only citizens in (or just outside) the view are posed and drawn.
     const view = cam.worldView;
-    const margin = 24 * this.figure;
+    const margin = this.isoView ? 48 : 24;
     const x0 = view.x - margin;
     const y0 = view.y - margin;
     const x1 = view.right + margin;
     const y1 = view.bottom + margin;
     const alive = new Set<number>();
     let drawn = 0;
+    // Far away the dimetric figures drop hair and hats and hold work poses still.
+    const detail = figureDetail(FIGURE_HEIGHT * ISO_FIGURE_SCALE * zoom);
+    const iconsByZoom = zoom * (this.isoView ? 2.75 : 1) >= ICON_ZOOM;
 
     for (const c of this.simulation.state.citizens) {
       alive.add(c.id);
       const { x: px, y: py } = this.projection.tileToWorld(c.x, c.y);
       if ((px < x0 || px > x1 || py < y0 || py > y1) && c.id !== selectedId) {
         const off = this.sprites.get(c.id);
-        if (off?.body.visible) this.hide(off);
+        if (off?.visible) this.hide(off);
         continue;
       }
       drawn++;
       const sprite = this.sprites.get(c.id) ?? this.create(c);
-      if (!sprite.body.visible) {
-        sprite.body.setVisible(true);
-        sprite.hair.setVisible(true);
-      }
       if (sprite.occupation !== c.occupation) this.dress(c, sprite);
-      const { x, y } = this.positionOf(c, alpha);
-      const dx = c.x - c.prevX;
-      const moving = Math.abs(dx) + Math.abs(c.y - c.prevY) > 1e-4;
-      if (Math.abs(dx) > 1e-4) sprite.left = dx < 0;
+      sprite.visible = true;
       const carrying = c.inventory.good !== null && c.inventory.amount > 0;
+      const moving = Math.abs(c.x - c.prevX) + Math.abs(c.y - c.prevY) > 1e-4;
       const pose = poseFor({ activity: c.activity, phase: c.action.phase, carrying, sick: c.sickTicks > 0 }, moving);
-      const frame = frameName(pose, poseFrame(pose, now, sprite.phase));
-      const k = this.figure;
-      const scale = (c.age < 16 ? 0.75 : 1) * k;
-      // Feet a little below the citizen's point, so the figure stands on its tile.
-      const feet = k === 1 ? 4 : 2 * k;
-      sprite.body.setPosition(x, y + feet).setFrame(`${sprite.bodyRow}:${frame}`).setFlipX(sprite.left).setScale(scale);
-      sprite.hair.setPosition(x, y + feet).setFrame(`${sprite.hairRow}:${frame}`).setFlipX(sprite.left).setScale(scale);
-      sprite.cargo.setVisible(carrying && pose === 'carry').setPosition(x + (sprite.left ? 2 : -2) * k, y - 4 * scale).setScale(k);
-      if (carrying && c.inventory.good) sprite.cargo.setFillStyle(GOOD_COLOURS[c.inventory.good] ?? 0xffffff);
-      if (k !== 1) this.sortIso(sprite, c.prevX + (c.x - c.prevX) * alpha, c.prevY + (c.y - c.prevY) * alpha, c.id);
-      const showIcon = zoom * k >= ICON_ZOOM || c.id === selectedId;
-      sprite.icon.setVisible(showIcon);
-      if (showIcon) sprite.icon.setPosition(x, y + feet - (CITIZEN_H + 6) * scale).setFrame(c.activity).setScale(k);
+      const showIcon = iconsByZoom || c.id === selectedId;
+      if (sprite.iso) this.poseIso(c, sprite, sprite.iso, pose, moving, carrying, alpha, now, detail, showIcon);
+      else this.poseClassic(c, sprite, pose, carrying, alpha, now, showIcon);
     }
 
     // Citizens who are gone return their sprites to the pool.
@@ -140,16 +182,99 @@ export class CitizenRenderer {
     this.drawn = drawn;
 
     this.drawSelection(selectedId, alpha);
+    renderStats.citizenMs = performance.now() - t0;
+  }
+
+  private poseClassic(c: DeepReadonly<Citizen>, sprite: CitizenSprite, pose: Pose, carrying: boolean, alpha: number, now: number, showIcon: boolean): void {
+    const body = sprite.body as Phaser.GameObjects.Image;
+    const hair = sprite.hair as Phaser.GameObjects.Image;
+    const cargo = sprite.cargo as Phaser.GameObjects.Rectangle;
+    body.setVisible(true);
+    hair.setVisible(true);
+    const { x, y } = this.positionOf(c, alpha);
+    const dx = c.x - c.prevX;
+    if (Math.abs(dx) > 1e-4) sprite.left = dx < 0;
+    const frame = frameName(pose, poseFrame(pose, now, sprite.phase));
+    const scale = c.age < 16 ? 0.75 : 1;
+    // Feet a little below the citizen's point, so the figure stands on its tile.
+    body.setPosition(x, y + 4).setFrame(`${sprite.bodyRow}:${frame}`).setFlipX(sprite.left).setScale(scale);
+    hair.setPosition(x, y + 4).setFrame(`${sprite.hairRow}:${frame}`).setFlipX(sprite.left).setScale(scale);
+    cargo.setVisible(carrying && pose === 'carry').setPosition(x + (sprite.left ? 2 : -2), y - 4 * scale);
+    if (carrying && c.inventory.good) cargo.setFillStyle(GOOD_COLOURS[c.inventory.good] ?? 0xffffff);
+    sprite.icon.setVisible(showIcon);
+    if (showIcon) sprite.icon.setPosition(x, y + 4 - (CITIZEN_H + 6) * scale).setFrame(c.activity);
+  }
+
+  private poseIso(
+    c: DeepReadonly<Citizen>,
+    sprite: CitizenSprite,
+    layers: IsoLayers,
+    pose: Pose,
+    moving: boolean,
+    carrying: boolean,
+    alpha: number,
+    now: number,
+    detail: 'full' | 'simple',
+    showIcon: boolean,
+  ): void {
+    const tx = c.prevX + (c.x - c.prevX) * alpha;
+    const ty = c.prevY + (c.y - c.prevY) * alpha;
+    // Stride by the ground actually covered (a jump of 2+ tiles is a teleport, not a step).
+    const step = Math.hypot(tx - sprite.lastTx, ty - sprite.lastTy);
+    if (step < 2) sprite.walked += step;
+    sprite.lastTx = tx;
+    sprite.lastTy = ty;
+    // Face the way they walk; at work, face the work's tile when it is beside them.
+    if (moving) sprite.facing = facingOf(c.x - c.prevX, c.y - c.prevY);
+    else if (c.action.targetX >= 0 && c.action.phase === 'working') {
+      const fx = c.action.targetX + 0.5 - tx;
+      const fy = c.action.targetY + 0.5 - ty;
+      if (fx * fx + fy * fy > 0.12) sprite.facing = facingOf(fx, fy);
+    }
+    const frames = POSE_ANIMATION[pose].frames;
+    const f = pose === 'walk' || pose === 'carry' ? strideFrame(sprite.walked + sprite.phase * 0.36, frames) : detail === 'simple' ? 0 : poseFrame(pose, now, sprite.phase);
+    const { column, flip } = paintedFacing(sprite.facing);
+    const name = figureFrameName(column, pose, f);
+    const { x, y } = this.projection.tileToWorld(tx, ty);
+    const age = c.age < 16 ? 0.75 : 1;
+    const scale = (age * ISO_FIGURE_SCALE) / FIG_RES;
+    const good = carrying && pose === 'carry' ? (c.inventory.good as CargoGood) : null;
+    const full = detail === 'full';
+    // Frames, mirroring, scale and which layers show change far less often than positions: only touch them on change.
+    const look = `${name}|${flip ? 1 : 0}|${age}|${good ?? ''}|${full ? sprite.hat ?? 1 : 0}`;
+    const all = [layers.gear, layers.skin, layers.cloth, layers.cargo, layers.hair, layers.hat];
+    if (look !== sprite.look) {
+      sprite.look = look;
+      const on = [true, true, true, good !== null, full, full && sprite.hat !== null];
+      if (good) layers.cargo.setTexture(this.sheet(`cargo-${good}`), name);
+      all.forEach((img, k) => {
+        if (!on[k]) {
+          if (img.visible) img.setVisible(false);
+          return;
+        }
+        if (img !== layers.cargo) img.setFrame(name);
+        img.setVisible(true).setScale(scale).setFlipX(flip);
+      });
+    }
+    for (const img of all) if (img.visible) img.setPosition(x, y);
+    this.sortIso(sprite, layers, tx, ty, c.id);
+    sprite.icon.setVisible(showIcon);
+    if (showIcon) sprite.icon.setPosition(x, y - (FIGURE_HEIGHT + 10) * ISO_FIGURE_SCALE * age).setFrame(c.activity).setScale(2);
   }
 
   /** Dimetric draw order: by x + y like buildings, but always in front of a building whose walls the figure stands before. */
-  private sortIso(sprite: CitizenSprite, tx: number, ty: number, id: number): void {
+  private sortIso(sprite: CitizenSprite, layers: IsoLayers, tx: number, ty: number, id: number): void {
     let depth = 2 + (tx + ty) * 0.01 + id * 1e-8;
     const front = this.frontDepthAt?.(tx, ty) ?? 0;
     if (depth <= front) depth = front + 1e-6 + id * 1e-9;
-    sprite.body.setDepth(depth);
-    sprite.hair.setDepth(depth + 2e-9);
-    sprite.cargo.setDepth(depth + 4e-9);
+    if (depth === sprite.depth) return;
+    sprite.depth = depth;
+    layers.gear.setDepth(depth);
+    layers.skin.setDepth(depth + 1e-10);
+    layers.cloth.setDepth(depth + 2e-10);
+    layers.cargo.setDepth(depth + 3e-10);
+    layers.hair.setDepth(depth + 4e-10);
+    layers.hat.setDepth(depth + 5e-10);
     sprite.icon.setDepth(24);
   }
 
@@ -158,52 +283,108 @@ export class CitizenRenderer {
     const alpha = this.simulation.clock.alpha;
     let best: number | null = null;
     let bestD = radius * radius;
+    // The figure stands above its point: accept clicks on the legs, body, head and the bubble.
+    const heights = this.isoView ? [2, 10, 18, 26] : [0, 6, 18];
     for (const c of this.simulation.state.citizens) {
       const p = this.positionOf(c, alpha);
-      // The figure stands above its point; accept clicks on the body and the bubble.
-      const k = this.figure;
-      const d = Math.min((p.x - worldX) ** 2 + (p.y - worldY) ** 2, (p.x - worldX) ** 2 + (p.y - 6 * k - worldY) ** 2, (p.x - worldX) ** 2 + (p.y - 18 * k - worldY) ** 2);
-      if (d < bestD) {
-        bestD = d;
-        best = c.id;
+      for (const h of heights) {
+        const d = (p.x - worldX) ** 2 + (p.y - h - worldY) ** 2;
+        if (d < bestD) {
+          bestD = d;
+          best = c.id;
+        }
       }
     }
     return best;
   }
 
   private hide(sprite: CitizenSprite): void {
-    sprite.body.setVisible(false);
-    sprite.hair.setVisible(false);
-    sprite.cargo.setVisible(false);
+    sprite.visible = false;
+    sprite.look = '';
+    sprite.body?.setVisible(false);
+    sprite.hair?.setVisible(false);
+    sprite.cargo?.setVisible(false);
+    if (sprite.iso) for (const img of Object.values(sprite.iso)) img.setVisible(false);
     sprite.icon.setVisible(false);
   }
 
-  private create(c: Citizen): CitizenSprite {
+  private create(c: DeepReadonly<Citizen>): CitizenSprite {
     const reused = this.pool.pop();
     if (reused) {
       reused.left = (c.id & 1) === 1;
+      reused.facing = (c.id * 3) % 8;
       reused.phase = ((c.id * 37) % 100) / 100;
-      reused.body.setVisible(true);
-      reused.hair.setVisible(true);
+      reused.walked = 0;
+      reused.lastTx = c.x;
+      reused.lastTy = c.y;
+      reused.look = '';
+      reused.depth = -1;
       this.dress(c, reused);
       this.sprites.set(c.id, reused);
       return reused;
     }
-    const body = this.scene.add.image(0, 0, 'citizen-bodies', `0:${frameName('idle', 0)}`).setOrigin(0.5, 1).setDepth(10);
-    const hair = this.scene.add.image(0, 0, 'citizen-hair', `0:${frameName('idle', 0)}`).setOrigin(0.5, 1).setDepth(10.1);
-    const cargo = this.scene.add.rectangle(0, 0, 3, 3, 0xffffff).setStrokeStyle(1, COLOURS.citizenOutline).setDepth(11);
-    const icon = this.scene.add.image(0, 0, 'activity-icons', 'idle').setDepth(12);
-    const sprite: CitizenSprite = { body, hair, cargo, icon, bodyRow: 0, hairRow: 0, left: (c.id & 1) === 1, phase: ((c.id * 37) % 100) / 100, occupation: '' };
+    const icon = this.scene.add.image(0, 0, 'activity-icons', 'idle').setDepth(12).setVisible(false);
+    const sprite: CitizenSprite = {
+      body: null,
+      hair: null,
+      cargo: null,
+      iso: null,
+      hat: null,
+      icon,
+      bodyRow: 0,
+      hairRow: 0,
+      left: (c.id & 1) === 1,
+      facing: (c.id * 3) % 8,
+      walked: 0,
+      lastTx: c.x,
+      lastTy: c.y,
+      phase: ((c.id * 37) % 100) / 100,
+      occupation: '',
+      visible: true,
+      look: '',
+      depth: -1,
+    };
+    if (this.isoView) {
+      const layer = (key: string, pose: Pose = 'idle'): Phaser.GameObjects.Image =>
+        this.scene.add
+          .image(0, 0, key, figureFrameName(0, pose, 0))
+          .setOrigin(FIG_OX / FIG_W, FIG_OY / FIG_H)
+          .setVisible(false);
+      sprite.iso = {
+        gear: layer('figure-gear'),
+        skin: layer('figure-skin'),
+        cloth: layer('figure-cloth'),
+        cargo: layer('figure-cargo-food', 'carry'),
+        hair: layer('figure-hair-short'),
+        hat: layer('figure-hair-short'),
+      };
+    } else {
+      sprite.body = this.scene.add.image(0, 0, 'citizen-bodies', `0:${frameName('idle', 0)}`).setOrigin(0.5, 1).setDepth(10);
+      sprite.hair = this.scene.add.image(0, 0, 'citizen-hair', `0:${frameName('idle', 0)}`).setOrigin(0.5, 1).setDepth(10.1);
+      sprite.cargo = this.scene.add.rectangle(0, 0, 3, 3, 0xffffff).setStrokeStyle(1, COLOURS.citizenOutline).setDepth(11);
+    }
     this.dress(c, sprite);
     this.sprites.set(c.id, sprite);
     return sprite;
   }
 
-  private dress(c: Citizen, sprite: CitizenSprite): void {
+  private dress(c: DeepReadonly<Citizen>, sprite: CitizenSprite): void {
     const look = appearanceOf(c);
+    sprite.occupation = c.occupation;
+    if (sprite.iso) {
+      sprite.look = ''; // textures may change: re-apply frames
+      // Grey layers are tinted; the tint is the lit colour, so the palette is brightened a little.
+      sprite.iso.skin.setTint(tintOf(SKINS[look.skin] ?? '#f0d2a8', 1.04));
+      sprite.iso.cloth.setTint(tintOf(TUNICS[look.tunic] ?? '#7a6a52', 1.18));
+      sprite.iso.hair.setTexture(this.sheet(look.longHair ? 'hair-long' : 'hair-short')).setTint(tintOf(HAIRS[look.hair] ?? '#3a2412', 1.3));
+      const hat = hatFor(c.occupation);
+      sprite.hat = hat?.kind ?? null;
+      if (hat) sprite.iso.hat.setTexture(this.sheet(`hat-${hat.kind}`)).setTint(hat.colour);
+      return;
+    }
+    if (!this.sheets) return;
     sprite.bodyRow = this.sheets.bodyRow(look.tunic, look.skin);
     sprite.hairRow = this.sheets.hairRow(look.hair, look.longHair);
-    sprite.occupation = c.occupation;
   }
 
   private drawSelection(selectedId: number | null, alpha: number): void {
@@ -213,15 +394,15 @@ export class CitizenRenderer {
     if (!c) return;
     const { x, y } = this.positionOf(c, alpha);
     const { width } = this.simulation.state.world;
-    const k = this.figure;
+    const k = this.isoView ? 2.75 : 1;
 
     // Remaining path.
     if (c.path && c.path.index < c.path.tiles.length) {
-      g.lineStyle(1, 0xffd34a, 0.8);
+      g.lineStyle(this.isoView ? 2 : 1, 0xffd34a, 0.8);
       g.beginPath();
       g.moveTo(x, y);
-      for (let k = c.path.index; k < c.path.tiles.length; k++) {
-        const t = c.path.tiles[k] as number;
+      for (let n = c.path.index; n < c.path.tiles.length; n++) {
+        const t = c.path.tiles[n] as number;
         const p = this.projection.tileToWorld((t % width) + 0.5, Math.floor(t / width) + 0.5);
         g.lineTo(p.x, p.y);
       }
@@ -237,7 +418,19 @@ export class CitizenRenderer {
         g.strokePoints(this.projection.footprintCorners(c.action.targetX, c.action.targetY, 1, 1) as unknown as Phaser.Math.Vector2[], true);
       }
     }
-    g.lineStyle(1.5 * k, 0xffd34a, 1);
-    g.strokeEllipse(x, y + 3 * k, 12 * k, 6 * k);
+    if (this.isoView) {
+      g.lineStyle(3, 0xffd34a, 1);
+      g.strokeEllipse(x, y + 1, 26, 13);
+    } else {
+      g.lineStyle(1.5, 0xffd34a, 1);
+      g.strokeEllipse(x, y + 3, 12, 6);
+    }
   }
+}
+
+/** A '#rrggbb' colour as a Phaser tint, scaled by `f`. */
+function tintOf(hex: string, f: number): number {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v: number): number => Math.max(0, Math.min(255, Math.round(v * f)));
+  return (ch((n >> 16) & 255) << 16) | (ch((n >> 8) & 255) << 8) | ch(n & 255);
 }

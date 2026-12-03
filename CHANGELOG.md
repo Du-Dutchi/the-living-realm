@@ -4,6 +4,18 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Graphics overhaul — Phase 06: Citizen graphics (tag `graphics-p06`)
+- **New isometric citizens.** Original procedural figures posed from a 3D rig (`src/game/art/iso/rig.ts`) and painted at 1.5× (`art/iso/figures.ts`):
+  - **8 facings:** 5 painted, 3 mirrored.
+  - **Every pose:** idle, walk, carry, chop, mine, hoe, gather, hammer, eat, study, warm, talk, play, rest and sick.
+  - **Tools for the task:** axe, pick, hoe, hammer, bowl, book, basket.
+- **Layers tinted per citizen:** skin, clothing by trade, hair (short or long) and occupational headwear (straw hats for farmers and foragers, hoods for woodcutters, quarry workers and scholars, caps for builders, craftsmen and merchants). Layers are erased where a lower layer stands in front, so occlusion inside the figure is correct.
+- **Carried goods follow the inventory:** a shoulder load of food (sack), wood (logs), stone, tools or firewood, shown only while the citizen actually carries it. Setting goods down shows a stoop.
+- **No sliding:** the walk and carry cycles advance by the ground actually covered, whatever the game speed. Figures face their movement in 8 directions, or face the tile they work on.
+- **Occlusion:** figures sort among buildings by footprint, as in Phase 04.
+- **Distance simplification:** when figures are under 14 px tall on screen, hair and hats are skipped and work animations hold still. Hat, long-hair and load sheets are painted only when first needed.
+- **Unchanged:** the classic view's 16 px citizens (they now also stoop when depositing), the simulation (the decision AI is untouched), saves and the digests.
+
 ### Graphics overhaul — Phase 05: Blender asset pipeline (tag `graphics-p05`)
 - **Blender scripts** (`tools/blender/`, Blender 4.2+, no add-ons):
   - `realm_pipeline.py`: model import (glTF, OBJ, FBX, .blend) and scale normalisation to the footprint;

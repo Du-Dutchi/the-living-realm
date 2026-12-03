@@ -117,6 +117,7 @@ const WORK_POSES: Readonly<Record<string, Pose>> = {
   collecting_firewood: 'gather',
   constructing: 'build',
   crafting: 'build',
+  depositing: 'gather',
   eating: 'eat',
   drinking: 'eat',
   studying: 'study',
