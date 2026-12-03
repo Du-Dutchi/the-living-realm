@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import type { CatalogEntry, Good } from '../../engine';
+import type { CatalogEntry, Good, PathGrade } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
 import { useGameStore, viewedSettlement } from '../../state/gameStore';
 import { Icon, type IconName } from '../icons';
@@ -38,7 +38,12 @@ export function BuildCatalog() {
   const selectBuilding = useGameStore((s) => s.selectBuilding);
   const catalog = useMemo(() => (open ? session.simulation.getBuildCatalog(viewed ?? undefined) : []), [open, session, viewed, snapshot]);
   const queue = useMemo(() => (open ? session.simulation.getBuildQueueView(viewed ?? undefined) : []), [open, session, viewed, snapshot]);
+  const pathOrders = useMemo(() => (open ? session.simulation.getPathOrders(viewed ?? undefined) : []), [open, session, viewed, snapshot]);
+  const pathKinds = useMemo(() => session.simulation.getPathKinds(), [session]);
+  const pathing = useGameStore((s) => s.pathing);
+  const setPathing = useGameStore((s) => s.setPathing);
   if (!open) return null;
+  const pickPath = (level: PathGrade): void => setPathing(pathing === level ? null : level);
 
   const pick = (e: CatalogEntry): void => {
     if (!e.unlocked) return;
@@ -53,12 +58,33 @@ export function BuildCatalog() {
     <section className="build-catalog panel" aria-label="Build catalog">
       <header className="build-catalog__head">
         <strong>Build</strong>
-        <span className="dim small">Pick a building, then click the map · Shift-click to place more · right click or Esc to stop</span>
+        <span className="dim small">
+          {pathing ? 'Drag across the map to lay the path · right click or Esc to stop' : 'Pick a building, then click the map · Shift-click to place more · right click or Esc to stop'}
+        </span>
         <button type="button" className="btn btn--small btn--quiet" onClick={() => setBuildOpen(false)} aria-label="Close build catalog (B)">
           ✕
         </button>
       </header>
       <div className="build-catalog__grid" role="listbox" aria-label="Buildings">
+        {pathKinds.map((k) => (
+          <button
+            key={`path-${k.level}`}
+            type="button"
+            role="option"
+            aria-selected={pathing === k.level}
+            className={`build-card build-card--path ${pathing === k.level ? 'is-active' : ''}`}
+            onClick={() => pickPath(k.level)}
+            title={`${k.description}
+
+Drag across the map to lay it. Goes on any land: grass, sand, forest, hills. Ordering a grade above the next pays for every step.`}
+          >
+            <span className="build-card__name">{k.name}</span>
+            <span className="build-card__meta">
+              per tile · <Cost cost={k.cost} />
+            </span>
+            <span className="build-card__count small dim">{Math.round((1 / k.costFactor - 1) * 100)} % quicker walking</span>
+          </button>
+        ))}
         {catalog.map((e) => (
           <button
             key={e.type}
@@ -116,6 +142,26 @@ export function BuildCatalog() {
             </li>
           ))}
         </ol>
+        {pathOrders.length > 0 && (
+          <>
+            <div className="build-queue__title small">Paths ({pathOrders.length})</div>
+            <ol className="build-queue__list">
+              {pathOrders.map((p) => (
+                <li key={`p${p.id}`} className="build-queue__item">
+                  <button type="button" className="link" onClick={() => session.camera.focusTile(p.at.x, p.at.y)}>
+                    {p.name} · {p.tiles} tile{p.tiles === 1 ? '' : 's'}
+                  </button>
+                  <span className="build-queue__stage dim small">{p.waiting ?? `${p.done}/${p.tiles} laid · ${Math.round(p.progress * 100)}%`}</span>
+                  <span className="build-queue__actions">
+                    <button type="button" className="btn btn--small" onClick={() => act(() => session.cancelPathOrder(p.id))} title="Cancel: materials for tiles not yet laid go back into store">
+                      ✕
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </>
+        )}
       </div>
     </section>
   );
@@ -135,6 +181,11 @@ export function PlacementHint() {
   const request = useGameStore((s) => s.placeRequest);
   const message = useGameStore((s) => s.buildMessage);
   const handled = useRef(request?.seq ?? 0);
+  const pathing = useGameStore((s) => s.pathing);
+  const stroke = useGameStore((s) => s.pathStroke);
+  const pathCheck = useGameStore((s) => s.pathCheck);
+  const pathRequest = useGameStore((s) => s.pathRequest);
+  const pathHandled = useRef(pathRequest?.seq ?? 0);
 
   // The check follows the cursor, and the world (refreshed a few times a second).
   const slot = Math.floor(tick / 5);
@@ -146,6 +197,27 @@ export function PlacementHint() {
     }
     store.setPlacementCheck(session.simulation.checkPlacement(placing, hovered.x, hovered.y));
   }, [placing, hovered, slot, session]);
+
+  // Laying paths: check the stroke being dragged, or the hovered tile.
+  useEffect(() => {
+    const store = useGameStore.getState();
+    if (!pathing) {
+      if (store.pathCheck) store.setPathCheck(null);
+      return;
+    }
+    const tiles = stroke.length > 0 ? stroke : hovered ? [hovered] : [];
+    store.setPathCheck(tiles.length > 0 ? { tiles, reasons: session.simulation.checkPath(tiles, pathing) } : null);
+  }, [pathing, stroke, hovered, slot, session]);
+
+  // A finished stroke: order it.
+  useEffect(() => {
+    if (!pathRequest || pathRequest.seq === pathHandled.current) return;
+    pathHandled.current = pathRequest.seq;
+    const grade = useGameStore.getState().pathing;
+    if (!grade) return;
+    const result = session.orderPath(pathRequest.tiles, grade);
+    useGameStore.getState().showBuildMessage(result.message, result.ok);
+  }, [pathRequest, session]);
 
   // A click on the map while placing.
   useEffect(() => {
@@ -169,6 +241,25 @@ export function PlacementHint() {
     return () => window.clearTimeout(t);
   }, [message]);
 
+  if (pathing) {
+    const kind = session.simulation.getPathKinds().find((k) => k.level === pathing);
+    const tiles = pathCheck?.tiles.length ?? 0;
+    const bad = pathCheck?.reasons.filter((r) => r !== null) ?? [];
+    const good = tiles - bad.length;
+    return (
+      <div className={`build-hint panel small ${tiles > 0 && good === 0 ? 'build-hint--bad' : ''}`} role="status">
+        <strong>Laying {kind?.name.toLowerCase() ?? 'path'}</strong>
+        {stroke.length > 1 ? (
+          <> · {good} tile{good === 1 ? '' : 's'}{bad.length > 0 ? `, ${bad.length} skipped (${bad[0]})` : ''}</>
+        ) : tiles > 0 && bad[0] ? (
+          <> · {bad[0]}</>
+        ) : (
+          <> · Drag across the map to lay it</>
+        )}
+        {message && <span className={`build-hint__note ${message.ok ? '' : 'build-hint__note--bad'}`}>{message.text}</span>}
+      </div>
+    );
+  }
   if (!placing) {
     return message ? <div className={`build-hint panel small ${message.ok ? '' : 'build-hint--bad'}`}>{message.text}</div> : null;
   }

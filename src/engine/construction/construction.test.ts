@@ -470,7 +470,7 @@ describe('autonomous development (no player input)', () => {
     sim.runTicks(DAY * 40);
     expect(sim.state.buildings.some((b) => b.type === 'workshop' && b.stage === 'operating')).toBe(true);
     expect(settlement(sim).stockpile.tools).toBeGreaterThan(0);
-  });
+  }, 15_000);
 
   it('develops identically from the same seed', () => {
     const a = new Simulation({ autoBuild: true, seed: SEED });

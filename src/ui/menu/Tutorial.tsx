@@ -22,6 +22,7 @@ const PAGES: ReadonlyArray<{ title: string; body: readonly string[] }> = [
     title: 'Building',
     body: [
       'Press B (or the Build button) for the build catalog. Pick a building, then click the map: green means it may go there, red says why not. Shift-click places several; right click or Esc stops.',
+      'Paths lead the catalog: a dirt path is free, a wooden path costs wood and a stone path stone, and each grade is quicker to walk. Pick one and drag across the map to lay it.',
       'An ordered building waits until its whole bill of timber and stone is in store, then citizens haul it to the site and build. The build queue decides which project goes first.',
       'Click any building to manage it: move it up the queue, cancel it (materials come back), or pull down a finished one for half its cost. The council marks what it thinks is needed with a !.',
     ],

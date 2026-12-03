@@ -28,8 +28,8 @@ export type {
   ShipmentView,
   TradeReport,
 } from './trade';
-export { FOOTPATHS, TRADE, TAX, ROADS } from './config/balance';
-export type { BuildingView, CatalogEntry, CommandResult, DevelopmentNeed, PlacementCheck, QueueEntry } from './planning';
+export { FOOTPATHS, PATHS, TRADE, TAX, ROADS } from './config/balance';
+export type { BuildingView, CatalogEntry, CommandResult, DevelopmentNeed, PathGrade, PathKind, PathOrderView, PlacementCheck, QueueEntry } from './planning';
 export type { MetricsSample, SettlementMetrics } from './wellbeing/metrics';
 export { ADVISOR_INFO, type Advice, type AdviceSeverity, type AdvisorRole } from './advisors';
 export type { ChronicleCategory, ChronicleEntry, ChronicleSeverity } from './chronicle';

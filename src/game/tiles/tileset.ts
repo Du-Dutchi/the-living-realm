@@ -131,8 +131,8 @@ function paintBridge(ctx: Ctx, ox: number, oy: number): void {
 
 /**
  * Worn ground. Footpaths are patchy trodden earth that lets grass show
- * through, so a line of them reads as a track; dirt roads are solid with
- * ruts; improved roads are packed gravel with kerbs; paved roads are cobbles.
+ * through, so a line of them reads as a track; dirt paths are solid with
+ * ruts; wooden paths are planks across the way; stone paths are cobbles.
  */
 function paintPath(ctx: Ctx, ox: number, oy: number, level: number, hash: number): void {
   const T = TILE_SIZE;
@@ -152,11 +152,15 @@ function paintPath(ctx: Ctx, ox: number, oy: number, level: number, hash: number
     return;
   }
   if (level === 3) {
-    px(ctx, '#a69a82', ox, oy, T, T);
-    speckle(ctx, ox, oy, '#8a7f6a', hash, 8, 1);
-    speckle(ctx, ox, oy, '#c2b79c', hash >>> 5, 6, 1);
-    px(ctx, '#7c705c', ox, oy, 1, T);
-    px(ctx, '#7c705c', ox + T - 1, oy, 1, T);
+    // Planks laid across the way, each a slightly different brown, with dark seams and nail heads.
+    const tones = ['#9a6a3c', '#a8774a', '#8f6236', '#a27044'];
+    for (let row = 0; row < T; row += 4) {
+      px(ctx, tones[((hash >>> row) + row) % tones.length] as string, ox, oy + row, T, 3);
+      px(ctx, '#5e3d20', ox, oy + row + 3, T, 1);
+      px(ctx, '#c08d5a', ox + ((hash >>> (row + 2)) % (T - 4)), oy + row, 3, 1);
+      px(ctx, '#3e2814', ox + 2, oy + row + 1, 1, 1);
+      px(ctx, '#3e2814', ox + T - 3, oy + row + 1, 1, 1);
+    }
     return;
   }
   px(ctx, '#8e8a84', ox, oy, T, T);

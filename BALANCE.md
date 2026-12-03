@@ -243,6 +243,18 @@ Labour is in work points: a builder of building skill 0.5 adds 1 per tick (0.6×
 
 Player orders never expire. Placement uses the planner's hard site rules (below) except the farm-group limit: the player may join more than four fields and pays the crowding penalty. The build queue (`Building.order`) decides which project reserves materials first.
 
+## Paths (`PATHS`)
+
+| Constant | Value | Notes |
+|---|---|---|
+| `WOOD_PER_TILE` | 2 | a wooden path (level 3) |
+| `STONE_PER_TILE` | 2 | a stone path (level 4); bare ground → stone pays wood and stone |
+| `WORK_PER_TILE` | dirt 20, wooden 30, stone 45 | labour per tile |
+| `STRETCH_TILES` | 12 | a stroke is split into even stretches of at most this many tiles, one gang (`ROADS.CREW`) each |
+| `CHECK_INTERVAL_TICKS` | 10 | how often waiting orders look for their materials |
+
+Speed by grade comes from `FOOTPATHS.COST_FACTOR` (dirt 0.65, wooden 0.55, stone 0.45). Player path orders ignore `ROADS.RESERVE` and the road-grade technologies, but not stock promised to building sites.
+
 ## Planning (`PLANNING`)
 
 In the game the planner only advises (`planning.autoBuild` false); its project limit, expiry and site choice apply in auto-build (tests, soaks, benchmarks).
@@ -313,7 +325,7 @@ Need urgencies:
 | `UPDATE_INTERVAL_TICKS` | 50 |
 | `DAILY_RETENTION` | 0.85 (traffic steady state ≈ 6.7 × daily steps) |
 | `FOOTPATH_AT` / `FOOTPATH_FADE_BELOW` | 10 / 4 (hysteresis) |
-| `COST_FACTOR` | none 1, footpath 0.8, dirt road 0.65, improved road 0.55, paved road 0.45 |
+| `COST_FACTOR` | none 1, footpath 0.8, dirt path 0.65, wooden path 0.55, stone path 0.45 |
 
 ## Population (`POPULATION`, `IMMIGRATION`, `EMIGRATION`)
 
@@ -597,6 +609,8 @@ Tuning history:
 
 ## Roads (`ROADS`)
 
+The realm's own road works. In player mode (`autoBuild` off) only the bridges run; roads are the player's (`PATHS`).
+
 | Constant | Value |
 |---|---|
 | `REACH` | 45 tiles from the hall |
@@ -831,6 +845,7 @@ Simulation cost per tick, measured with `npm run perf` (Node; budget 100 ms at 1
 A save is about 270 KB compressed and takes about 55 ms to build; a load takes about 250 ms.
 
 ## Change log
+- 2026-12-04 — Paths: `PATHS` added (wood 2 and stone 2 per tile, work 20/30/45, stretches of 12, checks every 10 ticks). Levels 2–4 renamed dirt, wooden and stone path. The realm's road upgrades run only with `autoBuild`.
 - 2026-12-04 — Player building: `PLACEMENT.RADIUS` 30 and `PLACEMENT.DEMOLISH_REFUND` 0.5 added; the planner advises unless `autoBuild` is on; construction runs in build-queue order; player orders never expire.
 - 2026-12-04 — Farms and layout: farms allowed on ordinary grassland (`minFertility` 0.45 → 0.3; poorer soil yields about a fifth less through the fertility term). `PRODUCTION.FARM_GROUP_SIZE`, `FARM_GROUP_BONUS`, `FARM_CROWDING_PENALTY`, `FARM_CROWDING_FLOOR` added. `PLANNING.SITE_WEIGHTS.symmetry` 0.25, `SYMMETRY_RADIUS` and `FARM_GROUP_MAX` added. Rain ambience gain 0.2 → 0.1 (audio only).
 - 2026-12-04 — Wildlife and hunting: `WILDLIFE` and `HUNTING` added. Tuning: the hunt score first matched foraging (× 1.1) and lost to every food task that had waited, so it was given full urgency and a meat factor. Flee distances fell from 3–6 to 2.5–3.5 because animals fled before anyone could see them (citizens see 4 tiles). Bird meat went from 2 to 4. Starting herds may appear from 11 tiles of the hall, down from 14.

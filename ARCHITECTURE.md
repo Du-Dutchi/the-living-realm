@@ -51,7 +51,7 @@
 | `settlements/` | ✅ basic | Settlement record + name generation; pooled stockpile, ledger, deposit/take/return helpers |
 | `resources/` | ✅ | Resource types and placement data; goods (food, wood, stone, tools) |
 | `buildings/` | ✅ | Placed buildings, life-cycle stages, construction/repair state, occupancy, door finding, capacities. Catalogue in `config/buildings.ts` |
-| `planning/` | ✅ | Player build orders (`placement.ts`: placement checks, order, cancel, demolish, build queue, catalog), settlement planner (needs `needs.ts`, site scoring `sites.ts`, `SettlementPlannerSystem`: advice, or placement with `autoBuild`), development report |
+| `planning/` | ✅ | Player build orders (`placement.ts`: placement checks, order, cancel, demolish, build queue, catalog), player path orders (`paths.ts`: per-tile checks, order a stroke, wait for materials, cancel; road projects marked `byPlayer`; `PathOrderSystem`), settlement planner (needs `needs.ts`, site scoring `sites.ts`, `SettlementPlannerSystem`: advice, or placement with `autoBuild`), development report |
 | `construction/` | ✅ | `ConstructionSystem`: reservation, haul/build jobs, completion, decay and repairs |
 | `infrastructure/` | ✅ footpaths | Traffic, footpath formation/fading, road levels (upgrade API for later), `FootpathSystem` |
 | `citizens/` | ✅ | Citizen entity, settler generation, `NeedsSystem`, `CitizenActionSystem` (movement, work, carry, deposit, eat, rest, explore, idle), `CitizenView` |

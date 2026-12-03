@@ -76,6 +76,15 @@ import {
   type CommandResult,
   type PlacementCheck,
   type QueueEntry,
+  PathOrderSystem,
+  cancelPathOrder,
+  checkPathStroke,
+  orderPath,
+  pathKinds,
+  pathOrdersView,
+  type PathGrade,
+  type PathKind,
+  type PathOrderView,
 } from '../planning';
 import type { BuildingType as BuildingTypeT } from '../config/buildings';
 import { buildDevelopmentReport, buildingStatusText, type DevelopmentReport } from '../planning/report';
@@ -383,6 +392,7 @@ export class Simulation {
       new SettlementPlannerSystem(),
       new ConstructionSystem(),
       new RoadWorksSystem(tradeFlowByTile),
+      new PathOrderSystem(),
       new ProductionSystem(),
       new TaskPlannerSystem(),
       new CitizenAISystem(),
@@ -698,6 +708,33 @@ export class Simulation {
   getBuildQueueView(settlementId?: number): QueueEntry[] {
     const sid = settlementId ?? this.state.settlements[0]?.id ?? -1;
     return buildQueueView(this.state, sid);
+  }
+
+  /** The path grades the player can order. */
+  getPathKinds(): PathKind[] {
+    return pathKinds();
+  }
+
+  /** Per tile of a stroke: why a path of `level` can't go there, or null. Changes nothing. */
+  checkPath(tiles: ReadonlyArray<{ x: number; y: number }>, level: PathGrade): Array<string | null> {
+    return checkPathStroke(this.state, tiles, level);
+  }
+
+  /** Orders a path along `tiles` (walking order); unsuitable tiles are skipped. */
+  orderPath(tiles: ReadonlyArray<{ x: number; y: number }>, level: PathGrade): CommandResult {
+    const r = orderPath(this.state, tiles, level, this.clock.tick);
+    return { ok: r.ok, message: r.message, ...(r.id !== undefined ? { id: r.id } : {}) };
+  }
+
+  /** Cancels a path order (materials for tiles not yet laid go back into store). */
+  cancelPathOrder(id: number): CommandResult {
+    return cancelPathOrder(this.state, id);
+  }
+
+  /** A settlement's path orders (default: the capital). */
+  getPathOrders(settlementId?: number): PathOrderView[] {
+    const sid = settlementId ?? this.state.settlements[0]?.id ?? -1;
+    return pathOrdersView(this.state, sid);
   }
 
   /** Ids of a settlement's unfinished buildings, in queue order. */

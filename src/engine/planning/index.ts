@@ -53,6 +53,19 @@ export {
   type PlacementCheck,
   type QueueEntry,
 } from './placement';
+export {
+  PathOrderSystem,
+  cancelPathOrder,
+  checkPathStroke,
+  checkPathTile,
+  orderPath,
+  pathKinds,
+  pathOrdersView,
+  pathTileCost,
+  type PathGrade,
+  type PathKind,
+  type PathOrderView,
+} from './paths';
 
 /** Projects allowed at once for a construction policy weight (0 = build nothing new). */
 export function projectLimit(constructionWeight: number): number {

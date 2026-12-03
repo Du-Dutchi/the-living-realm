@@ -282,6 +282,20 @@ export const PATHFINDING = {
  * themselves live in config/buildings.ts.
  */
 /** The player's build orders (planning/placement.ts). */
+/** Paths the player orders from the build catalog (planning/paths.ts). Speed per grade: FOOTPATHS.COST_FACTOR. */
+export const PATHS = {
+  /** Timber per tile for a wooden path. */
+  WOOD_PER_TILE: 2,
+  /** Stone per tile for a stone path. */
+  STONE_PER_TILE: 2,
+  /** Labour per tile, by grade (dirt, wooden, stone). */
+  WORK_PER_TILE: { 2: 20, 3: 30, 4: 45 } as Readonly<Record<2 | 3 | 4, number>>,
+  /** A long stroke is split into stretches of this many tiles, each with its own gang. */
+  STRETCH_TILES: 12,
+  /** How often waiting orders look for their materials. */
+  CHECK_INTERVAL_TICKS: 10,
+} as const;
+
 export const PLACEMENT = {
   /** Tiles from a settlement's hall within which the player may place its buildings. */
   RADIUS: 30,

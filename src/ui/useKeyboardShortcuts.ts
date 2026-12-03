@@ -91,6 +91,7 @@ export function useKeyboardShortcuts(session: GameSession): void {
         const store = useGameStore.getState();
         if (store.techTreeOpen) store.setTechTree(false);
         else if (store.placing) store.setPlacing(null);
+        else if (store.pathing) store.setPathing(null);
         else if (store.buildOpen) store.setBuildOpen(false);
         else if (store.selectedBuildingId !== null) store.selectBuilding(null);
         else if (store.designating) store.setDesignating(false);

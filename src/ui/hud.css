@@ -1834,6 +1834,16 @@ span.policy__local {
   outline-offset: -2px;
 }
 
+/* Paths: a darker earth card, so the three grades read as their own group. */
+.build-card--path {
+  background: #6e5236;
+  color: #f4e6cc;
+}
+
+.build-card--path:last-of-type {
+  margin-right: 6px;
+}
+
 .build-card.is-locked {
   opacity: 0.5;
   cursor: not-allowed;

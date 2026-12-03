@@ -76,6 +76,7 @@ Phases are ordered; scope inside each will be refined as we go.
 - [ ] Diet variety, contagion between neighbours, healers
 - [ ] Happiness with stronger behavioural effects (work pace, unrest)
 - [x] Player building: build catalog, placement checks, build queue, cancel and demolish (the planner advises)
+- [x] Player paths: dirt, wooden and stone paths dragged across the map from the build catalog
 - [ ] Relocation, district zoning hints, demolition labour
 
 ## Phase 8 — Exploration and fog of war ✅ (v0.8.0)

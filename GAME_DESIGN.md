@@ -147,6 +147,13 @@ Six policies, each a 0–100 slider expressing **strategic emphasis**, not a wor
 
 **The player decides what to build and where.** The build catalog (B) lists every building the realm knows, with its footprint and cost. Pick one and move over the map: the footprint shows green where it may stand and red where it may not, with the reason (trees in the way, soil too poor, no reachable door, too far from a hall, a free tile needed between buildings …), plus the site's quality and, for farms, the soil and field-group effect. Click to order it (Shift-click to place several).
 
+**Paths.** The catalog's first cards are three path grades:
+- **dirt path:** free;
+- **wooden path:** 2 wood a tile;
+- **stone path:** 2 stone a tile.
+
+Each grade makes walking quicker than the one below: 0.65, 0.55 and 0.45 of the ground's cost. Pick a grade and drag across the map. Paths go on any land (grass, sand, forest, hills), but not on water, mountains or buildings. Ordering a grade above a tile's current one pays every step between. Road gangs lay the stroke in stretches once the materials are in store, and cancelling returns what wasn't used. The realm still bridges busy fords by itself.
+
 **Citizens still do the work.** An ordered building waits until its whole bill of materials is in store, then citizens haul everything to the site and build it. The **build queue** decides which project claims materials and builders first; the player can move a project up, down or to the front. An unfinished building can be cancelled (everything delivered goes back into store); a finished one can be pulled down for half its cost. The communal hall cannot be removed. Housing & construction (and Infrastructure for wells) still sets how many hands build.
 
 **The council advises.** The settlement planner keeps assessing needs and ranking them, but places nothing: its assessment marks recommended buildings in the catalog (!), fills the Development view and drives the advisors ("order more houses", "build a well near the homes"). In headless soaks and tests the same planner can still build on its own (`autoBuild`).
@@ -291,7 +298,7 @@ The realm moves through five historical ages. Each one has a focus and asks the 
 - **Local prices.** Each settlement knows what it wants to hold of each good. Prices rise as stock falls below that and fall as it piles up, so a quarry town's stone is cheap and a farming village's dear.
 - **Merchants act on their own.** A market town with a cart and a free adult sends the most profitable load to a neighbour, sells it, and brings back something its home lacks. Trade continues until prices differ by no more than the cost of carting. Re-exporting imports, two-way trade in one good, and selling to a town that has plenty are all ruled out.
 - **Fragility.** A settlement that imports a large share of a good depends on the route. Spring floods close fords, carts lose loads at fords, merchants die on the road, and the chronicle warns which settlements will go short.
-- **Roads grow from use.** Footpaths wear in where people walk. Where traffic and trade are heavy, the settlement upgrades them to dirt, improved and paved roads, paid from its own timber, stone and gold. It bridges fords that matter. Better roads mean faster carts, wider markets and busier roads.
+- **Roads grow from use.** Footpaths wear in where people walk. The player lays dirt, wooden and stone paths from the build catalog. In the self-building mode (`autoBuild`), the settlement itself upgrades busy ways where traffic and trade are heavy, paid from its own timber, stone and gold. Either way it bridges fords that matter. Better roads mean faster carts, wider markets and busier roads.
 - **The player governs the economy** through policy only: Trade (how readily surpluses are sold), Industry (workshops and crafting), Infrastructure (how soon roads are improved) and Taxation (revenue against happiness). The Economy panel and the trade overlay show what is happening and why.
 
 ## Current state (Phase 14)

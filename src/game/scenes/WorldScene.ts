@@ -113,6 +113,8 @@ export class WorldScene extends Phaser.Scene {
   /** The building being placed (green or red footprint) and the selected building's outline. */
   private ghost: Phaser.GameObjects.Graphics | null = null;
   private ghostKey = '';
+  /** A path stroke is being dragged. */
+  private painting = false;
   /** Merchants' carts (always shown) and the trade-route overlay (X). */
   private carts: Phaser.GameObjects.Graphics | null = null;
   private routes: Phaser.GameObjects.Graphics | null = null;
@@ -888,7 +890,9 @@ export class WorldScene extends Phaser.Scene {
     const ui = useGameStore.getState();
     const check = ui.placing ? ui.placementCheck : null;
     const selected = ui.selectedBuildingId === null ? undefined : this.simulation.state.buildings.find((b) => b.id === ui.selectedBuildingId);
-    const key = `${check ? `${check.type}:${check.x}:${check.y}:${check.ok}:${check.access?.x}:${check.access?.y}` : '-'}|${selected ? `${selected.id}:${selected.stage}` : '-'}`;
+    const paths = ui.pathing ? ui.pathCheck : null;
+    const pathKey = paths ? paths.tiles.map((t, k) => `${t.x},${t.y}${paths.reasons[k] === null ? '' : '!'}`).join(';') : '-';
+    const key = `${check ? `${check.type}:${check.x}:${check.y}:${check.ok}:${check.access?.x}:${check.access?.y}` : '-'}|${selected ? `${selected.id}:${selected.stage}` : '-'}|${pathKey}`;
     if (key === this.ghostKey) return;
     this.ghostKey = key;
     g.clear();
@@ -897,6 +901,17 @@ export class WorldScene extends Phaser.Scene {
       const pts = this.projection.footprintCorners(selected.x, selected.y, selected.width, selected.height);
       g.lineStyle(line + 1, 0xf2c14e, 0.95);
       g.strokePoints(pts as unknown as Phaser.Math.Vector2[], true);
+    }
+    if (paths) {
+      // The path stroke: each tile green where the path may go, red where it may not.
+      paths.tiles.forEach((t, k) => {
+        const colour = paths.reasons[k] === null ? 0x7fd36a : 0xe0574a;
+        const tile = this.projection.footprintCorners(t.x, t.y, 1, 1);
+        g.fillStyle(colour, 0.4);
+        g.fillPoints(tile as unknown as Phaser.Math.Vector2[], true);
+        g.lineStyle(line * 0.7, colour, 0.9);
+        g.strokePoints(tile as unknown as Phaser.Math.Vector2[], true);
+      });
     }
     if (!check) return;
     const colour = check.ok ? 0x7fd36a : 0xe0574a;
@@ -964,17 +979,50 @@ export class WorldScene extends Phaser.Scene {
     return { ...DEFAULT_CAMERA_SETTINGS, defaultZoom: 0.5, maxZoom: 2, absoluteMinZoom: 0.03, keyPanSpeed: 900 };
   }
 
+  /** The map tile under a screen point, or null off the map. */
+  private tileUnder(pointer: Phaser.Input.Pointer): { x: number; y: number } | null {
+    const controller = this.cameraController;
+    if (!controller) return null;
+    const { world } = this.simulation.state;
+    const p = controller.screenToWorld(pointer.x, pointer.y);
+    const t = this.projection.tileAt(p.x, p.y);
+    return t.x >= 0 && t.y >= 0 && t.x < world.width && t.y < world.height ? t : null;
+  }
+
   private setUpInput(): void {
+    // Laying paths: a left-button drag paints a stroke of tiles instead of moving the map.
+    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const store = useGameStore.getState();
+      if (!store.pathing || pointer.button !== 0) return;
+      const t = this.tileUnder(pointer);
+      this.painting = t !== null;
+      store.setPathStroke(t ? [t] : []);
+    });
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
       const controller = this.cameraController;
       if (!controller) return;
-      if (pointer.isDown) controller.dragBy(pointer.x - pointer.prevPosition.x, pointer.y - pointer.prevPosition.y);
+      if (this.painting && pointer.leftButtonDown()) {
+        const t = this.tileUnder(pointer);
+        const store = useGameStore.getState();
+        if (t) store.setPathStroke(extendStroke(store.pathStroke, t));
+      } else if (pointer.isDown) controller.dragBy(pointer.x - pointer.prevPosition.x, pointer.y - pointer.prevPosition.y);
       this.updateHover(pointer);
     });
     // Click (not drag) selects the citizen under the cursor for observation, or clears selection.
     this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
       const controller = this.cameraController;
+      if (this.painting) {
+        this.painting = false;
+        const store = useGameStore.getState();
+        if (store.pathing && store.pathStroke.length > 0) store.requestPath(store.pathStroke);
+        return;
+      }
+      if (useGameStore.getState().pathing && pointer.button === 2 && pointer.getDistance() <= CLICK_SLOP_PX) {
+        useGameStore.getState().setPathing(null);
+        return;
+      }
       if (!controller || !this.citizens || pointer.getDistance() > CLICK_SLOP_PX) return;
+      if (useGameStore.getState().pathing) return;
       const p = controller.screenToWorld(pointer.x, pointer.y);
       const store = useGameStore.getState();
       if (store.placing) {
@@ -1067,6 +1115,31 @@ export class WorldScene extends Phaser.Scene {
 
 function fogTileIndex(fog: number): number {
   return fog === FOG_HIDDEN ? FOG_TILE_INDEX : fog === FOG_MEMORY ? FOG_MEMORY_INDEX : -1;
+}
+
+/** Longest stroke a single drag may paint. */
+const MAX_STROKE = 240;
+
+/**
+ * Adds the tiles from the stroke's last tile to `to`, one step at a time
+ * along the longer axis first so the stroke stays joined edge to edge.
+ */
+export function extendStroke(stroke: readonly { x: number; y: number }[], to: { x: number; y: number }): { x: number; y: number }[] {
+  const out = [...stroke];
+  let cur: { x: number; y: number } | undefined = out[out.length - 1];
+  if (!cur) return [to];
+  if (cur.x === to.x && cur.y === to.y) return out;
+  const seen = new Set(out.map((t) => `${t.x},${t.y}`));
+  while ((cur.x !== to.x || cur.y !== to.y) && out.length < MAX_STROKE) {
+    const dx: number = to.x - cur.x;
+    const dy: number = to.y - cur.y;
+    cur = Math.abs(dx) >= Math.abs(dy) ? { x: cur.x + Math.sign(dx), y: cur.y } : { x: cur.x, y: cur.y + Math.sign(dy) };
+    const k = `${cur.x},${cur.y}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(cur);
+  }
+  return out;
 }
 
 /** What the path layer shows at a tile: road level, or 8 for a bridge. */

@@ -43,6 +43,11 @@ export interface RoadProject {
   readonly workPerTile: number;
   readonly startedTick: number;
   readonly reason: string;
+  /** Ordered by the player (planning/paths.ts): waits for materials, never planned by the realm. */
+  readonly byPlayer?: boolean;
+  /** Player orders: materials for the whole stretch, taken from store when `paid`. */
+  readonly cost?: { readonly wood: number; readonly stone: number };
+  paid?: boolean;
 }
 
 export interface RoadWorksState {
@@ -219,7 +224,7 @@ function bridgeCandidate(state: SimulationState, s: Settlement, flow: TradeFlow,
   return best;
 }
 
-function postCrew(state: SimulationState, p: RoadProject, tick: number): void {
+export function postCrew(state: SimulationState, p: RoadProject, tick: number): void {
   const at = p.tiles[Math.min(p.done, p.tiles.length - 1)] as number;
   const { x, y } = tileXY(state, at);
   for (let k = 0; k < ROADS.CREW; k++) {
@@ -262,7 +267,7 @@ export function planRoadWorks(state: SimulationState, s: Settlement, flow: Trade
     return null;
   }
   const limit = scale <= 1 / 1.3 ? 2 : 1;
-  if (rw.projects.filter((p) => p.settlementId === s.id).length >= limit) return null;
+  if (rw.projects.filter((p) => p.settlementId === s.id && !p.byPlayer).length >= limit) return null;
   const busy = inProjects(state);
 
   // Bridges first: they change the network most.
@@ -297,6 +302,11 @@ export function planRoadWorks(state: SimulationState, s: Settlement, flow: Trade
     rw.waiting[s.id] = `A bridge waits for ${missing.join(', ')}`;
   }
 
+  // When the player builds, roads are theirs to lay (the build catalog); the realm still bridges busy fords.
+  if (!state.planning.autoBuild) {
+    if (!bridge) delete rw.waiting[s.id];
+    return null;
+  }
   const candidates = roadCandidates(state, s, flow, scale, busy);
   if (candidates.size === 0) {
     if (!bridge) delete rw.waiting[s.id];
@@ -389,7 +399,7 @@ export function contributeRoadWork(state: SimulationState, services: SimServices
   return true;
 }
 
-function finishProject(state: SimulationState, p: RoadProject): void {
+export function finishProject(state: SimulationState, p: RoadProject): void {
   const ended = new Set<number>();
   for (const t of [...state.board.tasks]) {
     if (t.kind !== 'roadwork' || t.projectId !== p.id) continue;

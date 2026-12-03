@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { Simulation, type BuildingType, type CommandResult, type CharterId, type DifficultyId, type EmergencyId, type EmergencyResult, type ExpansionEvaluation, type PolicyId, type PresetId, type ProclaimResult, type SimSpeed } from '../engine';
+import { Simulation, type BuildingType, type CommandResult, type PathGrade, type CharterId, type DifficultyId, type EmergencyId, type EmergencyResult, type ExpansionEvaluation, type PolicyId, type PresetId, type ProclaimResult, type SimSpeed } from '../engine';
 import { useGameStore } from '../state/gameStore';
 import { CameraBridge } from '../game/CameraBridge';
 import { SimulationDriver } from './SimulationDriver';
@@ -27,6 +27,9 @@ export interface GameSession {
   orderBuilding(type: BuildingType, x: number, y: number): CommandResult;
   /** Cancel an unfinished building (delivered materials go back into store). */
   cancelBuilding(id: number): CommandResult;
+  /** Order a path along a stroke of tiles; cancel a path order. */
+  orderPath(tiles: ReadonlyArray<{ x: number; y: number }>, grade: PathGrade): CommandResult;
+  cancelPathOrder(id: number): CommandResult;
   /** Pull down a finished building (part of its materials come back). */
   demolishBuilding(id: number): CommandResult;
   /** Move an unfinished building in its settlement's build queue. */
@@ -107,6 +110,16 @@ export function createGameSession(source: SessionSource): GameSession {
     },
     demolishBuilding: (id) => {
       const result = simulation.demolishBuilding(id);
+      driver.publishNow();
+      return result;
+    },
+    orderPath: (tiles, grade) => {
+      const result = simulation.orderPath(tiles, grade);
+      driver.publishNow();
+      return result;
+    },
+    cancelPathOrder: (id) => {
+      const result = simulation.cancelPathOrder(id);
       driver.publishNow();
       return result;
     },

@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { BuildingType, PlacementCheck, PolicyId, SimSnapshot, TilePoint } from '../engine';
+import type { BuildingType, PathGrade, PlacementCheck, PolicyId, SimSnapshot, TilePoint } from '../engine';
 
 /** The management panels, in dock order. */
 export const PANEL_IDS = ['government', 'settlement', 'settlements', 'population', 'resources', 'economy', 'technology', 'hazards', 'map', 'chronicle'] as const;
@@ -62,6 +62,18 @@ export interface GameStore {
   placementCheck: PlacementCheck | null;
   /** A click on the map while placing, waiting for the placement controller to order it. */
   placeRequest: { readonly x: number; readonly y: number; readonly keep: boolean; readonly seq: number } | null;
+  /** Path grade being laid (from the catalog), else null. Left-drag on the map paints a stroke. */
+  pathing: PathGrade | null;
+  /** Tiles of the stroke being dragged (empty when not dragging). */
+  pathStroke: readonly TilePoint[];
+  /** Per tile of the stroke (or the hovered tile): why the path can't go there, or null. */
+  pathCheck: { readonly tiles: readonly TilePoint[]; readonly reasons: ReadonlyArray<string | null> } | null;
+  /** A finished stroke, waiting for the path controller to order it. */
+  pathRequest: { readonly tiles: readonly TilePoint[]; readonly seq: number } | null;
+  setPathing: (grade: PathGrade | null) => void;
+  setPathStroke: (tiles: readonly TilePoint[]) => void;
+  setPathCheck: (check: GameStore['pathCheck']) => void;
+  requestPath: (tiles: readonly TilePoint[]) => void;
   /** Building selected on the map (its inspector offers cancel, demolish and queue order). */
   selectedBuildingId: number | null;
   /** Result of the last build command, shown briefly. */
@@ -145,15 +157,26 @@ export const useGameStore = create<GameStore>()((set) => ({
   placing: null,
   placementCheck: null,
   placeRequest: null,
+  pathing: null,
+  pathStroke: [],
+  pathCheck: null,
+  pathRequest: null,
   selectedBuildingId: null,
   buildMessage: null,
-  setBuildOpen: (buildOpen) => set((s) => ({ buildOpen, placing: buildOpen ? s.placing : null, placementCheck: buildOpen ? s.placementCheck : null })),
-  setPlacing: (placing) => set({ placing, placementCheck: null, designating: false, proposal: null, ...(placing ? { buildOpen: true, selectedBuildingId: null } : {}) }),
+  setBuildOpen: (buildOpen) =>
+    set((s) => ({ buildOpen, placing: buildOpen ? s.placing : null, placementCheck: buildOpen ? s.placementCheck : null, ...(buildOpen ? {} : { pathing: null, pathStroke: [], pathCheck: null }) })),
+  setPlacing: (placing) =>
+    set({ placing, placementCheck: null, designating: false, proposal: null, ...(placing ? { buildOpen: true, selectedBuildingId: null, pathing: null, pathStroke: [], pathCheck: null } : {}) }),
+  setPathing: (pathing) =>
+    set({ pathing, pathStroke: [], pathCheck: null, ...(pathing ? { buildOpen: true, selectedBuildingId: null, placing: null, placementCheck: null, designating: false, proposal: null } : {}) }),
+  setPathStroke: (pathStroke) => set({ pathStroke }),
+  setPathCheck: (pathCheck) => set({ pathCheck }),
+  requestPath: (tiles) => set((s) => ({ pathRequest: { tiles, seq: (s.pathRequest?.seq ?? 0) + 1 }, pathStroke: [] })),
   setPlacementCheck: (placementCheck) => set({ placementCheck }),
   requestPlacement: (x, y, keep) => set((s) => ({ placeRequest: { x, y, keep, seq: (s.placeRequest?.seq ?? 0) + 1 } })),
   selectBuilding: (selectedBuildingId) => set(selectedBuildingId === null ? { selectedBuildingId } : { selectedBuildingId, selectedCitizenId: null }),
   showBuildMessage: (text, ok) => set((s) => ({ buildMessage: { text, ok, seq: (s.buildMessage?.seq ?? 0) + 1 } })),
-  setDesignating: (designating) => set((s) => ({ designating, proposal: designating ? null : s.proposal, suitabilityOverlay: designating || s.suitabilityOverlay, ...(designating ? { placing: null, placementCheck: null } : {}) })),
+  setDesignating: (designating) => set((s) => ({ designating, proposal: designating ? null : s.proposal, suitabilityOverlay: designating || s.suitabilityOverlay, ...(designating ? { placing: null, placementCheck: null, pathing: null, pathStroke: [], pathCheck: null } : {}) })),
   setProposal: (proposal) => set({ proposal, designating: false }),
 }));
 

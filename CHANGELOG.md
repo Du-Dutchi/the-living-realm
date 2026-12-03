@@ -4,6 +4,21 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Paths from the build catalog
+- **Three path grades** lead the build catalog:
+  - **Dirt path:** free, labour only. Walking is 54 % quicker than on open ground.
+  - **Wooden path:** 2 wood per tile, planks across the way. 82 % quicker.
+  - **Stone path:** 2 stone per tile, cobbles. 122 % quicker.
+- **Upgrades:** ordering a grade above a tile's current one pays for every step between, so bare ground to stone path costs 2 wood and 2 stone. A better grade may be ordered over a path that is still being laid.
+- **Any land:** grass, sand, forest and hills all take a path. Water, mountains and buildings are refused, with the reason.
+- **Drag to lay:** pick a grade, then left-drag across the map. The stroke shows green where the path will go and red where it won't. A single click lays one tile; right click or Esc stops. While laying, a left-drag paints instead of moving the map.
+- **Citizens lay them:** each order is split into even stretches of up to 12 tiles, each with its own road gang of two. An order waits, without expiring, until its wood or stone is in store (stock promised to building sites doesn't count), then takes it.
+- **Path orders** are listed under the build queue with their progress or what they wait for. Cancelling returns the materials for tiles not yet laid.
+- **The realm no longer lays roads itself** while the player builds. It still bridges busy fords. With `autoBuild` the old road works run as before.
+- **Names and art:** built road levels are now dirt, wooden and stone paths. Level 3 is repainted as wooden planks in both views.
+- The Improved roads and Advanced engineering technologies now only limit the self-building realm's road grades. The player may order any grade from the start.
+- **Saves:** unchanged format. Older saves load as before.
+
 ### The player builds
 - **Build catalog (B, or the Build button):** every building the realm knows, with its footprint and cost.
   - Shows how many are built or under way, and whether the materials are in store.

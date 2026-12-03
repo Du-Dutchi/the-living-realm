@@ -321,10 +321,31 @@ function paintPath(ctx: Ctx, ox: number, oy: number, level: number, hash: number
     speckles(ctx, r, ox, oy, '#d8be84', 26, 6);
     ctx.globalAlpha = 1;
   } else {
-    const base = level === 2 ? '#9b7e54' : level === 3 ? '#a69a82' : '#8e8a84';
+    const base = level === 2 ? '#9b7e54' : level === 3 ? '#9a6a3c' : '#8e8a84';
     ctx.fillStyle = base;
     ctx.fillRect(ox - 2, oy - 2, ISO_W + 4, ISO_H + 4);
-    if (level === 4) {
+    if (level === 3) {
+      // Planks across the way, with dark seams.
+      const tones = ['#9a6a3c', '#a8774a', '#8f6236', '#a27044'];
+      for (let k = -17; k < 17; k++) {
+        ctx.fillStyle = tones[(k + 17 + Math.floor(r() * 2)) % tones.length] as string;
+        ctx.beginPath();
+        ctx.moveTo(ox + k * 8, oy);
+        ctx.lineTo(ox + k * 8 + 7, oy);
+        ctx.lineTo(ox + k * 8 + 7 + 128, oy + 64);
+        ctx.lineTo(ox + k * 8 + 128, oy + 64);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#5e3d20';
+      ctx.lineWidth = 1.2;
+      for (let k = -17; k < 17; k++) {
+        ctx.beginPath();
+        ctx.moveTo(ox + k * 8 + 7.5, oy);
+        ctx.lineTo(ox + k * 8 + 7.5 + 128, oy + 64);
+        ctx.stroke();
+      }
+    } else if (level === 4) {
       ctx.fillStyle = '#aaa59d';
       for (let y = 0; y < ISO_H; y += 6) for (let x = (y / 6) % 2 === 0 ? 0 : 5; x < ISO_W; x += 10) ctx.fillRect(ox + x, oy + y, 8, 4);
     } else {
@@ -346,7 +367,7 @@ function paintBridge(ctx: Ctx, ox: number, oy: number): void {
   for (let k = -8; k < 16; k++) {
     ctx.beginPath();
     ctx.moveTo(ox + k * 8, oy);
-    ctx.lineTo(ox + k * 8 + 64, oy + 32);
+    ctx.lineTo(ox + k * 8 + 128, oy + 64);
     ctx.stroke();
   }
   ctx.restore();

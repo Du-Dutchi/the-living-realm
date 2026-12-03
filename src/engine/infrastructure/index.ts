@@ -29,9 +29,9 @@ export type PathLevel = (typeof PathLevel)[keyof typeof PathLevel];
 export const PATH_LEVEL_NAMES: Readonly<Record<PathLevel, string>> = {
   0: 'None',
   1: 'Footpath',
-  2: 'Dirt road',
-  3: 'Improved road',
-  4: 'Paved road',
+  2: 'Dirt path',
+  3: 'Wooden path',
+  4: 'Stone path',
 };
 
 export interface PathNetwork {
