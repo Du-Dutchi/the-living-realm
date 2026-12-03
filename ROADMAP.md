@@ -138,8 +138,17 @@ Phases are ordered; scope inside each will be refined as we go.
 - [ ] Terrain transitions (shorelines, forest edges, road joins)
 - [ ] Windmills in the world once the Mills technology exists
 
-## Phase 14 — Persistence, polish and scale
-- [ ] IndexedDB save/load with versioned migrations; autosave
-- [ ] Simulation in a Web Worker
+## Phase 14 — Optimisation, saves, menus and QA ✅ (v0.14.0)
+- [x] IndexedDB saves: slots, naming, autosave, versioning, export/import, recovery
+- [x] Main menu (new, continue, load, settings, difficulty, seed, tutorial, credits); in-game menu
+- [x] Profiling, benchmarks and optimisation; render culling and pooling; debug overlay
+- [x] QA suite of whole-realm invariants; defects fixed; release assessment (RELEASE.md)
+- [ ] Simulation in a Web Worker (deferred: see RELEASE.md)
+
+## Phase 15 — Towards 1.0
+- [ ] Playtesting: balance, tutorial clarity, music
+- [ ] Cross-browser pass (Firefox, Safari, Edge) including saves
+- [ ] Spread the settlement planner's periodic cost across ticks
+- [ ] Accessibility review; keyboard-only menus
+- [ ] Interactive first-game tutorial
 - [ ] Larger worlds (512²+) with tilemap chunk streaming
-- [ ] Settings, accessibility, onboarding

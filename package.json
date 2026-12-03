@@ -1,7 +1,7 @@
 {
   "name": "the-living-realm",
   "private": true,
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "A browser-based, single-player, 16-bit medieval civilisation simulator. Govern, don't command.",
   "type": "module",
   "scripts": {
@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.engine.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run typecheck && npm run test"
+    "check": "npm run typecheck && npm run test",
+    "perf": "vitest run --config vitest.perf.config.ts"
   },
   "dependencies": {
     "idb": "^8.0.4",

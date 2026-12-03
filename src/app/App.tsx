@@ -6,12 +6,15 @@ import { TileInspector } from '../ui/components/TileInspector';
 import { ExpansionDialog } from '../ui/components/ExpansionDialog';
 import { TechTree } from '../ui/components/TechTree';
 import { TimeControls } from '../ui/components/TimeControls';
-import { useAudioBootstrap } from '../ui/components/SoundControls';
 import { Council } from '../ui/hud/Council';
 import { Dock, PanelDrawer } from '../ui/hud/Dock';
 import { StatusBar } from '../ui/hud/StatusBar';
 import { useKeyboardShortcuts } from '../ui/useKeyboardShortcuts';
 import { GameSessionContext, type GameSession } from './GameSession';
+import { useAutosave } from './useAutosave';
+import { GameMenu } from '../ui/menu/GameMenu';
+import { DebugOverlay } from '../ui/menu/DebugOverlay';
+import { Notice } from '../ui/menu/Notice';
 
 /**
  * Screen layout (the world map stays the backdrop and main focus):
@@ -22,7 +25,7 @@ import { GameSessionContext, type GameSession } from './GameSession';
  */
 export function App({ session }: { session: GameSession }) {
   useKeyboardShortcuts(session);
-  useAudioBootstrap();
+  useAutosave(session);
 
   return (
     <GameSessionContext.Provider value={session}>
@@ -44,6 +47,9 @@ export function App({ session }: { session: GameSession }) {
           <TechTree />
           <TimeControls />
           <StatusFooter />
+          <DebugOverlay />
+          <Notice />
+          <GameMenu />
         </div>
       </div>
     </GameSessionContext.Provider>

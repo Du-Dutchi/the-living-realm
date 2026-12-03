@@ -12,7 +12,14 @@ interface BuildingSprite {
   overlay: Phaser.GameObjects.Graphics;
   /** Last drawn state; redraw only when it changes. */
   key: string;
+  /** What the stage wants shown (before culling to the camera). */
+  wantImage: boolean;
+  wantSkeleton: boolean;
+  inView: boolean;
 }
+
+/** Buildings change slowly: re-read them this often (ms), not every frame. */
+const REFRESH_MS = 200;
 
 const PILE_COLOURS: Record<string, number> = { wood: 0x8a5a2a, stone: 0xb5b0a8, food: 0xc0394a, tools: 0x6e6660 };
 
@@ -28,6 +35,9 @@ const PILE_COLOURS: Record<string, number> = { wood: 0x8a5a2a, stone: 0xb5b0a8, 
  */
 export class BuildingRenderer {
   private readonly sprites = new Map<number, BuildingSprite>();
+  private sinceRefresh = Number.POSITIVE_INFINITY;
+  /** Buildings in view last refresh (debug overlay). */
+  drawn = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -47,8 +57,13 @@ export class BuildingRenderer {
     return key;
   }
 
-  update(): void {
+  update(deltaMs = Number.POSITIVE_INFINITY): void {
+    this.sinceRefresh += deltaMs;
+    if (this.sinceRefresh < REFRESH_MS) return;
+    this.sinceRefresh = 0;
     const { buildings, progress } = this.simulation.state;
+    const view = this.scene.cameras.main.worldView;
+    let drawn = 0;
     const cal = tickToCalendar(this.simulation.clock.tick);
     const crop = cropStage(cal.seasonIndex, cal.day);
     const alive = new Set<number>();
@@ -58,11 +73,25 @@ export class BuildingRenderer {
       const tier = tierForBuilding(b.completedTick, progress.ageTicks, progress.age);
       const farm = b.type === BuildingType.Farm;
       const key = `${stateKey(b)}|${tier}|${farm ? crop : ''}`;
-      if (key === sprite.key) continue;
-      sprite.key = key;
-      sprite.image.setTexture(this.texture(b.type, tier, farm ? crop : undefined));
-      this.redraw(b, sprite);
+      // Camera culling: buildings off screen are hidden (their state is still tracked).
+      const inView = view.x < (b.x + b.width) * TILE_SIZE + 8 && view.right > b.x * TILE_SIZE - 8 && view.y < (b.y + b.height) * TILE_SIZE + 8 && view.bottom > b.y * TILE_SIZE - 8;
+      if (inView) drawn++;
+      if (key !== sprite.key) {
+        sprite.key = key;
+        sprite.image.setTexture(this.texture(b.type, tier, farm ? crop : undefined));
+        this.redraw(b, sprite);
+        sprite.wantImage = sprite.image.visible;
+        sprite.wantSkeleton = sprite.skeleton.visible;
+        sprite.inView = true;
+      }
+      if (inView !== sprite.inView || !inView) {
+        sprite.inView = inView;
+        sprite.image.setVisible(inView && sprite.wantImage);
+        sprite.skeleton.setVisible(inView && sprite.wantSkeleton);
+        sprite.overlay.setVisible(inView);
+      }
     }
+    this.drawn = drawn;
     for (const [id, sprite] of this.sprites) {
       if (alive.has(id)) continue;
       sprite.image.destroy();
@@ -80,7 +109,7 @@ export class BuildingRenderer {
       .setVisible(false);
     const image = this.scene.add.image(b.x * TILE_SIZE, b.y * TILE_SIZE, this.texture(b.type, 0)).setOrigin(0, 0).setDepth(5);
     const overlay = this.scene.add.graphics().setDepth(6);
-    const sprite = { image, skeleton, overlay, key: '' };
+    const sprite: BuildingSprite = { image, skeleton, overlay, key: '', wantImage: true, wantSkeleton: false, inView: true };
     this.sprites.set(b.id, sprite);
     return sprite;
   }

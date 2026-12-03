@@ -8,3 +8,6 @@ Thumbs.db
 .env
 .env.*
 .claude/settings.local.json
+
+# CPU profiles written by npm run perf
+*.cpuprofile

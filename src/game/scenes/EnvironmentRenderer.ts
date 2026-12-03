@@ -115,6 +115,11 @@ export class EnvironmentRenderer {
       .setDepth(19);
   }
 
+  /** Particles alive across all emitters (debug overlay). */
+  get particles(): number {
+    return this.smoke.getAliveParticleCount() + this.leaves.getAliveParticleCount() + this.rain.getAliveParticleCount() + this.snow.getAliveParticleCount();
+  }
+
   update(deltaMs: number): void {
     const sim = this.simulation;
     const cal = tickToCalendar(sim.clock.tick);

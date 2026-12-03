@@ -38,8 +38,14 @@ export interface GameSession {
   dispose(): void;
 }
 
-export function createGameSession(seed: number | string): GameSession {
-  const simulation = new Simulation({ seed });
+/** A new game from a seed and difficulty, or a session around an already built (loaded) simulation. */
+export type SessionSource = { seed: number | string; difficulty?: DifficultyId } | { simulation: Simulation };
+
+/** The host's millisecond clock, so the debug overlay can show what each system costs. */
+const timer = (): number => performance.now();
+
+export function createGameSession(source: SessionSource): GameSession {
+  const simulation = 'simulation' in source ? source.simulation : new Simulation({ seed: source.seed, difficulty: source.difficulty ?? 'standard', timer });
   const store = useGameStore.getState();
   const driver = new SimulationDriver(simulation, store.setSnapshot, () => useGameStore.getState().viewedSettlementId);
 
@@ -121,13 +127,6 @@ export function createGameSession(seed: number | string): GameSession {
       simulation.dispose();
     },
   };
-}
-
-/** Seed from `?seed=` in the URL, else a fresh random one. */
-export function resolveSeed(search: string = window.location.search): string {
-  const fromUrl = new URLSearchParams(search).get('seed')?.trim();
-  if (fromUrl) return fromUrl;
-  return String(Math.floor(Math.random() * 0xffffffff));
 }
 
 export const GameSessionContext = createContext<GameSession | null>(null);

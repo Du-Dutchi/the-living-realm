@@ -54,9 +54,37 @@ export interface GameStore {
   /** Starts (or cancels) choosing a place for a new settlement; the suitability overlay comes on to help. */
   setDesignating: (on: boolean) => void;
   setProposal: (point: TilePoint | null) => void;
+  /** In-game menu (save, load, settings, quit) and the debug overlay (F3). */
+  gameMenuOpen: boolean;
+  debugOpen: boolean;
+  setGameMenu: (open: boolean) => void;
+  toggleDebug: () => void;
+  /** Back to a fresh state for a new or loaded game. */
+  resetForNewGame: () => void;
 }
 
+const FRESH = {
+  snapshot: null,
+  overloaded: false,
+  hoveredTile: null,
+  selectedCitizenId: null,
+  activePanel: null,
+  focusPolicy: null,
+  suitabilityOverlay: false,
+  tradeOverlay: false,
+  techTreeOpen: false,
+  viewedSettlementId: null,
+  designating: false,
+  proposal: null,
+  gameMenuOpen: false,
+} as const;
+
 export const useGameStore = create<GameStore>()((set) => ({
+  gameMenuOpen: false,
+  debugOpen: false,
+  setGameMenu: (gameMenuOpen) => set({ gameMenuOpen }),
+  toggleDebug: () => set((s) => ({ debugOpen: !s.debugOpen })),
+  resetForNewGame: () => set({ ...FRESH }),
   snapshot: null,
   overloaded: false,
   hoveredTile: null,

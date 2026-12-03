@@ -9,6 +9,9 @@ export interface Settings {
   muted: boolean;
   /** 'reduced' turns off weather particles, falling leaves and smoke for slower machines (and calmer eyes). */
   effects: 'full' | 'reduced';
+  /** In-game days between autosaves (0 = off). */
+  autosaveDays: number;
+  setAutosaveDays: (days: number) => void;
   setMusicVolume: (v: number) => void;
   setSfxVolume: (v: number) => void;
   setMuted: (m: boolean) => void;
@@ -16,8 +19,10 @@ export interface Settings {
 }
 
 const KEY = 'living-realm.settings';
-type Saved = Pick<Settings, 'musicVolume' | 'sfxVolume' | 'muted' | 'effects'>;
-const DEFAULTS: Saved = { musicVolume: 0.5, sfxVolume: 0.6, muted: false, effects: 'full' };
+type Saved = Pick<Settings, 'musicVolume' | 'sfxVolume' | 'muted' | 'effects' | 'autosaveDays'>;
+const DEFAULTS: Saved = { musicVolume: 0.5, sfxVolume: 0.6, muted: false, effects: 'full', autosaveDays: 5 };
+/** Choices offered for the autosave interval. */
+export const AUTOSAVE_CHOICES = [0, 2, 5, 10] as const;
 
 function load(): Saved {
   try {
@@ -30,6 +35,7 @@ function load(): Saved {
       sfxVolume: unit(v.sfxVolume, DEFAULTS.sfxVolume),
       muted: typeof v.muted === 'boolean' ? v.muted : DEFAULTS.muted,
       effects: v.effects === 'reduced' ? 'reduced' : 'full',
+      autosaveDays: (AUTOSAVE_CHOICES as readonly number[]).includes(v.autosaveDays ?? -1) ? (v.autosaveDays as number) : DEFAULTS.autosaveDays,
     };
   } catch {
     return DEFAULTS;
@@ -47,8 +53,8 @@ function save(s: Saved): void {
 export const useSettingsStore = create<Settings>()((set, get) => {
   const update = (patch: Partial<Saved>): void => {
     set(patch);
-    const { musicVolume, sfxVolume, muted, effects } = get();
-    save({ musicVolume, sfxVolume, muted, effects });
+    const { musicVolume, sfxVolume, muted, effects, autosaveDays } = get();
+    save({ musicVolume, sfxVolume, muted, effects, autosaveDays });
   };
   return {
     ...load(),
@@ -56,5 +62,6 @@ export const useSettingsStore = create<Settings>()((set, get) => {
     setSfxVolume: (sfxVolume) => update({ sfxVolume: Math.max(0, Math.min(1, sfxVolume)) }),
     setMuted: (muted) => update({ muted }),
     setEffects: (effects) => update({ effects }),
+    setAutosaveDays: (autosaveDays) => update({ autosaveDays }),
   };
 });

@@ -23,6 +23,7 @@ import { featureUnlocked, maxRoadLevel, modifiers } from '../progress';
 import { consumeGoods, type Settlement } from '../settlements';
 import { postJob, removeTask } from '../tasks';
 import { TERRAIN_INFO, Terrain } from '../world/terrain';
+import { Activity } from '../citizens/types';
 import { PathLevel, PATH_LEVEL_NAMES, canHoldPath, upgradePath } from './index';
 
 export type RoadLevel = 2 | 3 | 4;
@@ -389,7 +390,20 @@ export function contributeRoadWork(state: SimulationState, services: SimServices
 }
 
 function finishProject(state: SimulationState, p: RoadProject): void {
-  for (const t of [...state.board.tasks]) if (t.kind === 'roadwork' && t.projectId === p.id) removeTask(state.board, t.id);
+  const ended = new Set<number>();
+  for (const t of [...state.board.tasks]) {
+    if (t.kind !== 'roadwork' || t.projectId !== p.id) continue;
+    ended.add(t.id);
+    removeTask(state.board, t.id);
+  }
+  // The rest of the crew stops at once (instead of walking on to a finished road).
+  for (const c of state.citizens) {
+    if (c.action.taskId === null || !ended.has(c.action.taskId)) continue;
+    c.action.taskId = null;
+    c.action.phase = 'done';
+    c.path = null;
+    c.activity = Activity.Idle;
+  }
   const k = state.roadworks.projects.indexOf(p);
   if (k >= 0) state.roadworks.projects.splice(k, 1);
 }

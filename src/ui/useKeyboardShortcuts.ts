@@ -29,6 +29,17 @@ export function useKeyboardShortcuts(session: GameSession): void {
       const target = e.target as HTMLElement | null;
       if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const ui = useGameStore.getState();
+      if (e.code === 'F3') {
+        e.preventDefault();
+        ui.toggleDebug();
+        return;
+      }
+      // While the game menu is open, only Esc (close it) works.
+      if (ui.gameMenuOpen) {
+        if (e.code === 'Escape') ui.setGameMenu(false);
+        return;
+      }
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -68,7 +79,8 @@ export function useKeyboardShortcuts(session: GameSession): void {
         else if (store.designating) store.setDesignating(false);
         else if (store.proposal) store.setProposal(null);
         else if (store.activePanel) store.openPanel(null);
-        else store.selectCitizen(null);
+        else if (store.selectedCitizenId !== null) store.selectCitizen(null);
+        else store.setGameMenu(true);
         return;
       }
       if (e.code === 'KeyF') {

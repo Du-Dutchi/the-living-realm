@@ -22,8 +22,8 @@
 | State | `src/state` | engine types | Zustand store of throttled UI snapshots |
 | Renderer | `src/game` | engine (read-only) | Phaser canvas, camera, sprites |
 | UI | `src/ui` | app, state, engine types | React HUD and management screens |
-| Persistence | `src/persistence` | engine | Save/load (IndexedDB) — not yet implemented |
-| Audio | `src/audio` | engine events | Soundscape — not yet implemented |
+| Persistence | `src/persistence` | engine | Save slots in IndexedDB, autosave, export/import (Phase 14) |
+| Audio | `src/audio` | engine types | Procedural music and ambience (Phase 13) |
 
 ## Data flow per frame
 
@@ -356,6 +356,58 @@ Queries added: `getStatusReport`, `getProgressReport`, `getAdvice`, `getChronicl
 
 **UI.** `TechnologyPanel` (drawer) and `TechTree` (overlay toggled by `techTreeOpen` in the store; Esc closes it first). The tree's layout puts each age in a band and shifts a technology one column right for each prerequisite in the same age; positions are memoised by the technology list, while states refresh with the simulation.
 
+## Saves, menus and performance (Phase 14)
+
+**Saving (engine side, `engine/persistence`).**
+- *Codec.* `codec.ts` encodes state losslessly as JSON: plain objects and arrays as they are, typed arrays as tagged base64, and tagged forms for Maps, Sets, `undefined` in arrays, NaN, ±Infinity and −0. It refuses class instances, so hidden state cannot slip into a save. A checksum (FNV-1a) guards the state.
+- *Export.* `Simulation.exportState()` saves:
+  - the state, with only the world layers that change in play (terrain, fertility, movement cost, build suitability, resources); elevation, moisture and drainage are regenerated from the seed;
+  - the tick, the gameplay generator's position and the path cache.
+- *Load.* `loadSave` validates the file (format, version, fields, checksum, fit to its world), builds a `Simulation` from the seed and calls `importState`. That copies arrays in place (services hold references to them), assigns the rest, and rebuilds sight (`VisibilityMap.reset`) and explored regions.
+- *Versions.* `SAVE_VERSION` with a `MIGRATIONS` table: older saves are upgraded, newer ones refused with a reason.
+- *Errors.* A `SaveError` has a `kind`: damaged, version or invalid.
+
+**Determinism across a load.** A loaded game continues bit-identically to an uninterrupted one (tested over 10 days). This needs every cache that can change outcomes to be part of the saved state:
+- the needs system's company list and hall crowding (`state.wellbeing`);
+- the path cache (`PathService.exportCache`/`importCache`), because a cached route can differ from a fresh search;
+- the footpath work list (`roads.active`).
+
+**Browser saves (`src/persistence`).** IndexedDB through `idb`, with two stores:
+- `slots`: metadata, listed quickly;
+- `files`: the gzip-compressed save, plus the version it replaced.
+
+Saving over a slot keeps the previous version; `loadGame` falls back to it when the current one is damaged. Autosaves rotate through `auto-1…3` (`nextAutosaveSlot`). Saves export as `.realm` files (gzip JSON) and import from them; plain JSON is accepted too. An import is validated, and proven to load, before it is stored. The game version comes from `package.json`, and the host supplies the save time, because the engine never reads the clock.
+
+**App shell.**
+- `main.tsx` renders `Root`: the main menu, or the game.
+- `?seed=` skips the menu.
+- `state/appStore` holds the current session and slot.
+- `app/gameActions` is the one place that starts, loads, saves and quits. A running game is replaced only once its successor is ready.
+- `GameSession` now accepts a seed (plus difficulty) or a ready `Simulation`, and passes `performance.now` as the simulation's timer.
+- `useAutosave` saves every N in-game days and when the tab is hidden.
+- UI: `ui/menu/*` holds the main menu (continue, new game with seed and difficulty, load, settings, how to play, credits), the in-game menu (Esc or ☰: save, save as, load, export, settings, quit; the game pauses while it is open), the save list (load, rename, export, delete, import), the notice banner and the debug overlay (F3).
+
+**Measuring.**
+- *Per-system timing.* `SimulationOptions.timer`, a host clock, makes `step` time each system (exponential average plus the worst tick in a 200-tick window); `getPerfStats()` reports it. Without a timer, nothing is measured.
+- *Debug overlay.* It shows frame rate, tick time against the speed's budget, ticks/s against target, citizens (total, idle, drawn), buildings (drawn), tasks (queued, taken), pathfinding (searches/s, cache hit rate, cached, deferred, unreachable), particles, heap and the costliest systems. The renderer publishes its counts through `game/renderStats`.
+- *Benchmarks and profiling.* `npm run perf` (`vitest.perf.config.ts`, `src/perf/*.perf.*`) times ticks at 12 to 800 citizens (`engine/scenarios.addSettlers` grows a settlement like immigration would), times saving and loading, and writes a CPU profile (`profile.perf.mjs`, via `node:inspector`).
+
+**Optimisations.**
+- *Simulation, batched and staggered:*
+  - happiness and shelter targets every `NEEDS.MOOD_UPDATE_TICKS` per citizen;
+  - per-tick maps for homes and head counts;
+  - the footpath update visits only active tiles;
+  - the road census is cached by `mapRevision`;
+  - the AI already re-decides on staggered timers, and paths are cached (LRU 256, 400-tick age) and budgeted (4 searches a tick).
+- *Rendering:*
+  - citizens outside the camera are hidden and skip all per-frame work, and their sprites are pooled;
+  - buildings are refreshed every 200 ms and culled to the camera;
+  - glows and particles are pooled, and tilemaps cull themselves.
+
+**Decided against, for now.**
+- *Aggregate simulation of distant settlements.* It would break physical carriage and exact ledgers, and the headroom is ample.
+- *A simulation Web Worker.* The UI and renderer read state synchronously, and the main thread is mostly idle. Save compression already runs off-thread in the browser's streams.
+
 ## Key decisions
 
 1. **Headless engine enforced by the compiler.** `tsconfig.engine.json` compiles `src/engine` with only the ES library — any DOM/Node/Phaser reference fails `npm run typecheck`. This keeps the path to a Web Worker open.
@@ -404,7 +456,6 @@ Queries added: `getStatusReport`, `getProgressReport`, `getAdvice`, `getChronicl
 - Households keep a larder abstractly (food is drawn from the pooled stock at home).
 - Storage is pooled: goods are dropped at the nearest store, but there's no carting between stores, and a workshop draws inputs from the pool without fetching them.
 - The planner never demolishes or relocates. A dropped plan is retried only when the need comes back.
-- Footpaths never become roads yet (the level and upgrade API exist).
 - Farm work is a generic shift; there are no planting/harvest cycles or crop types.
 - Expeditions reach about 80 tiles from home; the realm beyond needs new settlements. Danger only steers route choice; nothing on an expedition can hurt a scout yet (no wildlife or bandits).
 - Merchants and settlers don't exist yet, so only citizens, scouts and buildings reveal land.
@@ -412,12 +463,15 @@ Queries added: `getStatusReport`, `getProgressReport`, `getAdvice`, `getChronicl
 - Happiness affects only immigration so far (not work speed or behaviour).
 - Citizens at the hall door overlap visually.
 - Rivers are one tile wide with no bank autotiling; large rivers don't widen yet.
-- Resources are static (no harvesting/regrowth yet). No fish resource yet.
+- Timber and stone do not regrow (wild food does). No fish resource yet.
 - The start-site search can only relax to a compromise; it never regenerates the world.
 - When the browser tab is hidden, `requestAnimationFrame` stops, so the simulation effectively pauses (deliberate for now; a worker + timer could change this).
-- No save/load, audio, or management panels yet.
+- Saves live in this browser's IndexedDB; export them to keep a copy elsewhere.
+- No aggregate simulation for distant settlements and no simulation Web Worker (see Phase 14).
 - Phaser is ~1.2 MB minified; it is split into its own chunk.
 
 ## Future: Web Worker migration
+
+Deferred in Phase 14 (measured: the main thread is mostly idle and 800 citizens cost about 3 ms per tick; see RELEASE.md). When it is needed:
 
 Move `Simulation` + driver into a worker; post `SimSnapshot`s and a compact render buffer (entity ids + positions as a `Float32Array`) to the main thread each frame. Because the engine is already headless and state is plain data, only `src/app` and `WorldScene`'s data source need to change.

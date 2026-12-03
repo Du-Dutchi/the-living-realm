@@ -2,7 +2,9 @@
 
 A browser-based, single-player, 16-bit medieval civilisation simulator. **Govern, don't command.**
 
-> Working title. Phase 13 (presentation and atmosphere) — see [ROADMAP.md](ROADMAP.md).
+> Working title. Phase 14 (optimisation, saves, menus and QA) — see [ROADMAP.md](ROADMAP.md) and the release assessment in [RELEASE.md](RELEASE.md).
+
+The game opens on a main menu: start a new realm (choose a seed and difficulty), continue, or load a save. Saves live in your browser (IndexedDB); export them as `.realm` files to keep a copy. Esc or ☰ opens the in-game menu; F3 shows the debug overlay.
 
 Sound starts with your first click; the ♪ button beside the speed controls sets music and sound volume and can reduce visual effects. Every sprite and sound is on the gallery page: http://localhost:5173/gallery.html.
 
@@ -46,10 +48,15 @@ Open http://localhost:5173. Add `?seed=anything` (e.g. `?seed=riverlands`) to ge
 | `npm run build` | Typecheck + production build to `dist/` |
 | `npm run preview` | Serve the production build |
 
+## Benchmarks
+
+`npm run perf` times the simulation at 12 to 800 citizens, times saving and loading, and writes a CPU profile (`realm.cpuprofile`). It is not part of `npm test`.
+
 ## Docs
 - [CLAUDE.md](CLAUDE.md) — permanent vision, rules and standards
 - [GAME_DESIGN.md](GAME_DESIGN.md) — design
 - [ARCHITECTURE.md](ARCHITECTURE.md) — code structure and decisions
 - [BALANCE.md](BALANCE.md) — tuning values
 - [ASSETS.md](ASSETS.md) — asset attribution register and art and audio requirements
+- [RELEASE.md](RELEASE.md) — release readiness, test coverage, performance and known limitations
 - [CHANGELOG.md](CHANGELOG.md)

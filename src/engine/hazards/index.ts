@@ -772,8 +772,7 @@ function payUpkeep(state: SimulationState, s: Settlement, id: EmergencyId): bool
   for (const [g, n] of Object.entries(need) as Array<[keyof typeof need, number]>) if (s.stockpile[g] < n) return false;
   for (const [g, n] of Object.entries(need) as Array<[keyof typeof need, number]>) {
     if (n <= 0) continue;
-    consumeGoods(s, g, n);
-    s.ledger.consumed[g] += n;
+    consumeGoods(s, g, n); // records the consumption in the ledger
   }
   if (gold > 0) {
     s.treasury = Math.round((s.treasury - gold) * 100) / 100;

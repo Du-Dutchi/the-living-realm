@@ -57,6 +57,10 @@ See ARCHITECTURE.md for detail. The rules that must never be broken:
 - **Never fake unavailable systems in the UI.** Show them locked with their real unlock requirement.
 - **Policies are data.** Add or change policies in `policies/registry.ts` (`POLICY_DEFS`, `LABOUR_POLICY`); gate them on a `Feature` and flip it on in `IMPLEMENTED_FEATURES` only when the system exists. The AI must read `state.policies.effective` (eased), never raw slider values, so changes stay gradual. Normalise over available policies only.
 
+- **Anything that can change outcomes is saved state.** Caches that influence results (who has company, cached paths, work lists) live in `SimulationState` or are exported with it; a loaded game must continue bit-identically (`persistence.test.ts` checks this). Pure derived caches (memoised lookups) may stay outside.
+- **Saves are versioned.** Changing the saved shape means bumping `SAVE_VERSION` and adding a migration in `engine/persistence`.
+- **The engine never reads the clock.** Timing for the debug overlay comes from a host-supplied `timer`; save timestamps come from the host.
+
 ## Coding standards
 
 - TypeScript strict + `noUncheckedIndexedAccess` + `exactOptionalPropertyTypes`. No `any`; avoid non-null `!` — handle `undefined`.
@@ -93,6 +97,7 @@ npm run dev        # dev server at http://localhost:5173 (add ?seed=anything)
                    # click citizen to observe (F centre, Esc close), G governance panel
                    # art and sound gallery at http://localhost:5173/gallery.html
 npm run typecheck  # app + headless-engine checks
+npm run perf       # benchmarks (tick cost by population, save/load) + CPU profile
 npm test           # Vitest
 npm run build      # typecheck + production bundle in dist/
 ```

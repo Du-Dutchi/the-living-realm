@@ -74,6 +74,7 @@ import {
   type ProgressReport,
 } from '../progress';
 import { waterCapacity } from '../economy';
+import { createWellbeingState } from '../citizens/needs';
 import {
   HazardSystem,
   buildHazardReport,
@@ -131,12 +132,33 @@ import { createRng, normaliseSeed, type Rng } from './rng';
 import { SimulationClock, type SimSpeed } from './SimulationClock';
 import type { SimEvents, SimServices, SimSnapshot, SimSystem, SimulationState, TickContext } from './types';
 
+/** Weight of each new tick in the smoothed timings, and ticks per worst-tick window. */
+const PERF_SMOOTHING = 0.05;
+const PERF_WINDOW = 200;
+
 export interface SimulationOptions {
   seed: number | string;
   /** Historical age to start in (1–5; default 1). Earlier ages' technologies are known. Scenarios and tests. */
   age?: number;
   /** How often and how hard hazards strike (default 'standard'). */
   difficulty?: DifficultyId;
+  /**
+   * Milliseconds clock supplied by the host (e.g. `performance.now`) to time
+   * each system for the debug overlay and benchmarks. The engine never reads
+   * wall-clock time itself; without a timer nothing is measured.
+   */
+  timer?: () => number;
+}
+
+/** Smoothed cost of the simulation (only measured when a timer is supplied). */
+export interface PerfStats {
+  /** Milliseconds per tick (exponential average). */
+  readonly tickMs: number;
+  /** Worst tick in the last sampling window. */
+  readonly worstTickMs: number;
+  /** Per system, milliseconds per tick (exponential average), most expensive first. */
+  readonly systems: ReadonlyArray<{ readonly id: string; readonly ms: number }>;
+  readonly ticksMeasured: number;
 }
 
 export interface CitizenSummary {
@@ -216,10 +238,17 @@ export class Simulation {
   readonly services: SimServices;
   private readonly rng: Rng;
   private readonly systems: SimSystem[];
+  private readonly timer: (() => number) | null;
+  private readonly systemMs = new Map<string, number>();
+  private tickMs = 0;
+  private worstTickMs = 0;
+  private worstWindow = 0;
+  private ticksMeasured = 0;
   private suitabilityCache: { explored: number; scores: Uint8Array; model: SuitabilityModel } | null = null;
 
   constructor(options: SimulationOptions) {
     const seed = normaliseSeed(options.seed);
+    this.timer = options.timer ?? null;
     // World generation uses its own noise seeded from `seed`; the gameplay RNG
     // is a separate stream so world shape never shifts when gameplay changes.
     this.rng = createRng(seed ^ 0x5bd1e995);
@@ -252,6 +281,7 @@ export class Simulation {
       trade: createTradeState(),
       progress: createProgressState(options.age ?? 1),
       hazards: createHazardState(seed, options.difficulty ?? 'standard'),
+      wellbeing: createWellbeingState(),
       roadworks: createRoadWorksState(),
       mapRevision: 0,
       nextEntityId: 1,
@@ -359,7 +389,133 @@ export class Simulation {
   private step(tick: number): void {
     this.services.paths.beginTick();
     const ctx = this.context(tick);
-    for (const system of this.systems) system.update(ctx);
+    const timer = this.timer;
+    if (!timer) {
+      for (const system of this.systems) system.update(ctx);
+      return;
+    }
+    const start = timer();
+    for (const system of this.systems) {
+      const t0 = timer();
+      system.update(ctx);
+      const ms = timer() - t0;
+      const prev = this.systemMs.get(system.id) ?? ms;
+      this.systemMs.set(system.id, prev + (ms - prev) * PERF_SMOOTHING);
+    }
+    const total = timer() - start;
+    this.tickMs = this.ticksMeasured === 0 ? total : this.tickMs + (total - this.tickMs) * PERF_SMOOTHING;
+    this.worstWindow = Math.max(this.worstWindow, total);
+    this.ticksMeasured++;
+    if (this.ticksMeasured % PERF_WINDOW === 0) {
+      this.worstTickMs = this.worstWindow;
+      this.worstWindow = 0;
+    }
+  }
+
+  // ── Saving and loading ─────────────────────────────────────────────────
+
+  /**
+   * Everything a save needs: the state (with only the world layers that
+   * change in play; the rest is regenerated from the seed), the tick and the
+   * gameplay generator's position.
+   */
+  exportState(): { state: Record<string, unknown>; seed: number; tick: number; rng: number; difficulty: DifficultyId } {
+    const w = this.state.world;
+    const world = {
+      width: w.width,
+      height: w.height,
+      terrain: w.terrain,
+      fertility: w.fertility,
+      moveCost: w.moveCost,
+      buildSuitability: w.buildSuitability,
+      resource: w.resource,
+      resourceAmount: w.resourceAmount,
+    };
+    return { state: { ...this.state, world, pathCache: this.services.paths.exportCache() }, seed: this.state.seed, tick: this.clock.tick, rng: this.rng.getState(), difficulty: this.state.hazards.difficulty };
+  }
+
+  /**
+   * Restores exported state into this simulation (built from the same seed),
+   * then rebuilds what is not saved: sight, explored regions and the path
+   * cache. Throws if the state does not fit this world; check before use.
+   */
+  importState(raw: unknown, tick: number, rngState: number): void {
+    if (!raw || typeof raw !== 'object') throw new Error('no state');
+    const saved = raw as Record<string, unknown>;
+    if (saved.seed !== this.state.seed) throw new Error('the seed does not match');
+    for (const key of ['settlements', 'buildings', 'citizens', 'households'] as const) {
+      if (!Array.isArray(saved[key])) throw new Error(`missing ${key}`);
+    }
+    const target = this.state as unknown as Record<string, unknown>;
+    const copyInto = (into: unknown, from: unknown, what: string): void => {
+      if (!ArrayBuffer.isView(into) || !ArrayBuffer.isView(from) || into.constructor !== from.constructor) throw new Error(`${what} has the wrong type`);
+      const a = into as unknown as { length: number; set(v: ArrayLike<number>): void };
+      const b = from as unknown as ArrayLike<number> & { length: number };
+      if (a.length !== b.length) throw new Error(`${what} has the wrong size`);
+      a.set(b);
+    };
+    // Check everything fits before changing anything.
+    const world = saved.world as Record<string, unknown> | undefined;
+    if (!world || world.width !== this.state.world.width || world.height !== this.state.world.height) throw new Error('the world size does not match');
+    const worldLayers = ['terrain', 'fertility', 'moveCost', 'buildSuitability', 'resource', 'resourceAmount'] as const;
+    for (const layer of worldLayers) {
+      const from = world[layer];
+      if (!ArrayBuffer.isView(from) || (from as unknown as { length: number }).length !== this.state.world[layer].length) throw new Error(`world ${layer} does not fit`);
+    }
+    // Now restore.
+    for (const layer of worldLayers) copyInto(this.state.world[layer], world[layer], `world ${layer}`);
+    for (const [key, value] of Object.entries(saved)) {
+      if (key === 'world' || key === 'seed' || key === 'changes' || key === 'pathCache') continue;
+      const current = target[key];
+      if (ArrayBuffer.isView(current)) copyInto(current, value, key);
+      else if (key === 'roads') {
+        const roads = value as Record<string, unknown>;
+        for (const layer of ['traffic', 'level', 'bridge'] as const) copyInto(this.state.roads[layer], roads[layer], `roads ${layer}`);
+        // The footpath update's work list: restored as saved, or rebuilt from the map.
+        const net = this.state.roads;
+        net.tracked.fill(0);
+        const active = Array.isArray(roads.active) ? (roads.active as unknown[]).filter((i): i is number => typeof i === 'number' && i >= 0 && i < net.level.length) : null;
+        net.active = active ?? [];
+        if (!active) for (let i = 0; i < net.level.length; i++) if ((net.traffic[i] as number) > 0 || net.level[i] === 1) net.active.push(i);
+        for (const i of net.active) net.tracked[i] = 1;
+      } else target[key] = value;
+    }
+    this.rng.setState(rngState);
+    this.clock.restoreTick(tick);
+    // Caches and derived services.
+    this.services.visibility.reset();
+    const regions = createRegionGrid(this.state.world.width, this.state.world.height, this.state.explored);
+    this.services.regions.unexplored.set(regions.unexplored);
+    const cache = saved.pathCache as { now: number; entries: Array<[number, number[] | null, number]> } | undefined;
+    if (cache && typeof cache.now === 'number' && Array.isArray(cache.entries)) this.services.paths.importCache(cache);
+    else this.services.paths.invalidate();
+    this.suitabilityCache = null;
+    this.state.mapRevision++;
+    this.emitControl();
+  }
+
+  /** A few facts for save lists. */
+  getSaveSummary(): { settlement: string; settlements: number; population: number; day: number; year: number; season: string; age: number } {
+    const cal = tickToCalendar(this.clock.tick);
+    return {
+      settlement: this.state.settlements[0]?.name ?? '—',
+      settlements: this.state.settlements.length,
+      population: this.state.citizens.length,
+      day: cal.day,
+      year: cal.year,
+      season: cal.season,
+      age: this.state.progress.age,
+    };
+  }
+
+  /** Smoothed tick cost and its breakdown by system (zeros without a timer). */
+  getPerfStats(): PerfStats {
+    return {
+      tickMs: this.tickMs,
+      worstTickMs: Math.max(this.worstTickMs, this.worstWindow),
+      systems: [...this.systemMs.entries()].map(([id, ms]) => ({ id, ms })).sort((a, b) => b.ms - a.ms),
+      ticksMeasured: this.ticksMeasured,
+    };
   }
 
   private context(tick: number): TickContext {

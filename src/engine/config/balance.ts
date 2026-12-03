@@ -180,6 +180,8 @@ export const NEEDS = {
   EXHAUSTION_DAMAGE: 0.02,
   HEALTH_REGEN: 0.05,
   HAPPINESS_DRIFT: 0.02,
+  /** Happiness and shelter targets are recomputed every this many ticks per citizen (staggered), moving that many ticks' drift at once. */
+  MOOD_UPDATE_TICKS: 5,
   /** Walking speed multiplier when exhausted / carrying. */
   EXHAUSTED_SPEED: 0.7,
   CARRYING_SPEED: 0.85,

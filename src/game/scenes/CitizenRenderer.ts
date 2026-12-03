@@ -33,6 +33,10 @@ interface CitizenSprite {
  */
 export class CitizenRenderer {
   private readonly sprites = new Map<number, CitizenSprite>();
+  /** Sprites of citizens who died or left, kept for reuse instead of destroyed. */
+  private readonly pool: CitizenSprite[] = [];
+  /** Citizens drawn last frame (in view), for the debug overlay. */
+  drawn = 0;
   private readonly selection: Phaser.GameObjects.Graphics;
   private readonly sheets: ReturnType<typeof createCitizenSheets>;
 
@@ -72,12 +76,33 @@ export class CitizenRenderer {
   update(selectedId: number | null): void {
     const alpha = this.simulation.clock.alpha;
     const now = this.scene.time.now;
-    const zoom = this.scene.cameras.main.zoom;
+    const cam = this.scene.cameras.main;
+    const zoom = cam.zoom;
+    // Only citizens in (or just outside) the view are posed and drawn.
+    const view = cam.worldView;
+    const margin = 24;
+    const x0 = view.x - margin;
+    const y0 = view.y - margin;
+    const x1 = view.right + margin;
+    const y1 = view.bottom + margin;
     const alive = new Set<number>();
+    let drawn = 0;
 
     for (const c of this.simulation.state.citizens) {
       alive.add(c.id);
+      const px = c.x * TILE_SIZE;
+      const py = c.y * TILE_SIZE;
+      if ((px < x0 || px > x1 || py < y0 || py > y1) && c.id !== selectedId) {
+        const off = this.sprites.get(c.id);
+        if (off?.body.visible) this.hide(off);
+        continue;
+      }
+      drawn++;
       const sprite = this.sprites.get(c.id) ?? this.create(c);
+      if (!sprite.body.visible) {
+        sprite.body.setVisible(true);
+        sprite.hair.setVisible(true);
+      }
       if (sprite.occupation !== c.occupation) this.dress(c, sprite);
       const { x, y } = CitizenRenderer.positionOf(c, alpha);
       const dx = c.x - c.prevX;
@@ -97,15 +122,14 @@ export class CitizenRenderer {
       if (showIcon) sprite.icon.setPosition(x, y + 4 - (CITIZEN_H + 6) * scale).setFrame(c.activity);
     }
 
-    // Remove sprites of citizens who are gone.
+    // Citizens who are gone return their sprites to the pool.
     for (const [id, sprite] of this.sprites) {
       if (alive.has(id)) continue;
-      sprite.body.destroy();
-      sprite.hair.destroy();
-      sprite.cargo.destroy();
-      sprite.icon.destroy();
+      this.hide(sprite);
+      this.pool.push(sprite);
       this.sprites.delete(id);
     }
+    this.drawn = drawn;
 
     this.drawSelection(selectedId, alpha);
   }
@@ -127,7 +151,24 @@ export class CitizenRenderer {
     return best;
   }
 
+  private hide(sprite: CitizenSprite): void {
+    sprite.body.setVisible(false);
+    sprite.hair.setVisible(false);
+    sprite.cargo.setVisible(false);
+    sprite.icon.setVisible(false);
+  }
+
   private create(c: Citizen): CitizenSprite {
+    const reused = this.pool.pop();
+    if (reused) {
+      reused.left = (c.id & 1) === 1;
+      reused.phase = ((c.id * 37) % 100) / 100;
+      reused.body.setVisible(true);
+      reused.hair.setVisible(true);
+      this.dress(c, reused);
+      this.sprites.set(c.id, reused);
+      return reused;
+    }
     const body = this.scene.add.image(0, 0, 'citizen-bodies', `0:${frameName('idle', 0)}`).setOrigin(0.5, 1).setDepth(10);
     const hair = this.scene.add.image(0, 0, 'citizen-hair', `0:${frameName('idle', 0)}`).setOrigin(0.5, 1).setDepth(10.1);
     const cargo = this.scene.add.rectangle(0, 0, 3, 3, 0xffffff).setStrokeStyle(1, COLOURS.citizenOutline).setDepth(11);

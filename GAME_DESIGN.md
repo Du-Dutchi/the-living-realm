@@ -285,7 +285,24 @@ The realm moves through five historical ages. Each one has a focus and asks the 
 - **Roads grow from use.** Footpaths wear in where people walk. Where traffic and trade are heavy, the settlement upgrades them to dirt, improved and paved roads, paid from its own timber, stone and gold. It bridges fords that matter. Better roads mean faster carts, wider markets and busier roads.
 - **The player governs the economy** through policy only: Trade (how readily surpluses are sold), Industry (workshops and crafting), Infrastructure (how soon roads are improved) and Taxation (revenue against happiness). The Economy panel and the trade overlay show what is happening and why.
 
-## Current state (Phase 13)
+## Current state (Phase 14)
+
+Everything from Phase 13, plus:
+- a main menu: continue, new game with seed and difficulty, load, settings, how to play and credits;
+- save games: named slots, autosave, export and import, and recovery from damaged saves;
+- an in-game menu;
+- a debug overlay;
+- a faster simulation;
+- a QA suite of whole-realm invariants.
+
+**Saving and the menu (design).**
+- The player always has a way back: saving over a slot keeps its previous version, and a damaged save offers that version instead.
+- Autosaves never touch the player's own slots.
+- Quitting to the menu autosaves.
+- The game pauses while the in-game menu is open.
+- A save captures the realm exactly: loading continues it precisely as it would have gone on.
+
+## Previous state (Phase 13)
 
 Everything from Phase 12, plus presentation: seasonal and animated terrain, animated citizen sprites by trade and activity, buildings by construction stage and age, crop growth, day and night with lit windows and campfires, smoke, leaves, rain and snow, original chiptune music and ambience with volume controls, the art and sound gallery and the asset register.
 

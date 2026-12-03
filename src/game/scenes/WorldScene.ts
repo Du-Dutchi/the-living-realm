@@ -24,6 +24,7 @@ import {
 import { BuildingRenderer } from './BuildingRenderer';
 import { CitizenRenderer } from './CitizenRenderer';
 import { EnvironmentRenderer } from './EnvironmentRenderer';
+import { renderStats } from '../renderStats';
 
 type PanKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
 
@@ -160,7 +161,7 @@ export class WorldScene extends Phaser.Scene {
       this.sinceLabels = 0;
       this.syncSettlementLabels();
     }
-    this.buildings?.update();
+    this.buildings?.update(deltaMs);
     this.drawCarts();
     this.updateRouteOverlay(deltaMs);
     this.updateSeasonTint(deltaMs);
@@ -170,6 +171,10 @@ export class WorldScene extends Phaser.Scene {
       this.environment.update(deltaMs);
     }
     this.citizens?.update(useGameStore.getState().selectedCitizenId);
+    renderStats.fps = this.game.loop.actualFps;
+    renderStats.citizensDrawn = this.citizens?.drawn ?? 0;
+    renderStats.buildingsDrawn = this.buildings?.drawn ?? 0;
+    renderStats.particles = this.environment?.particles ?? 0;
     this.sinceSound += deltaMs;
     if (this.sinceSound >= SOUND_MS) {
       this.sinceSound = 0;

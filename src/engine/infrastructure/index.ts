@@ -41,15 +41,26 @@ export interface PathNetwork {
   readonly level: Uint8Array;
   /** 1 where a bridge spans a river tile. */
   readonly bridge: Uint8Array;
+  /**
+   * Tiles the footpath update must visit (traffic to decay, or a footpath
+   * that may fade), in the order they were first walked; `tracked` marks
+   * them. Keeps the update proportional to the paths, not to the map.
+   */
+  active: number[];
+  readonly tracked: Uint8Array;
 }
 
 export function createPathNetwork(size: number): PathNetwork {
-  return { traffic: new Float32Array(size), level: new Uint8Array(size), bridge: new Uint8Array(size) };
+  return { traffic: new Float32Array(size), level: new Uint8Array(size), bridge: new Uint8Array(size), active: [], tracked: new Uint8Array(size) };
 }
 
 /** A citizen stepped onto tile `index`. */
 export function recordStep(net: PathNetwork, index: number): void {
   net.traffic[index] = (net.traffic[index] as number) + 1;
+  if (net.tracked[index] === 0) {
+    net.tracked[index] = 1;
+    net.active.push(index);
+  }
 }
 
 /** Movement cost multiplier for the tile (1 = no path). */
@@ -79,11 +90,18 @@ export function updateFootpaths(
   state: Pick<SimulationState, 'world' | 'occupancy' | 'roads'> & { readonly changes?: { push(i: number): void } },
   retention: number,
 ): number {
-  const { traffic, level } = state.roads;
+  const roads = state.roads;
+  const { traffic, level, tracked } = roads;
   let changed = 0;
-  for (let i = 0; i < traffic.length; i++) {
+  const keep: number[] = [];
+  for (const i of roads.active) {
     const t = traffic[i] as number;
-    if (t === 0 && level[i] === PathLevel.None) continue;
+    // Only tiles with traffic or a footpath need visiting; the rest leave the list.
+    if (t === 0 && level[i] !== PathLevel.Footpath) {
+      tracked[i] = 0;
+      continue;
+    }
+    keep.push(i);
     const next = t * retention;
     traffic[i] = next < 0.01 ? 0 : next;
     const current = level[i] as PathLevel;
@@ -106,6 +124,7 @@ export function updateFootpaths(
       state.changes?.push(i);
     }
   }
+  roads.active = keep;
   return changed;
 }
 

@@ -7,13 +7,19 @@ import { migrate, settlementProspects } from './index';
 
 const SEED = 'highmoor';
 const DAY = TIME.TICKS_PER_DAY;
-/** On this seed the capital can spare settlers by day 80 and scouts know a site near (212, 156). */
+/** On this seed scouts know a site near (212, 156) by day 80, and the capital can spare settlers soon after. */
 const READY_DAY = 80;
 const SITE = { x: 212, y: 156 };
 
+/**
+ * A realm the council judges ready to found a settlement at SITE. Stores
+ * hover around the thresholds from day to day, so wait (up to 60 days)
+ * for a day when every requirement is met rather than pinning one date.
+ */
 function ready(): Simulation {
   const sim = new Simulation({ seed: SEED, age: 3, difficulty: 'peaceful' });
   sim.runTicks(READY_DAY * DAY);
+  for (let d = 0; d < 60 && !sim.evaluateExpansion(SITE.x, SITE.y).ok; d++) sim.runTicks(DAY);
   return sim;
 }
 

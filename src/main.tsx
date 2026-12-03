@@ -1,24 +1,29 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './app/App';
-import { createGameSession, resolveSeed } from './app/GameSession';
+import { Root } from './app/Root';
+import { useAppStore } from './state/appStore';
 import './ui/styles.css';
 import './ui/hud.css';
+import './ui/menu/menu.css';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Missing #root element');
 
-// The session (simulation + driver) lives outside React's lifecycle.
-const session = createGameSession(resolveSeed());
-// Development only: the session on window for inspection and fast-forwarding from the console.
-if (import.meta.env.DEV) (window as unknown as { __realm?: typeof session }).__realm = session;
-// Development only: the audio engine, for checking sound from the console.
-if (import.meta.env.DEV) void import('./audio/AudioEngine').then(({ audio }) => ((window as unknown as { __audio?: typeof audio }).__audio = audio));
+// `?seed=` skips the menu and founds a realm on that seed.
+const initialSeed = new URLSearchParams(window.location.search).get('seed')?.trim() || null;
+
+if (import.meta.env.DEV) {
+  // Development only: the audio engine and the game actions, for checking from the console.
+  void import('./audio/AudioEngine').then(({ audio }) => ((window as unknown as { __audio?: typeof audio }).__audio = audio));
+  void Promise.all([import('./app/gameActions'), import('./persistence')]).then(([actions, saves]) => {
+    (window as unknown as { __game?: unknown }).__game = { ...actions, ...saves };
+  });
+}
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App session={session} />
+    <Root initialSeed={initialSeed} />
   </StrictMode>,
 );
 
-import.meta.hot?.dispose(() => session.dispose());
+import.meta.hot?.dispose(() => useAppStore.getState().session?.dispose());

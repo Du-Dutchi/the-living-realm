@@ -338,11 +338,21 @@ export function realmMeasures(state: SimulationState): {
 
 const fmt = (v: number): string => (v >= 100 ? Math.round(v).toLocaleString('en-GB') : `${Math.round(v * 10) / 10}`);
 
+/** The road census scans the whole map: keep it until the map changes (paths bump `mapRevision`). */
+const censusCache = new WeakMap<object, { readonly revision: number; readonly census: ReturnType<typeof roadCensus> }>();
+function cachedCensus(state: SimulationState): ReturnType<typeof roadCensus> {
+  const hit = censusCache.get(state.roads);
+  if (hit && hit.revision === state.mapRevision) return hit.census;
+  const census = roadCensus(state.roads);
+  censusCache.set(state.roads, { revision: state.mapRevision, census });
+  return census;
+}
+
 export function requirementStatus(state: SimulationState, age: AgeDef): RequirementStatus[] {
   const m = realmMeasures(state);
   const p = state.progress;
   const current = ageDef(p.age);
-  const census = age.requirements.some((r) => r.kind === 'infrastructure') ? roadCensus(state.roads) : null;
+  const census = age.requirements.some((r) => r.kind === 'infrastructure') ? cachedCensus(state) : null;
   return age.requirements.map((r) => {
     let value: number;
     switch (r.kind) {

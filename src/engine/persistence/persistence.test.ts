@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import { TIME } from '../config/balance';
+import { Simulation } from '../core/Simulation';
+import { SAVE_VERSION, SaveError, base64ToBytes, bytesToBase64, createSave, decode, encode, loadSave, validateSave } from './index';
+
+const DAY = TIME.TICKS_PER_DAY;
+const NOW = '2026-12-03T12:00:00.000Z';
+
+/** A save as it travels: through JSON text and back. */
+const roundTrip = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+describe('codec', () => {
+  it('round-trips base64 for every length', () => {
+    for (let n = 0; n < 40; n++) {
+      const bytes = new Uint8Array(n).map((_, i) => (i * 97 + n * 13) & 255);
+      expect(base64ToBytes(bytesToBase64(bytes))).toEqual(bytes);
+    }
+    expect(() => base64ToBytes('abc')).toThrow();
+    expect(() => base64ToBytes('ab!d')).toThrow();
+  });
+
+  it('keeps typed arrays, maps, sets, holes and non-finite numbers', () => {
+    const value = {
+      f: new Float32Array([1.5, -2.25, 3]),
+      u: new Uint16Array([0, 65535, 7]),
+      i: new Int32Array([-1, 2 ** 31 - 1]),
+      m: new Map<number, string>([[1, 'a'], [2, 'b']]),
+      s: new Set(['x', 'y']),
+      list: [1, undefined, null, Infinity, -Infinity, NaN, -0],
+      nested: { deep: { arr: new Uint8Array([9, 8, 7]) } },
+    };
+    const back = decode(roundTrip(encode(value))) as typeof value;
+    expect(back.f).toEqual(value.f);
+    expect(back.u).toEqual(value.u);
+    expect(back.i).toEqual(value.i);
+    expect(back.m).toEqual(value.m);
+    expect(back.s).toEqual(value.s);
+    expect(back.list.slice(0, 5)).toEqual([1, undefined, null, Infinity, -Infinity]);
+    expect(Number.isNaN(back.list[5])).toBe(true);
+    expect(Object.is(back.list[6], -0)).toBe(true);
+    expect(back.nested.deep.arr).toEqual(value.nested.deep.arr);
+  });
+
+  it('refuses class instances, so hidden state cannot slip into a save', () => {
+    class Hidden {
+      x = 1;
+    }
+    expect(() => encode({ h: new Hidden() })).toThrow(/Hidden/);
+  });
+});
+
+describe('save games', () => {
+  const played = (): Simulation => {
+    const sim = new Simulation({ seed: 'save-a', difficulty: 'harsh' });
+    sim.runTicks(DAY * 32 + 57);
+    return sim;
+  };
+
+  it('restore exactly the saved moment: world, people, stores, chronicle, hazards and the generator', () => {
+    const sim = played();
+    const save = roundTrip(createSave(sim, '0.14.0', NOW));
+    expect(save.version).toBe(SAVE_VERSION);
+    expect(save.summary.population).toBe(sim.state.citizens.length);
+    const loaded = loadSave(save);
+    expect(loaded.clock.tick).toBe(sim.clock.tick);
+    expect(loaded.state.citizens).toEqual(sim.state.citizens);
+    expect(loaded.state.settlements).toEqual(sim.state.settlements);
+    expect(loaded.state.buildings).toEqual(sim.state.buildings);
+    expect(loaded.state.households).toEqual(sim.state.households);
+    expect(loaded.state.chronicle).toEqual(sim.state.chronicle);
+    expect(loaded.state.hazards).toEqual(sim.state.hazards);
+    expect(loaded.state.progress).toEqual(sim.state.progress);
+    expect(loaded.state.policies).toEqual(sim.state.policies);
+    expect(Array.from(loaded.state.world.resourceAmount)).toEqual(Array.from(sim.state.world.resourceAmount));
+    expect(Array.from(loaded.state.world.terrain)).toEqual(Array.from(sim.state.world.terrain));
+    expect(Array.from(loaded.state.explored)).toEqual(Array.from(sim.state.explored));
+    expect(Array.from(loaded.state.roads.level)).toEqual(Array.from(sim.state.roads.level));
+    expect(loaded.exportState().rng).toBe(sim.exportState().rng);
+  }, 120_000);
+
+  it('a loaded game carries on sensibly: held tasks exist and stores follow the ledger', () => {
+    const sim = played();
+    const loaded = loadSave(roundTrip(createSave(sim, '0.14.0', NOW)));
+    const s0 = loaded.state.settlements.map((s) => ({ ...s.stockpile }));
+    loaded.runTicks(DAY * 4);
+    expect(loaded.state.citizens.length).toBeGreaterThan(0);
+    // Every citizen's held task still exists on the board.
+    const tasks = new Set(loaded.state.board.tasks.map((t) => t.id));
+    for (const c of loaded.state.citizens) if (c.action.taskId !== null) expect(tasks.has(c.action.taskId)).toBe(true);
+    for (const s of loaded.state.settlements) for (const g of ['food', 'wood', 'stone'] as const) expect(Number.isFinite(s.stockpile[g]) && s.stockpile[g] >= 0).toBe(true);
+    expect(s0.length).toBe(loaded.state.settlements.length);
+  }, 120_000);
+
+  it('continues exactly as an uninterrupted game would (caches that change outcomes are saved too)', () => {
+    const sim = played();
+    const loaded = loadSave(roundTrip(createSave(sim, '0.14.0', NOW)));
+    sim.runTicks(DAY * 10);
+    loaded.runTicks(DAY * 10);
+    expect(loaded.state.citizens).toEqual(sim.state.citizens);
+    expect(loaded.state.buildings).toEqual(sim.state.buildings);
+    expect(loaded.state.settlements.map((s) => s.stockpile)).toEqual(sim.state.settlements.map((s) => s.stockpile));
+    expect(loaded.state.hazards.history).toEqual(sim.state.hazards.history);
+  }, 180_000);
+
+  it('detect damaged, foreign, newer and mismatched saves without loading anything', () => {
+    const sim = new Simulation({ seed: 'save-b', difficulty: 'peaceful' });
+    sim.runTicks(DAY * 2);
+    const good = roundTrip(createSave(sim, '0.14.0', NOW));
+    expect(() => validateSave(good)).not.toThrow();
+
+    const kind = (raw: unknown): string => {
+      try {
+        loadSave(raw);
+        return 'loaded';
+      } catch (e) {
+        return e instanceof SaveError ? e.kind : 'other';
+      }
+    };
+    // Tampered contents fail the checksum.
+    const damaged = roundTrip(good) as unknown as { state: { citizens: Array<{ name: string }> } };
+    if (damaged.state.citizens[0]) damaged.state.citizens[0].name = 'Mallory';
+    expect(kind(damaged)).toBe('damaged');
+    expect(kind(null)).toBe('damaged');
+    expect(kind({ hello: 'world' })).toBe('damaged');
+    expect(kind({ ...good, version: SAVE_VERSION + 1 })).toBe('version');
+    expect(kind({ ...good, checksum: undefined })).toBe('damaged');
+    // A save whose state belongs to another world.
+    expect(kind({ ...good, seed: good.seed + 1 })).toBe('invalid');
+    expect(kind(good)).toBe('loaded');
+  }, 120_000);
+});

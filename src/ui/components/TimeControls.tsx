@@ -33,6 +33,9 @@ export function TimeControls() {
         </button>
       ))}
       <SoundControls />
+      <button type="button" className="btn" onClick={() => useGameStore.getState().setGameMenu(true)} title="Menu: save, load, settings (Esc)" aria-label="Game menu">
+        ☰
+      </button>
       {overloaded && (
         <span className="overload" title="The simulation is skipping ticks to keep up">
           ⚠ lagging

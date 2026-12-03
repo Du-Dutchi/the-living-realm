@@ -22,6 +22,7 @@ import { featureUnlocked, modifiers } from '../progress';
 import { hazardEffects } from '../hazards/effects';
 import { bySeason, coldness } from '../climate';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
+import type { Building } from '../buildings';
 import { housingStatus, isHouse, waterCapacity } from '../economy';
 import { removeCitizen } from '../population';
 import { stageOf } from '../wellbeing/metrics';
@@ -187,27 +188,60 @@ function companyMap(state: SimulationState): Set<number> {
 
 const SOCIAL_CHECK = 10;
 
+/** What the needs system carries from tick to tick. In the state (and saves), because it changes outcomes. */
+export interface WellbeingState {
+  /** Citizens with someone nearby, as of the last social check. */
+  company: number[];
+  /** Settlement → its hall was over its beds at the last check. */
+  readonly hallCrowded: Record<number, boolean>;
+}
+
+export function createWellbeingState(): WellbeingState {
+  return { company: [], hallCrowded: {} };
+}
+
+/** A lookup set for the company list, built once per list. */
+const companySets = new WeakMap<readonly number[], ReadonlySet<number>>();
+function companySet(list: readonly number[]): ReadonlySet<number> {
+  let set = companySets.get(list);
+  if (!set) {
+    set = new Set(list);
+    companySets.set(list, set);
+  }
+  return set;
+}
+
+/** A step of at most `max` towards a gap (never overshooting it). */
+function towards(gap: number, max: number): number {
+  return Math.max(-max, Math.min(max, gap));
+}
+
 export class NeedsSystem implements SimSystem {
   readonly id = 'citizens.needs';
-  private company = new Set<number>();
 
   update(ctx: TickContext): void {
     const { state, tick } = ctx;
     const moods = new Map<number, MoodContext>();
+    // One pass for head counts and one map for homes, instead of a search per settlement and per citizen.
+    const popOf = new Map<number, number>();
+    for (const c of state.citizens) popOf.set(c.settlementId, (popOf.get(c.settlementId) ?? 0) + 1);
+    const buildingById = new Map<number, Building>();
+    for (const b of state.buildings) buildingById.set(b.id, b);
     for (const s of state.settlements) {
-      const pop = state.citizens.filter((c) => c.settlementId === s.id).length;
+      const pop = popOf.get(s.id) ?? 0;
       const water = waterCapacity(state, s.id, ctx.services.analysis);
       moods.set(s.id, {
         waterShortage: Math.min(1, (pop === 0 ? 0 : Math.max(0, pop - water) / pop) + hazardEffects(state, s.id).water),
         heating: s.heating,
-        hallCrowded: tick % TIME.TICKS_PER_DAY === 2 || tick % 50 === 0 ? housingStatus(state, s.id).hallOvercrowding > 0 : (this.crowded.get(s.id) ?? false),
+        hallCrowded: tick % TIME.TICKS_PER_DAY === 2 || tick % 50 === 0 ? housingStatus(state, s.id).hallOvercrowding > 0 : (state.wellbeing.hallCrowded[s.id] ?? false),
         taxRate: taxRateAt(state, s.id),
         ...progressMood(state),
         ...hazardMood(state, s.id),
       });
-      this.crowded.set(s.id, moods.get(s.id)?.hallCrowded ?? false);
+      state.wellbeing.hallCrowded[s.id] = moods.get(s.id)?.hallCrowded ?? false;
     }
-    if (tick % SOCIAL_CHECK === 0) this.company = companyMap(state);
+    if (tick % SOCIAL_CHECK === 0) state.wellbeing.company = [...companyMap(state)];
+    const company = companySet(state.wellbeing.company);
 
     const coldNow = coldness(tick);
     const hungerRate = NEEDS.HUNGER_PER_TICK * bySeason(CLIMATE.SEASON_HUNGER, tick);
@@ -224,7 +258,10 @@ export class NeedsSystem implements SimSystem {
       c.energy = clamp(c.energy - energyDrain(c));
 
       // Warmth.
-      const home = state.buildings.find((b) => b.id === c.homeId);
+      const home = c.homeId === null ? undefined : buildingById.get(c.homeId);
+      // Moods and shelter drift slowly: each citizen recomputes their targets every MOOD_UPDATE_TICKS
+      // (staggered by id) and moves that many ticks' drift at once.
+      const moodTurn = (tick + c.id) % NEEDS.MOOD_UPDATE_TICKS === 0;
       if (isIndoors(c) && home) {
         const lossIndoors = cold * WELLBEING.WARMTH_LOSS_PER_DEGREE * WELLBEING.UNHEATED_SHELTER_FACTOR * (1 - mood.heating);
         c.warmth = clamp(c.warmth + WELLBEING.WARMING_PER_TICK * mood.heating - lossIndoors);
@@ -236,11 +273,11 @@ export class NeedsSystem implements SimSystem {
       }
 
       // Shelter and social.
-      c.shelter = clamp(c.shelter + Math.sign(shelterTarget(state, c, mood) - c.shelter) * WELLBEING.SHELTER_DRIFT);
+      if (moodTurn) c.shelter = clamp(c.shelter + towards(shelterTarget(state, c, mood) - c.shelter, WELLBEING.SHELTER_DRIFT * NEEDS.MOOD_UPDATE_TICKS));
       const busy = WORK_ACTIVITIES.has(c.activity) || c.activity === Activity.Exploring;
       if (c.action.phase === 'socialising') {
-        c.social = clamp(c.social + WELLBEING.SOCIAL_GAIN_GATHERING * (this.company.has(c.id) ? 2 : 1));
-      } else if (!busy && this.company.has(c.id)) {
+        c.social = clamp(c.social + WELLBEING.SOCIAL_GAIN_GATHERING * (company.has(c.id) ? 2 : 1));
+      } else if (!busy && company.has(c.id)) {
         c.social = clamp(c.social + WELLBEING.SOCIAL_GAIN_NEAR_OTHERS);
       } else {
         c.social = clamp(c.social - WELLBEING.SOCIAL_DECAY);
@@ -281,12 +318,13 @@ export class NeedsSystem implements SimSystem {
       if (cause === null && c.hunger < 60 && c.thirst < 60 && c.energy > 20 && c.warmth > 30) c.health += NEEDS.HEALTH_REGEN;
       c.health = clamp(c.health);
 
-      const target = happinessTarget(c, isHouse(home), mood);
-      c.happiness = clamp(c.happiness + Math.sign(target - c.happiness) * NEEDS.HAPPINESS_DRIFT);
+      if (moodTurn) {
+        const target = happinessTarget(c, isHouse(home), mood);
+        c.happiness = clamp(c.happiness + towards(target - c.happiness, NEEDS.HAPPINESS_DRIFT * NEEDS.MOOD_UPDATE_TICKS));
+      }
 
       if (c.health <= 0) removeCitizen(ctx, c, { died: cause ?? 'illness' });
     }
   }
 
-  private readonly crowded = new Map<number, boolean>();
 }

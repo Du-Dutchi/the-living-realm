@@ -753,7 +753,22 @@ All measures have a 3-day cooldown after they end. Gold is charged only once Cur
 | Music tempos | 60–92 bpm, 16 bars each | `TRACKS` |
 | Soundscape refresh | every 500 ms | `SOUND_MS` |
 
+## Performance (Phase 14)
+
+Simulation cost per tick, measured with `npm run perf` (Node; budget 100 ms at 1×, 10 ms at 10×).
+
+| Citizens | ms/tick | Worst tick |
+|---|---|---|
+| 12 | 0.21 | 3 ms |
+| 100 | 0.68 | 7 ms |
+| 200 | 0.93 | 3 ms |
+| 400 | 1.56 | 5 ms |
+| 800 | 3.23 | 12 ms |
+
+A save is about 270 KB compressed and takes about 55 ms to build; a load takes about 250 ms.
+
 ## Change log
+- 2026-12-03 — Phase 14 (optimisation): `NEEDS.MOOD_UPDATE_TICKS` = 5 (happiness and shelter targets are recomputed every 5 ticks per citizen, moving 5 ticks' drift at once; steps no longer overshoot the target).
 - 2026-12-03 — Phase 13 (presentation): presentation constants above (renderer only); no simulation constants changed.
 - 2026-12-03 — Phase 12 (hazards): `config/hazards.ts` added (18 hazards, 7 emergency measures, 4 difficulties, `HAZARD`); death cause `disaster`; chronicle category `hazard`.
 - 2026-12-03 — Phase 11 (ages and technology): `config/progress.ts` rewritten (5 ages, 35 technologies, 8 charters, `RESEARCH`); Research policy (default 50) and `research` labour category; Scriptorium; communal hall gains a study production. Age II population requirement 25 → 22 after soaks. Granary, workshop, market, coin and taxes, bridges and road grades above dirt are now gated by technology.

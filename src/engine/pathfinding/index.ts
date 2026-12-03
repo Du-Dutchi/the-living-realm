@@ -94,6 +94,31 @@ export class PathService {
     return this.pathfinder.findPath(from, to);
   }
 
+  /**
+   * The cache, oldest first, with its clock. Saved with the game: a cached
+   * route can differ from a fresh search (costs change as footpaths form),
+   * so a loaded game only continues exactly as it would have with its cache.
+   */
+  exportCache(): { now: number; entries: Array<[number, number[] | null, number]> } {
+    return { now: this.now, entries: [...this.cache.entries()].map(([k, v]) => [k, v.path ? [...v.path] : null, v.born]) };
+  }
+
+  importCache(saved: { now: number; entries: ReadonlyArray<readonly [number, readonly number[] | null, number]> }): void {
+    this.cache.clear();
+    this.now = saved.now;
+    for (const [k, path, born] of saved.entries) this.cache.set(k, { path, born });
+  }
+
+  /** Paths held in the cache (debug overlay). */
+  get cached(): number {
+    return this.cache.size;
+  }
+
+  /** Searches allowed per tick. */
+  get budget(): number {
+    return this.budgetPerTick;
+  }
+
   /** Drop all cached paths (e.g. after movement costs change everywhere). */
   invalidate(): void {
     this.cache.clear();

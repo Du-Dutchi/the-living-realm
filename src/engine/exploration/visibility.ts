@@ -48,6 +48,13 @@ export class VisibilityMap {
     this.lastSeen = new Int32Array(width * height).fill(-1);
   }
 
+  /** Forgets every viewer (loading a save): sight is rebuilt as citizens are next placed. */
+  reset(): void {
+    this.count.fill(0);
+    this.lastSeen.fill(-1);
+    this.viewers.clear();
+  }
+
   isVisible(index: number): boolean {
     return (this.count[index] as number) > 0;
   }

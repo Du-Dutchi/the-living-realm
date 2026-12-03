@@ -4,6 +4,42 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.14.0] — 2026-12-03 — Phase 14: Optimisation, saves, menus and QA
+
+### Added
+- **Main menu:** Continue (latest save), New game (world seed with a random button, and difficulty), Load game, Settings, How to play (an 8-page guide), and Credits. `?seed=` in the URL still starts a game at once.
+- **Save games** in IndexedDB:
+  - manual saves in named slots, rename, delete;
+  - autosaves (every 2, 5 or 10 in-game days, or off; also when the tab is hidden and on quitting), rotating through three slots;
+  - export to `.realm` files and import from them;
+  - the world seed and the complete simulation state, under a save format version with migrations;
+  - checksums;
+  - recovery: a damaged save loads the previous version of its slot, and bad files are refused with a reason.
+- **In-game menu** (Esc or ☰): resume, save, save as, load, export to a file, settings, how to play, quit to the main menu. The game pauses while it is open.
+- **Debug overlay** (F3, or Settings): frame rate, tick time against budget, ticks per second, citizens (total, idle, drawn), buildings drawn, queued and taken tasks, pathfinding (searches per second, cache hit rate, cached, deferred, unreachable), particles, memory and the costliest systems.
+- **Benchmarks:** `npm run perf` times the simulation at 12 to 800 citizens, times saving and loading, and writes a CPU profile.
+- **QA suite** (`engine/qa`), with violations collected every simulated day:
+  - realm-wide conservation (stores, building sites, carts), task integrity, stuck citizens, unfinished construction and population bounds;
+  - runs: 2-year Standard runs on three seeds, a Harsh run with three emergency measures, a trading two-settlement realm and a 400-person village;
+  - a data check that every age's requirements are reachable.
+- `RELEASE.md`: release-readiness assessment and remaining limitations.
+
+### Changed
+- **Faster simulation:** 400 citizens 2.53 → 1.47 ms per tick, 800 citizens 3.76 → 2.78 ms (like-for-like).
+  - Happiness and shelter targets are staggered every 5 ticks per citizen.
+  - Homes and head counts come from per-tick maps.
+  - The footpath update visits only active tiles instead of the whole map.
+  - The road census is cached.
+- **Faster rendering.** Off-screen citizens skip all per-frame work and their sprites are pooled. Buildings are refreshed every 200 ms and culled to the camera.
+- **Hidden state now lives in the saved state:** the needs system's company and crowding caches, the path cache and the footpath work list. A loaded game continues bit-identically.
+- `Simulation` accepts a `timer` (host clock) for per-system timing; the engine never reads the clock itself.
+- The expansion test waits for the day the realm is ready instead of a fixed date.
+
+### Fixed
+- Emergency upkeep was counted twice in the ledger, breaking conservation while a measure was in force.
+- Road crews walking to a finished project kept a task that no longer existed. They now stop at once.
+- Footpath updates caused periodic whole-map scans (about 13 ms spikes in the browser).
+
 ## [0.13.0] — 2026-12-03 — Phase 13: Presentation and atmosphere
 
 ### Added
