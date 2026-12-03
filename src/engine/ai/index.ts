@@ -56,7 +56,7 @@ import { dailyFoodNeed, stageOf } from '../wellbeing/metrics';
 import { canCraft, nearestStore, pendingMaterialNeeds, settlementCapacity } from '../economy';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { compass } from '../exploration';
-import { labourWeight, type LabourCategory } from '../policies';
+import { labourWeight, policyOf, type LabourCategory } from '../policies';
 import { RESOURCE_FOR_CATEGORY, ResourceType, type GatherCategory } from '../resources';
 import type { TilePoint } from '../world/WorldMap';
 
@@ -314,7 +314,7 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
   const storage = storagePoint(state, c.settlementId);
   const home = homePoint(state, c) ?? storage;
   const settlement = state.settlements.find((s) => s.id === c.settlementId);
-  const weightOf = opts.weightOf ?? ((category: LabourCategory) => labourWeight(state.policies, category));
+  const weightOf = opts.weightOf ?? ((category: LabourCategory) => labourWeight(policyOf(state, c.settlementId), category));
   const options: CandidateOption[] = [];
 
   // ── Survival: eating ────────────────────────────────────────────────
@@ -597,6 +597,8 @@ function isInterruptible(c: Citizen): boolean {
 
 /** Runs the decision for one citizen if one is due. Exported for tests. */
 export function thinkFor(c: Citizen, ctx: TickContext): void {
+  // Travellers follow the road (citizens/actions.ts stepJourney), not the AI.
+  if (c.journey) return;
   let trigger: Trigger | null = null;
   if (!isActive(c.action)) trigger = 'finished';
   else if (needsCriticalAttention(c)) trigger = 'critical';

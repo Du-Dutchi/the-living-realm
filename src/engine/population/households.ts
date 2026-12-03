@@ -14,7 +14,7 @@ import { stageOf } from '../wellbeing/metrics';
 
 export interface Household {
   readonly id: number;
-  readonly settlementId: number;
+  settlementId: number;
   /** Family name members share. */
   family: string;
   readonly memberIds: number[];

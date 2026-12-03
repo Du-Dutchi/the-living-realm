@@ -1,6 +1,6 @@
 import { BUILDING_DEFS, WORKFORCE_BUCKET_LABELS } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
-import { useGameStore } from '../../state/gameStore';
+import { useGameStore, viewedSettlement } from '../../state/gameStore';
 import { Icon } from '../icons';
 import { BUCKET_COLOURS, BUCKET_ORDER, WorkforceBar } from './GovernmentPanel';
 import { Meter } from './SettlementPanel';
@@ -9,9 +9,9 @@ import { Meter } from './SettlementPanel';
 export function EconomyPanel() {
   const session = useGameSession();
   useGameStore((s) => s.snapshot?.tick);
-  const gov = session.simulation.getGovernanceReport();
-  const dev = session.simulation.getDevelopmentReport();
-  const m = session.simulation.getSettlementReport().metrics;
+  const gov = session.simulation.getGovernanceReport(viewedSettlement());
+  const dev = session.simulation.getDevelopmentReport(viewedSettlement());
+  const m = session.simulation.getSettlementReport(viewedSettlement()).metrics;
   const total = gov.stats.population;
   const producers = dev.buildings.filter((b) => {
     const p = BUILDING_DEFS[b.type].production;

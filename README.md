@@ -2,7 +2,7 @@
 
 A browser-based, single-player, 16-bit medieval civilisation simulator. **Govern, don't command.**
 
-> Working title. Phase 8 (exploration and fog of war) — see [ROADMAP.md](ROADMAP.md).
+> Working title. Phase 9 (settlement expansion) — see [ROADMAP.md](ROADMAP.md).
 
 ## Run it locally
 

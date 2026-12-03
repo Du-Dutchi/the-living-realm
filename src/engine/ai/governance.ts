@@ -20,6 +20,7 @@ import {
   targetMultipliers,
   type PolicyEntryView,
   type PresetId,
+  policyOf,
 } from '../policies';
 import { emptyStockpile, type Stockpile } from '../resources';
 import { evaluateOptions, type CandidateOption } from './index';
@@ -65,6 +66,14 @@ export interface SettlementStats {
 }
 
 export interface GovernanceReport {
+  /** Settlement the report describes. */
+  readonly settlementId: number;
+  readonly settlementName: string;
+  /** Local overrides of realm policies at this settlement. */
+  readonly overrides: Partial<Record<PolicyId, number>>;
+  /** The realm's own slider values (what an inherited policy follows). */
+  readonly realmValues: Record<PolicyId, number>;
+  readonly realmPresetId: PresetId | null;
   readonly policies: readonly PolicyEntryView[];
   readonly presetId: PresetId | null;
   /** 0..1: how far effective weights have caught up with the sliders. */
@@ -92,6 +101,7 @@ export function currentBucket(c: Citizen): WorkforceBucket {
       return a.category ? LABOUR_POLICY[a.category] : 'idle';
     case 'explore':
       return LABOUR_POLICY.exploration;
+    case 'journey':
     case 'eat':
     case 'forage_eat':
     case 'drink':
@@ -113,6 +123,7 @@ function optionBucket(o: CandidateOption): WorkforceBucket {
       return o.plan.category ? LABOUR_POLICY[o.plan.category] : 'idle';
     case 'explore':
       return LABOUR_POLICY.exploration;
+    case 'journey':
     case 'eat':
     case 'forage_eat':
     case 'drink':
@@ -130,30 +141,37 @@ function optionBucket(o: CandidateOption): WorkforceBucket {
  * citizen's best option under the target weights. Survival needs that are
  * critical today stay in "personal needs"; mild needs are compared normally.
  */
-export function projectWorkforce(ctx: TickContext): Workforce {
-  const targets = targetMultipliers(ctx.state.policies.values);
+export function projectWorkforce(ctx: TickContext, settlementId: number = ctx.state.settlements[0]?.id ?? -1): Workforce {
+  const targets = targetMultipliers(policyOf(ctx.state, settlementId).values);
   const weightOf = (category: keyof typeof LABOUR_POLICY): number => targets[LABOUR_POLICY[category]];
   const projected = emptyWorkforce();
   for (const c of ctx.state.citizens) {
+    if (c.settlementId !== settlementId) continue;
     const best = evaluateOptions(c, ctx, { weightOf })[0];
     projected[best ? optionBucket(best) : 'idle']++;
   }
   return projected;
 }
 
-export function currentWorkforce(state: SimulationState): Workforce {
+export function currentWorkforce(state: SimulationState, settlementId: number = state.settlements[0]?.id ?? -1): Workforce {
   const current = emptyWorkforce();
-  for (const c of state.citizens) current[currentBucket(c)]++;
+  for (const c of state.citizens) if (c.settlementId === settlementId) current[currentBucket(c)]++;
   return current;
 }
 
 /** Food one citizen eats per day at the current hunger rate. */
 export const FOOD_PER_CITIZEN_PER_DAY = (NEEDS.HUNGER_PER_TICK * TIME.TICKS_PER_DAY) / NEEDS.FOOD_SATIATION;
 
-export function settlementStats(state: SimulationState, explored: number, analysis?: TickContext['services']['analysis']): SettlementStats {
-  const settlement = state.settlements[0];
-  const pop = state.citizens.length;
-  const avg = (f: (c: Citizen) => number): number => (pop === 0 ? 0 : state.citizens.reduce((n, c) => n + f(c), 0) / pop);
+export function settlementStats(
+  state: SimulationState,
+  explored: number,
+  analysis?: TickContext['services']['analysis'],
+  settlementId: number = state.settlements[0]?.id ?? -1,
+): SettlementStats {
+  const settlement = state.settlements.find((s) => s.id === settlementId);
+  const people = state.citizens.filter((c) => c.settlementId === settlementId);
+  const pop = people.length;
+  const avg = (f: (c: Citizen) => number): number => (pop === 0 ? 0 : people.reduce((n, c) => n + f(c), 0) / pop);
   const food = settlement?.stockpile.food ?? 0;
   return {
     population: pop,
@@ -179,9 +197,10 @@ export function policyWarnings(
   stats: SettlementStats,
   workforce: { current: Workforce; projected: Workforce },
   adoption: number,
+  settlementId: number = state.settlements[0]?.id ?? -1,
 ): PolicyWarning[] {
   const warnings: PolicyWarning[] = [];
-  const shares = policyShares(state.policies.values);
+  const shares = policyShares(policyOf(state, settlementId).values);
   const pop = Math.max(1, stats.population);
 
   if (stats.foodDays < POLICY.FOOD_WARNING_DAYS) {
@@ -232,28 +251,36 @@ export function policyWarnings(
 }
 
 /** 0..1 — how close effective multipliers are to their targets. */
-export function policyAdoption(state: SimulationState): number {
-  const targets = targetMultipliers(state.policies.values);
+export function policyAdoption(state: SimulationState, settlementId: number = state.settlements[0]?.id ?? -1): number {
+  const policy = policyOf(state, settlementId);
+  const targets = targetMultipliers(policy.values);
   let gap = 0;
   let span = 0;
   for (const id of POLICY_IDS) {
-    gap += Math.abs(targets[id] - state.policies.effective[id]);
-    span += Math.max(targets[id], state.policies.effective[id]);
+    gap += Math.abs(targets[id] - policy.effective[id]);
+    span += Math.max(targets[id], policy.effective[id]);
   }
   return span === 0 ? 1 : Math.max(0, 1 - gap / span);
 }
 
-export function buildGovernanceReport(ctx: TickContext, explored: number): GovernanceReport {
+export function buildGovernanceReport(ctx: TickContext, explored: number, settlementId: number = ctx.state.settlements[0]?.id ?? -1): GovernanceReport {
   const { state } = ctx;
-  const workforce = { current: currentWorkforce(state), projected: projectWorkforce(ctx) };
-  const stats = settlementStats(state, explored, ctx.services.analysis);
-  const adoption = policyAdoption(state);
+  const settlement = state.settlements.find((s) => s.id === settlementId);
+  const policy = policyOf(state, settlementId);
+  const workforce = { current: currentWorkforce(state, settlementId), projected: projectWorkforce(ctx, settlementId) };
+  const stats = settlementStats(state, explored, ctx.services.analysis, settlementId);
+  const adoption = policyAdoption(state, settlementId);
   return {
-    policies: describePolicyEntries(state.policies),
-    presetId: state.policies.presetId,
+    settlementId,
+    settlementName: settlement?.name ?? '',
+    overrides: { ...(settlement?.policyOverrides ?? {}) },
+    realmValues: { ...state.policies.values },
+    realmPresetId: state.policies.presetId,
+    policies: describePolicyEntries(policy),
+    presetId: policy.presetId,
     adoption,
     workforce,
     stats,
-    warnings: policyWarnings(state, stats, workforce, adoption),
+    warnings: policyWarnings(state, stats, workforce, adoption, settlementId),
   };
 }

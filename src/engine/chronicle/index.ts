@@ -37,6 +37,7 @@ export type ChronicleCategory =
   | 'policy'
   | 'discovery'
   | 'expedition'
+  | 'expansion'
   | 'history';
 
 export interface ChronicleEntry {
@@ -56,8 +57,10 @@ export type ChronicleFlag = 'famine' | 'foodLow' | 'cold' | 'thirst' | 'homeless
 export interface ChronicleState {
   readonly entries: ChronicleEntry[];
   nextId: number;
-  /** Conditions currently in force. */
-  readonly flags: Partial<Record<ChronicleFlag, boolean>>;
+  /** Conditions currently in force, per settlement id. */
+  readonly flags: Record<number, Partial<Record<ChronicleFlag, boolean>>>;
+  /** Each settlement's policy overrides at the start of the day (to coalesce changes). */
+  readonly overrideBaseline: Record<number, string>;
   /** Population milestones already reached. */
   readonly milestones: number[];
   /** Building types completed at least once. */
@@ -69,7 +72,7 @@ export interface ChronicleState {
 }
 
 export function createChronicleState(): ChronicleState {
-  return { entries: [], nextId: 1, flags: {}, milestones: [], firstBuilt: {}, policyBaseline: null, lastSeason: -1 };
+  return { entries: [], nextId: 1, flags: {}, overrideBaseline: {}, milestones: [], firstBuilt: {}, policyBaseline: null, lastSeason: -1 };
 }
 
 export function chronicle(
@@ -143,7 +146,9 @@ export function recordEvent<K extends keyof SimEvents>(state: SimulationState, t
     }
     case 'citizenArrived': {
       const p = payload as SimEvents['citizenArrived'];
-      chronicle(state, tick, { category: 'migration', severity: 'positive', title: `${p.name} settled here`, detail: 'Drawn by a free home and full stores.' });
+      const home = state.settlements.find((x) => x.id === state.citizens.find((c) => c.id === p.id)?.settlementId);
+      const where = state.settlements.length > 1 && home ? `in ${home.name}` : 'here';
+      chronicle(state, tick, { category: 'migration', severity: 'positive', title: `${p.name} settled ${where}`, detail: 'Drawn by a free home and full stores.', location: home?.center ?? null });
       return;
     }
     case 'citizenLeft': {
@@ -178,8 +183,8 @@ const SEASON_TEXT = [
 ] as const;
 
 /** Sets a tracked condition; returns 'started' / 'ended' when it changes. */
-function track(state: SimulationState, flag: ChronicleFlag, on: boolean, off: boolean): 'started' | 'ended' | null {
-  const flags = state.chronicle.flags;
+function track(state: SimulationState, settlementId: number, flag: ChronicleFlag, on: boolean, off: boolean): 'started' | 'ended' | null {
+  const flags = (state.chronicle.flags[settlementId] ??= {});
   if (!flags[flag] && on) {
     flags[flag] = true;
     return 'started';
@@ -199,23 +204,26 @@ export class ChronicleSystem implements SimSystem {
     const { state, tick } = ctx;
     if (tick % TIME.TICKS_PER_DAY !== 0 || tick === 0) return;
     const s = state.settlements[0];
-    const m = state.metrics.latest;
     if (!s) return;
+    const established = state.settlements.filter((x) => x.status === 'established');
+    const many = established.length > 1;
+    const realmName = many ? 'The realm' : s.name;
     const cal = tickToCalendar(tick);
     const c = state.chronicle;
+    const sum = (good: 'food' | 'firewood'): number => established.reduce((n, x) => n + x.stockpile[good], 0);
 
     // Seasons.
     if (cal.seasonIndex !== c.lastSeason) {
       c.lastSeason = cal.seasonIndex;
       const text = SEASON_TEXT[cal.seasonIndex] ?? SEASON_TEXT[0];
-      const stores = `Stores: ${Math.floor(s.stockpile.food)} food, ${Math.floor(s.stockpile.firewood)} firewood.`;
+      const stores = `Stores: ${Math.floor(sum('food'))} food, ${Math.floor(sum('firewood'))} firewood${many ? ` across ${established.length} settlements` : ''}.`;
       chronicle(state, tick, { category: 'season', severity: 'info', title: `${text.title} (${formatCalendar(cal)})`, detail: `${text.detail} ${stores}` });
       if (cal.seasonIndex === 0 && cal.year > 1) {
         chronicle(state, tick, {
           category: 'achievement',
           severity: 'positive',
           title: `${cal.year - 1} ${cal.year - 1 === 1 ? 'year' : 'years'} since the founding`,
-          detail: `${state.citizens.length} people now call ${s.name} home.`,
+          detail: many ? `${state.citizens.length} people now live in ${established.length} settlements.` : `${state.citizens.length} people now call ${s.name} home.`,
         });
       }
     }
@@ -228,46 +236,54 @@ export class ChronicleSystem implements SimSystem {
         chronicle(state, tick, {
           category: 'population',
           severity: 'positive',
-          title: `${s.name} reaches ${milestone} people`,
-          detail: m ? `${m.children} children, ${m.adults} adults, ${m.elders} elders in ${m.households} households.` : '',
+          title: `${realmName} reaches ${milestone} people`,
+          detail: many ? `Across ${established.map((x) => x.name).join(', ')}.` : (() => {
+            const m = s.metrics.latest;
+            return m ? `${m.children} children, ${m.adults} adults, ${m.elders} elders in ${m.households} households.` : '';
+          })(),
         });
       }
     }
 
-    // Shortages: recorded when they begin and when they end.
-    if (m) {
-      const famine = track(state, 'famine', m.foodDays < 1, m.foodDays > 3);
+    // Shortages: recorded per settlement when they begin and when they end.
+    for (const here of established) {
+      const m = here.metrics.latest;
+      if (!m) continue;
+      const sid = here.id;
+      const at = many ? `${here.name}: ` : '';
+      const where = here.center;
+      const famine = track(state, sid, 'famine', m.foodDays < 1, m.foodDays > 3);
       if (famine === 'started') {
-        chronicle(state, tick, { category: 'shortage', severity: 'critical', title: 'Famine: the stores are empty', detail: `Food for less than a day. People forage what they can.` });
+        chronicle(state, tick, { category: 'shortage', severity: 'critical', title: `${at}Famine: the stores are empty`, location: where, detail: `Food for less than a day. People forage what they can.` });
       } else if (famine === 'ended') {
-        chronicle(state, tick, { category: 'shortage', severity: 'positive', title: 'The famine is over', detail: `Stores hold ${m.foodDays} days of food again.` });
+        chronicle(state, tick, { category: 'shortage', severity: 'positive', title: `${at}The famine is over`, location: where, detail: `Stores hold ${m.foodDays} days of food again.` });
       }
-      const low = track(state, 'foodLow', m.foodDays < CHRONICLE.FOOD_LOW_DAYS && !c.flags.famine, m.foodDays > CHRONICLE.FOOD_LOW_DAYS * 2);
+      const low = track(state, sid, 'foodLow', m.foodDays < CHRONICLE.FOOD_LOW_DAYS && !c.flags[sid]?.famine, m.foodDays > CHRONICLE.FOOD_LOW_DAYS * 2);
       if (low === 'started') {
-        chronicle(state, tick, { category: 'shortage', severity: 'warning', title: 'Food is running low', detail: `Only ${m.foodDays} days of food in store.` });
+        chronicle(state, tick, { category: 'shortage', severity: 'warning', title: `${at}Food is running low`, location: where, detail: `Only ${m.foodDays} days of food in store.` });
       }
-      const cold = track(state, 'cold', m.warmth < 0.5, m.warmth > 0.9);
+      const cold = track(state, sid, 'cold', m.warmth < 0.5, m.warmth > 0.9);
       if (cold === 'started') {
         chronicle(state, tick, {
           category: 'shortage',
           severity: 'critical',
-          title: 'Hearths are going cold',
+          title: `${at}Hearths are going cold`, location: where,
           detail: `Only ${Math.round(m.warmth * 100)}% of the firewood the homes need was there to burn.`,
         });
       } else if (cold === 'ended') {
-        chronicle(state, tick, { category: 'shortage', severity: 'positive', title: 'The hearths are warm again', detail: 'Firewood stores meet the homes’ needs.' });
+        chronicle(state, tick, { category: 'shortage', severity: 'positive', title: `${at}The hearths are warm again`, location: where, detail: 'Firewood stores meet the homes’ needs.' });
       }
-      const thirst = track(state, 'thirst', m.waterCoverage < 0.8, m.waterCoverage >= 1);
+      const thirst = track(state, sid, 'thirst', m.waterCoverage < 0.8, m.waterCoverage >= 1);
       if (thirst === 'started') {
-        chronicle(state, tick, { category: 'shortage', severity: 'warning', title: 'Water is short', detail: `Wells and springs serve ${Math.round(m.waterCoverage * 100)}% of the people.` });
+        chronicle(state, tick, { category: 'shortage', severity: 'warning', title: `${at}Water is short`, location: where, detail: `Wells and springs serve ${Math.round(m.waterCoverage * 100)}% of the people.` });
       } else if (thirst === 'ended') {
-        chronicle(state, tick, { category: 'shortage', severity: 'positive', title: 'Enough water for all', detail: 'New wells meet the settlement’s needs.' });
+        chronicle(state, tick, { category: 'shortage', severity: 'positive', title: `${at}Enough water for all`, location: where, detail: 'New wells meet the settlement’s needs.' });
       }
-      const unstable = track(state, 'unstable', m.stability < 40, m.stability > 55);
+      const unstable = track(state, sid, 'unstable', m.stability < 40, m.stability > 55);
       if (unstable === 'started') {
-        chronicle(state, tick, { category: 'history', severity: 'critical', title: 'A time of troubles', detail: `Stability has fallen to ${Math.round(m.stability)}. Families may leave.` });
+        chronicle(state, tick, { category: 'history', severity: 'critical', title: `${at}A time of troubles`, location: where, detail: `Stability has fallen to ${Math.round(m.stability)}. Families may leave.` });
       } else if (unstable === 'ended') {
-        chronicle(state, tick, { category: 'history', severity: 'positive', title: 'Order restored', detail: `Stability has recovered to ${Math.round(m.stability)}.` });
+        chronicle(state, tick, { category: 'history', severity: 'positive', title: `${at}Order restored`, location: where, detail: `Stability has recovered to ${Math.round(m.stability)}.` });
       }
     }
 
@@ -289,5 +305,26 @@ export class ChronicleSystem implements SimSystem {
       }
     }
     c.policyBaseline = { ...values };
+
+    // Local overrides, coalesced likewise.
+    for (const here of state.settlements) {
+      const now = JSON.stringify(here.policyOverrides);
+      const before = c.overrideBaseline[here.id];
+      if (before !== undefined && before !== now) {
+        const was = JSON.parse(before) as Partial<Record<string, number>>;
+        const changes = POLICY_DEFS.filter((d) => was[d.id] !== here.policyOverrides[d.id]).map((d) => {
+          const v = here.policyOverrides[d.id];
+          return v === undefined ? `${d.name} follows the realm again` : `${d.name} ${v}`;
+        });
+        chronicle(state, tick, {
+          category: 'policy',
+          severity: 'info',
+          title: `${here.name} sets its own priorities`,
+          detail: changes.join(' · '),
+          location: here.center,
+        });
+      }
+      c.overrideBaseline[here.id] = now;
+    }
   }
 }

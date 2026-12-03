@@ -7,6 +7,7 @@ import { useGameStore, type PanelId } from '../state/gameStore';
 const PANEL_KEYS: Readonly<Record<string, PanelId>> = {
   KeyG: 'government',
   KeyO: 'settlement',
+  KeyL: 'settlements',
   KeyP: 'population',
   KeyR: 'resources',
   KeyE: 'economy',
@@ -18,7 +19,8 @@ const PANEL_KEYS: Readonly<Record<string, PanelId>> = {
 /**
  * Global hotkeys: Space pause, 1–4 speed, H / Home return to the settlement,
  * Esc close the open panel (then the inspector), F centre on the observed citizen, V the settlement suitability overlay, and panel keys:
- * G government, O settlement, P population, R resources, E economy, T technology, M map, C chronicle.
+ * [ / ] previous / next settlement, N plan a new settlement,
+ * G government, O settlement, L settlements, P population, R resources, E economy, T technology, M map, C chronicle.
  */
 export function useKeyboardShortcuts(session: GameSession): void {
   useEffect(() => {
@@ -36,6 +38,15 @@ export function useKeyboardShortcuts(session: GameSession): void {
         session.camera.returnHome();
         return;
       }
+      if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+        session.cycleSettlement(e.code === 'BracketRight' ? 1 : -1);
+        return;
+      }
+      if (e.code === 'KeyN') {
+        const store = useGameStore.getState();
+        store.setDesignating(!store.designating);
+        return;
+      }
       if (e.code === 'KeyV') {
         useGameStore.getState().toggleSuitability();
         return;
@@ -48,7 +59,9 @@ export function useKeyboardShortcuts(session: GameSession): void {
       if (e.code === 'Escape') {
         // Close the open panel first, then stop observing a citizen.
         const store = useGameStore.getState();
-        if (store.activePanel) store.openPanel(null);
+        if (store.designating) store.setDesignating(false);
+        else if (store.proposal) store.setProposal(null);
+        else if (store.activePanel) store.openPanel(null);
         else store.selectCitizen(null);
         return;
       }

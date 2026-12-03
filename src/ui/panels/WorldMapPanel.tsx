@@ -24,8 +24,7 @@ const LEGEND: ReadonlyArray<readonly [string, string]> = [
 export function WorldMapPanel() {
   const session = useGameSession();
   const explored = useGameStore((s) => s.snapshot?.explored ?? 0);
-  const name = useGameStore((s) => s.snapshot?.settlementName ?? '');
-  const pop = useGameStore((s) => s.snapshot?.population ?? 0);
+  const settlements = useGameStore((s) => s.snapshot?.settlements ?? []);
   const overlay = useGameStore((s) => s.suitabilityOverlay);
   useGameStore((s) => s.snapshot?.tick);
   const expeditions = session.simulation.getExpeditions();
@@ -53,10 +52,15 @@ export function WorldMapPanel() {
           <dd>{(explored * 100).toFixed(1)}% of the realm</dd>
           <dt>Settlements</dt>
           <dd>
-            <button type="button" className="link" onClick={() => session.camera.returnHome()}>
-              {name}
-            </button>{' '}
-            <span className="dim">· {pop} people</span>
+            {settlements.map((x, k) => (
+              <span key={x.id}>
+                {k > 0 && <br />}
+                <button type="button" className="link" onClick={() => session.viewSettlement(x.id)}>
+                  {x.name}
+                </button>{' '}
+                <span className="dim">· {x.status === 'expedition' ? 'settlers on the way' : `${x.population} people`}</span>
+              </span>
+            ))}
           </dd>
         </dl>
       </section>
@@ -109,6 +113,14 @@ export function WorldMapPanel() {
                     {d.detail} · {d.distance} tiles {d.direction}
                     {d.by ? ` · ${d.by}` : ''}, {dateOf(d.tick)}
                   </span>
+                  {d.kind === 'settlement_site' && (
+                    <>
+                      {' '}
+                      <button type="button" className="btn btn--small" onClick={() => useGameStore.getState().setProposal(d.location)} title="Ask the council about founding a settlement here">
+                        Plan here
+                      </button>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>

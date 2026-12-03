@@ -140,12 +140,62 @@ export function labourWeight(state: PolicyState, category: LabourCategory): numb
   return state.effective[LABOUR_POLICY[category]];
 }
 
-/** Eases effective weights towards the slider targets every tick. */
+// ── Settlement level ─────────────────────────────────────────────────────
+
+/** A settlement's starting policy: the realm's, fully adopted. */
+export function createLocalPolicy(realm: PolicyState): PolicyState {
+  return { values: { ...realm.values }, effective: targetMultipliers(realm.values), presetId: realm.presetId };
+}
+
+/** Recomputes a settlement's values from the realm's and its overrides. */
+export function syncLocalPolicy(realm: PolicyState, local: PolicyState, overrides: Partial<Record<PolicyId, number>>): void {
+  let overridden = false;
+  for (const id of POLICY_IDS) {
+    const o = overrides[id];
+    if (o !== undefined) overridden = true;
+    local.values[id] = o ?? realm.values[id];
+  }
+  local.presetId = overridden ? matchPreset(local.values) : realm.presetId;
+}
+
+/**
+ * The policy in force at a settlement (realm values with its overrides),
+ * which the AI, task planner and settlement planner read. Falls back to the
+ * realm's for an unknown id.
+ */
+export function policyOf(
+  state: { readonly policies: PolicyState; readonly settlements: ReadonlyArray<{ readonly id: number; readonly policy: PolicyState }> },
+  settlementId: number,
+): PolicyState {
+  for (const s of state.settlements) if (s.id === settlementId) return s.policy;
+  return state.policies;
+}
+
+/** Sets (or, with null, clears) a settlement's override of one realm policy. */
+export function setPolicyOverride(
+  realm: PolicyState,
+  settlement: { readonly policy: PolicyState; readonly policyOverrides: Partial<Record<PolicyId, number>> },
+  id: PolicyId,
+  value: number | null,
+): void {
+  if (value === null) delete settlement.policyOverrides[id];
+  else settlement.policyOverrides[id] = clampPolicyValue(value);
+  syncLocalPolicy(realm, settlement.policy, settlement.policyOverrides);
+}
+
+/**
+ * Eases effective weights towards the slider targets every tick: the realm's
+ * (for reports) and each settlement's (what its people act on).
+ */
 export class PolicySystem implements SimSystem {
   readonly id = 'policies.easing';
 
   update({ state }: TickContext): void {
     easeTowards(state.policies.effective, targetMultipliers(state.policies.values));
+    for (const s of state.settlements) {
+      syncLocalPolicy(state.policies, s.policy, s.policyOverrides);
+      easeTowards(s.policy.effective, targetMultipliers(s.policy.values));
+    }
   }
 }
 

@@ -1044,3 +1044,163 @@
 .minimap__header {
   gap: 6px;
 }
+
+/* Settlements (Phase 9) */
+.settlement-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.settlement-switch__select {
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--wood-light);
+  font: inherit;
+  padding: 0 2px;
+  max-width: 116px;
+  font-size: 13px;
+  letter-spacing: 0.02em;
+}
+
+.settlement-switch .btn--small {
+  padding: 0 3px;
+  min-width: 0;
+}
+
+.settlement-switch__select option {
+  background: var(--wood);
+}
+
+.table tr.is-selected {
+  background: rgba(232, 182, 74, 0.2);
+}
+
+.is-warn {
+  color: #e8b64a;
+}
+
+.settlements__table td {
+  vertical-align: top;
+}
+
+.settlements__table .badge {
+  margin-left: 4px;
+}
+
+.colony + .colony {
+  margin-top: 6px;
+}
+
+.site-list {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+}
+
+.site-list li {
+  margin: 3px 0;
+}
+
+.gov-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-bottom: 8px;
+}
+
+.policy__local {
+  margin-left: auto;
+  margin-right: 6px;
+  padding: 0 4px;
+  font: inherit;
+  font-size: 10px;
+  color: #1a120a;
+  background: #e8b64a;
+  border: none;
+  cursor: pointer;
+}
+
+span.policy__local {
+  cursor: default;
+}
+
+.policy__inherited {
+  margin-left: auto;
+  margin-right: 6px;
+}
+
+.expansion-dialog {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(440px, 92vw);
+  max-height: calc(100vh - 160px);
+  overflow-y: auto;
+  padding: 10px 12px;
+  pointer-events: auto;
+  z-index: 30;
+}
+
+.expansion-dialog__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.expansion-dialog__head h2 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.expansion-dialog__foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.requirements,
+.risks {
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.requirements li {
+  display: flex;
+  gap: 6px;
+  margin: 3px 0;
+  color: inherit;
+}
+
+.requirements__mark {
+  width: 12px;
+  flex: none;
+}
+
+.requirements li.is-good .requirements__mark {
+  color: #6fb84a;
+}
+
+.requirements li.is-bad .requirements__mark {
+  color: #e0664a;
+}
+
+.risks li::before {
+  content: '⚠ ';
+  color: #e8b64a;
+}
+
+.designate-hint {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  pointer-events: none;
+  z-index: 30;
+}

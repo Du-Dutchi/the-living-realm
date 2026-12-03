@@ -7,6 +7,7 @@ import { GovernmentPanel } from '../panels/GovernmentPanel';
 import { PopulationPanel } from '../panels/PopulationPanel';
 import { ResourcesPanel } from '../panels/ResourcesPanel';
 import { SettlementPanel } from '../panels/SettlementPanel';
+import { SettlementsPanel } from '../panels/SettlementsPanel';
 import { TechnologyPanel } from '../panels/TechnologyPanel';
 import { WorldMapPanel } from '../panels/WorldMapPanel';
 
@@ -21,6 +22,7 @@ export interface PanelMeta {
 export const PANELS: Readonly<Record<PanelId, PanelMeta>> = {
   government: { title: 'Government', subtitle: 'Policies, priorities and the workforce', icon: 'government', key: 'G', render: () => <GovernmentPanel /> },
   settlement: { title: 'Settlement', subtitle: 'Stability, wellbeing and development', icon: 'settlement', key: 'O', render: () => <SettlementPanel /> },
+  settlements: { title: 'Settlements', subtitle: 'The realm compared, expeditions and expansion', icon: 'realm', key: 'L', render: () => <SettlementsPanel /> },
   population: { title: 'Population', subtitle: 'People, households, births and deaths', icon: 'population', key: 'P', render: () => <PopulationPanel /> },
   resources: { title: 'Resources', subtitle: 'Stores, supply and use', icon: 'resources', key: 'R', render: () => <ResourcesPanel /> },
   economy: { title: 'Economy', subtitle: 'Labour, production and trade', icon: 'economy', key: 'E', render: () => <EconomyPanel /> },

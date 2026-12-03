@@ -14,7 +14,7 @@
  */
 import { BUILDING_DEFS } from '../buildings';
 import { dailyFuelNeed, occupiedDwellings } from '../climate';
-import { ADVISORS, CLIMATE, FUEL, PRODUCTION, TASKS, TIME } from '../config/balance';
+import { ADVISORS, CLIMATE, EXPANSION, FUEL, PRODUCTION, TASKS, TIME } from '../config/balance';
 import { exploredFraction } from '../exploration';
 import { ResourceType } from '../resources';
 import { tickToCalendar } from '../core/calendar';
@@ -44,8 +44,13 @@ export const ADVISOR_INFO: Readonly<Record<AdvisorRole, { name: string; remit: s
 export type AdviceSeverity = 'info' | 'warning' | 'critical';
 
 export interface Advice {
-  /** Rule id (one concern per rule). */
+  /** Concern id: the rule id for the capital, `rule@settlement` for other settlements. */
   readonly id: string;
+  /** The rule that raised it. */
+  readonly ruleId: string;
+  /** Settlement it concerns. */
+  readonly settlementId: number;
+  readonly settlementName: string;
   readonly advisor: AdvisorRole;
   readonly severity: AdviceSeverity;
   readonly title: string;
@@ -86,7 +91,7 @@ export interface AdvisorInputs {
   readonly exploredShare: number;
 }
 
-type Concern = Omit<Advice, 'id' | 'since'>;
+type Concern = Omit<Advice, 'id' | 'ruleId' | 'settlementId' | 'settlementName' | 'since'>;
 
 interface Rule {
   readonly id: string;
@@ -123,7 +128,7 @@ const RULES: readonly Rule[] = [
       const s = i.state.settlements.find((x) => x.id === i.settlementId);
       if (!s) return null;
       const need = dailyFoodNeed(i.state, i.settlementId);
-      const history = i.state.metrics.history.slice(-ADVISORS.FORECAST_DAYS);
+      const history = s.metrics.history.slice(-ADVISORS.FORECAST_DAYS);
       if (history.length < 3) return null; // too early to forecast
       const produced = history.reduce((n, h) => n + h.foodProduced, 0) / history.length;
       const daysBeforeWinter = i.daysLeftInSeason + (2 - i.season) * DAYS_PER_SEASON;
@@ -408,12 +413,13 @@ const RULES: readonly Rule[] = [
 /** Known (explored) resource tiles of a type within the work radius of the hall. */
 function knownNearby(i: AdvisorInputs, type: ResourceType): number {
   const { world, explored } = i.state;
-  const hall = i.state.buildings.find((b) => b.id === i.state.settlements[0]?.storageBuildingId)?.access;
+  const hall = i.state.buildings.find((b) => b.id === i.state.settlements.find((s) => s.id === i.settlementId)?.storageBuildingId)?.access;
   if (!hall) return 0;
   const r = TASKS.WORK_RADIUS;
   let n = 0;
   for (let y = Math.max(0, hall.y - r); y <= Math.min(world.height - 1, hall.y + r); y++) {
     for (let x = Math.max(0, hall.x - r); x <= Math.min(world.width - 1, hall.x + r); x++) {
+      if ((x - hall.x) ** 2 + (y - hall.y) ** 2 > r * r) continue;
       const t = y * world.width + x;
       if (explored[t] === 1 && world.resource[t] === type && (world.resourceAmount[t] as number) > 0) n++;
     }
@@ -427,8 +433,10 @@ const EXPLORATION_RULES: readonly Rule[] = [
     id: 'explore-materials',
     check(i) {
       const waiting = i.state.buildings.filter((b) => b.settlementId === i.settlementId && b.stage === 'planned');
-      const needStone = waiting.some((b) => (b.construction?.required.stone ?? 0) > availableGood(i.state, i.settlementId, 'stone'));
-      const needWood = waiting.some((b) => (b.construction?.required.wood ?? 0) > availableGood(i.state, i.settlementId, 'wood'));
+      // Plans the planner would not even make, for want of a material nobody knows where to find.
+      const held = (i.state.planning.local[i.settlementId]?.needs ?? []).map((n) => n.blocked ?? '');
+      const needStone = held.includes('No stone in store or known nearby') || waiting.some((b) => (b.construction?.required.stone ?? 0) > availableGood(i.state, i.settlementId, 'stone'));
+      const needWood = held.includes('No timber in store or known nearby') || waiting.some((b) => (b.construction?.required.wood ?? 0) > availableGood(i.state, i.settlementId, 'wood'));
       const noStone = needStone && knownNearby(i, ResourceType.Stone) === 0;
       const noTimber = needWood && knownNearby(i, ResourceType.Timber) === 0;
       if (!noStone && !noTimber) return null;
@@ -449,7 +457,7 @@ const EXPLORATION_RULES: readonly Rule[] = [
     // The planner wants farms but there's no fertile land known nearby.
     id: 'explore-farmland',
     check(i) {
-      const blocked = i.state.planning.needs.find((n) => n.type === 'farm' && n.blocked === 'No suitable site found nearby');
+      const blocked = (i.state.planning.local[i.settlementId]?.needs ?? []).find((n) => n.type === 'farm' && n.blocked === 'No suitable site found nearby');
       if (!blocked) return null;
       return {
         advisor: 'steward',
@@ -476,8 +484,8 @@ const EXPLORATION_RULES: readonly Rule[] = [
         title: `A promising site for a new settlement: ${site.name}`,
         why:
           `Scouts report good ground, water and land around ${site.location.x}, ${site.location.y} (suitability ${site.detail}/100). ` +
-          `Founding new settlements arrives in a later phase; the Suitability overlay (V) shows how the known land compares.`,
-        recommendation: 'Keep exploring to find more, and the best, places to expand.',
+          `The Suitability overlay (V) shows how the known land compares.`,
+        recommendation: 'Plan a settlement there from the map or the Settlements panel when the realm is ready, or keep exploring for better places.',
         policy: 'exploration',
       };
     },
@@ -501,39 +509,102 @@ const EXPLORATION_RULES: readonly Rule[] = [
   },
 ];
 
-export const ADVISOR_RULE_IDS: readonly string[] = [...RULES, ...EXPLORATION_RULES].map((r) => r.id);
-
 const SEVERITY_ORDER: Readonly<Record<AdviceSeverity, number>> = { critical: 0, warning: 1, info: 2 };
 
-/** Runs every rule once and updates the council's concerns. */
+/** Exploration concerns that are the realm's, raised for the capital only. */
+/** Expansion: when a settlement could found another, and expeditions in trouble. */
+const EXPANSION_RULES: readonly Rule[] = [
+  {
+    id: 'expansion-ready',
+    check(i, active) {
+      if (i.state.expansion.colonies.length > 0 || i.tick < i.state.expansion.cooldownUntil) return null;
+      const E = EXPANSION;
+      const crowded = i.m.population >= E.MIN_POPULATION + (active ? 2 : 6);
+      if (!crowded || i.m.stability < E.MIN_STABILITY || i.m.foodDays < 10 || i.season === 3) return null;
+      const s = i.state.settlements.find((x) => x.id === i.settlementId);
+      const sites = i.state.discoveries.list.filter((d) => d.kind === 'settlement_site' && d.shared).length;
+      return {
+        advisor: 'chancellor',
+        severity: 'info',
+        title: 'The realm could found a new settlement',
+        why:
+          `${s?.name ?? 'The settlement'} has ${i.m.population} people, ${Math.round(i.m.foodDays)} days of food and stability ${Math.round(i.m.stability)}. ` +
+          (sites > 0 ? `Scouts know ${sites} promising site${sites === 1 ? '' : 's'}.` : 'No promising site is known yet.'),
+        recommendation:
+          sites > 0 ? 'Open the Settlements panel and plan a new settlement on good, charted land.' : 'Raise Exploration to find a good site, then plan a settlement there.',
+        policy: sites > 0 ? null : 'exploration',
+      };
+    },
+  },
+  {
+    id: 'expedition-hungry',
+    check(i) {
+      for (const colony of i.state.expansion.colonies) {
+        if (colony.fromSettlementId !== i.settlementId) continue;
+        const s = i.state.settlements.find((x) => x.id === colony.settlementId);
+        if (!s) continue;
+        const people = i.state.citizens.filter((c) => c.settlementId === s.id).length;
+        if (people === 0 || s.stockpile.food >= people * 3) continue;
+        return {
+          advisor: 'steward',
+          severity: 'warning',
+          title: `The settlers bound for ${s.name} are short of food`,
+          why: `${people} settlers have ${Math.floor(s.stockpile.food)} food left. Hunger on the road weakens them before the hall is raised.`,
+          recommendation: 'Nothing can be sent after them now; their survival depends on reaching the site and foraging there.',
+          policy: null,
+        };
+      }
+      return null;
+    },
+  },
+];
+
+export const ADVISOR_RULE_IDS: readonly string[] = [...RULES, ...EXPLORATION_RULES, ...EXPANSION_RULES].map((r) => r.id);
+
+const REALM_RULES: ReadonlySet<string> = new Set(['explore-site', 'explore-neglected']);
+
+/** Concern id: the bare rule id for the capital (the first settlement), `rule@id` elsewhere. */
+export function adviceId(ruleId: string, settlementId: number, capitalId: number | undefined): string {
+  return settlementId === capitalId ? ruleId : `${ruleId}@${settlementId}`;
+}
+
+/** Runs every rule once for every established settlement and updates the council's concerns. */
 export function reviewAdvice(state: SimulationState, services: Pick<SimServices, 'analysis' | 'regions'>, tick: number): void {
   const analysis = services.analysis;
-  const settlement = state.settlements[0];
-  const m = state.metrics.latest;
-  if (!settlement || !m) return;
+  const established = state.settlements.filter((x) => x.status === 'established');
+  const capitalId = state.settlements[0]?.id;
+  const many = established.length > 1;
   const cal = tickToCalendar(tick);
-  const inputs: AdvisorInputs = {
-    state,
-    analysis,
-    tick,
-    settlementId: settlement.id,
-    m,
-    season: cal.seasonIndex,
-    daysLeftInSeason: TIME.DAYS_PER_SEASON - cal.day + (1 - cal.dayProgress),
-    shares: policyShares(state.policies.values),
-    exploredShare: exploredFraction(services.regions, state.explored.length),
-  };
+  const exploredShare = exploredFraction(services.regions, state.explored.length);
   const a = state.advisors;
   const previous = new Map(a.active.map((x) => [x.id, x]));
   const next: Advice[] = [];
-  for (const rule of [...RULES, ...EXPLORATION_RULES]) {
-    const was = previous.get(rule.id);
-    const silenced = (a.snoozedUntil[rule.id] ?? -1) > tick || (!was && (a.cooldownUntil[rule.id] ?? -1) > tick);
-    const concern = silenced ? null : rule.check(inputs, was !== undefined);
-    if (concern) {
-      next.push({ ...concern, id: rule.id, since: was?.since ?? tick });
-    } else if (was) {
-      a.cooldownUntil[rule.id] = tick + ADVISORS.COOLDOWN_DAYS[was.severity] * TIME.TICKS_PER_DAY;
+  for (const settlement of established) {
+    const m = settlement.metrics.latest;
+    if (!m) continue;
+    const inputs: AdvisorInputs = {
+      state,
+      analysis,
+      tick,
+      settlementId: settlement.id,
+      m,
+      season: cal.seasonIndex,
+      daysLeftInSeason: TIME.DAYS_PER_SEASON - cal.day + (1 - cal.dayProgress),
+      shares: policyShares(settlement.policy.values),
+      exploredShare,
+    };
+    for (const rule of [...RULES, ...EXPLORATION_RULES, ...EXPANSION_RULES]) {
+      if (REALM_RULES.has(rule.id) && settlement.id !== capitalId) continue;
+      const id = adviceId(rule.id, settlement.id, capitalId);
+      const was = previous.get(id);
+      const silenced = (a.snoozedUntil[id] ?? -1) > tick || (!was && (a.cooldownUntil[id] ?? -1) > tick);
+      const concern = silenced ? null : rule.check(inputs, was !== undefined);
+      if (concern) {
+        const title = many && !REALM_RULES.has(rule.id) ? `${settlement.name}: ${concern.title}` : concern.title;
+        next.push({ ...concern, title, id, ruleId: rule.id, settlementId: settlement.id, settlementName: settlement.name, since: was?.since ?? tick });
+      } else if (was) {
+        a.cooldownUntil[id] = tick + ADVISORS.COOLDOWN_DAYS[was.severity] * TIME.TICKS_PER_DAY;
+      }
     }
   }
   next.sort((x, y) => SEVERITY_ORDER[x.severity] - SEVERITY_ORDER[y.severity] || x.since - y.since);

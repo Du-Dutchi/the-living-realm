@@ -1,7 +1,7 @@
 import { POLICY_PRESETS, WORKFORCE_BUCKET_LABELS, type GovernanceReport, type Workforce, type WorkforceBucket } from '../../engine';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useGameSession } from '../../app/GameSession';
-import { useGameStore } from '../../state/gameStore';
+import { useGameStore, viewedSettlement } from '../../state/gameStore';
 
 export const BUCKET_COLOURS: Readonly<Record<WorkforceBucket, string>> = {
   food_production: '#c0394a',
@@ -101,26 +101,65 @@ export function GovernmentPanel() {
     focusRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   }, [focus]);
 
-  const report = session.simulation.getGovernanceReport();
+  const report = session.simulation.getGovernanceReport(viewedSettlement());
   const total = report.stats.population;
+  const many = useGameStore((s) => (s.snapshot?.settlements.length ?? 1) > 1);
+  // Realm policies (every settlement inherits them) or this settlement's own overrides.
+  const [scopeChoice, setScope] = useState<'realm' | 'local'>('realm');
+  const scope = many ? scopeChoice : 'realm';
+  const local = scope === 'local';
+  const overridden = (id: string): boolean => Object.prototype.hasOwnProperty.call(report.overrides, id);
+  const valueOf = (p: { id: keyof typeof report.realmValues; value: number }): number => (local ? p.value : report.realmValues[p.id]);
+  const presetId = local ? report.presetId : report.realmPresetId;
+  const setValue = (id: keyof typeof report.realmValues, value: number): void => {
+    if (local) session.setSettlementPolicy(report.settlementId, id, value);
+    else session.setPolicy(id, value);
+  };
+  const overrideCount = Object.keys(report.overrides).length;
 
   return (
     <div className="government">
+      {many && (
+        <div className="gov-scope" role="group" aria-label="Which policies to set">
+          <button type="button" className={`btn btn--small ${!local ? 'is-active' : ''}`} onClick={() => setScope('realm')} title="Policies every settlement follows unless it sets its own">
+            Realm
+          </button>
+          <button type="button" className={`btn btn--small ${local ? 'is-active' : ''}`} onClick={() => setScope('local')} title={`Priorities for ${report.settlementName} alone`}>
+            {report.settlementName} only
+          </button>
+          <span className="dim small">
+            {local
+              ? overrideCount > 0
+                ? `${overrideCount} set locally; the rest follow the realm.`
+                : `Follows the realm in everything. Move a slider to set it locally.`
+              : overrideCount > 0
+                ? `${report.settlementName} sets ${overrideCount} of its own.`
+                : 'Every settlement follows these.'}
+          </span>
+          {local && overrideCount > 0 && (
+            <button type="button" className="link small" onClick={() => session.clearSettlementPolicies(report.settlementId)}>
+              Follow the realm in everything
+            </button>
+          )}
+        </div>
+      )}
 
+      {!local && (
       <div className="presets" role="group" aria-label="Policy presets">
         {POLICY_PRESETS.map((p) => (
           <button
             key={p.id}
             type="button"
-            className={`btn btn--small preset ${report.presetId === p.id ? 'is-active' : ''}`}
+            className={`btn btn--small preset ${presetId === p.id ? 'is-active' : ''}`}
             onClick={() => session.applyPolicyPreset(p.id)}
             title={p.description}
           >
             {p.name}
           </button>
         ))}
-        {report.presetId === null && <span className="preset-custom">Custom</span>}
+        {presetId === null && <span className="preset-custom">Custom</span>}
       </div>
+      )}
 
       <ul className="policy-list">
         {report.policies.map((p) => (
@@ -133,6 +172,21 @@ export function GovernmentPanel() {
               <label htmlFor={`policy-${p.id}`} className="policy__name">
                 {p.name}
               </label>
+              {many && p.available && (local || overridden(p.id)) && (
+                overridden(p.id) ? (
+                  local ? (
+                    <button type="button" className="policy__local" onClick={() => session.setSettlementPolicy(report.settlementId, p.id, null)} title={`Return to the realm's ${report.realmValues[p.id]}`}>
+                      Local · follow realm
+                    </button>
+                  ) : (
+                    <span className="policy__local" title={`${report.settlementName} sets this itself`}>
+                      {report.settlementName}: {p.value}
+                    </span>
+                  )
+                ) : (
+                  <span className="policy__inherited dim small">inherited</span>
+                )
+              )}
               {p.available ? (
                 <span className="policy__share" title="Normalised relative priority">
                   {Math.round(p.share * 100)}%
@@ -150,12 +204,12 @@ export function GovernmentPanel() {
                 min={0}
                 max={100}
                 step={5}
-                value={p.value}
+                value={valueOf(p)}
                 disabled={!p.available}
-                onChange={(e) => session.setPolicy(p.id, Number(e.currentTarget.value))}
+                onChange={(e) => setValue(p.id, Number(e.currentTarget.value))}
                 aria-describedby={`policy-${p.id}-desc`}
               />
-              <span className="policy__value">{p.value}</span>
+              <span className="policy__value">{valueOf(p)}</span>
             </div>
             {p.available && (
               <div className="policy__sharebar" aria-hidden="true">

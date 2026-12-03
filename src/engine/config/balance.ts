@@ -677,3 +677,85 @@ export const SUITABILITY = {
   /** Recompute at most this often while the overlay is shown (ms of real time, UI side). */
   REFRESH_MS: 1500,
 } as const;
+
+/**
+ * Founding new settlements (expansion/index.ts). An expedition is a real
+ * undertaking: the home settlement must be able to spare people, food,
+ * timber and stone and stay stable, and the land must be known.
+ */
+export const EXPANSION = {
+  /** Home settlement size before it can send settlers, and how many must stay. */
+  MIN_POPULATION: 22,
+  MIN_REMAINING: 15,
+  /** Settlers sent (whole households, so up to COLONISTS + 2), and the least acceptable. */
+  COLONISTS: 7,
+  MIN_COLONISTS: 5,
+  MIN_COLONIST_ADULTS: 3,
+  /** Least health of anyone chosen. */
+  MIN_HEALTH: 60,
+  /** Stores carried: food for the road and the first days, timber and stone for the hall and first houses. */
+  SUPPLIES: { food: 70, wood: 90, stone: 30, firewood: 15, tools: 4 },
+  /** Days of the home settlement's own food that must remain after the expedition's share. */
+  RESERVE_FOOD_DAYS: 6,
+  MIN_STABILITY: 55,
+  /** Operating houses at home (and nobody crowded into the hall). */
+  MIN_HOUSES: 4,
+  /** Radius around the site that must be charted, and the share of it. */
+  SURVEY_RADIUS: 8,
+  SURVEY_SHARE: 0.7,
+  MIN_SUITABILITY: 50,
+  /** Known timber and stone tiles the new settlement could work (within TASKS.WORK_RADIUS of the site). */
+  MIN_LOCAL_TIMBER: 20,
+  MIN_LOCAL_STONE: 4,
+  /** How far from the designated point the council may place the hall. */
+  SITE_SEARCH_RADIUS: 8,
+  /** Least distance between settlement centres. */
+  MIN_SPACING: 24,
+  /** Longest walkable route (tiles). */
+  MAX_ROUTE_TILES: 140,
+  /** Average walking speed for travel estimates (tiles per second). */
+  AVERAGE_SPEED: 1.1,
+  /** Draughts in each settler's waterskin. */
+  WATER_PER_COLONIST: 3,
+  /** Person-ticks of labour at the site to raise the hall (≈ 7 people for most of a day). */
+  HALL_WORK: 900,
+  /** Chance per river tile forded of an injury, and of losing part of the stores. */
+  FORD_INJURY_CHANCE: 0.04,
+  FORD_LOSS_CHANCE: 0.02,
+  FORD_LOSS_SHARE: 0.12,
+  /** Chance per hills/dense-forest tile of a fall. */
+  ROUGH_INJURY_CHANCE: 0.004,
+  INJURY: 18,
+  /** Extra warmth lost per tick on the road in winter cold (no hearth). */
+  WINTER_EXPEDITIONS: false,
+  MAX_CONCURRENT: 1,
+  /** Days before the council will send another expedition after one is lost. */
+  LOSS_COOLDOWN_DAYS: 20,
+  /** Radius surveyed when the hall is raised. */
+  FOUNDING_SURVEY_RADIUS: 12,
+  /** Give up walking after this many days and settle where they stand. */
+  MAX_JOURNEY_DAYS: 12,
+} as const;
+
+/** Households moving between settlements (expansion/index.ts migrate). */
+export const MIGRATION = {
+  INTERVAL_DAYS: 2,
+  /** Tick within the day the check runs. */
+  TICK_OFFSET: 120,
+  /** Least improvement in prospects (0..1) worth the move. */
+  MIN_GAIN: 0.15,
+  MAX_DISTANCE: 140,
+  /** Food rations each migrant takes. */
+  RATIONS: 2,
+  /** Days before another household makes the same move. */
+  COOLDOWN_DAYS: 4,
+  /** A settlement never drops below this by emigration. */
+  MIN_LEFT: 8,
+  /** Days after founding before anyone leaves a new settlement. */
+  SETTLING_DAYS: 20,
+  /** Days a household that moved stays before it would move again. */
+  STAY_DAYS: 40,
+  /** Days of food that count as fully secure. */
+  FOOD_GOOD_DAYS: 10,
+  WEIGHTS: { employment: 0.3, housing: 0.25, food: 0.25, life: 0.2 },
+} as const;

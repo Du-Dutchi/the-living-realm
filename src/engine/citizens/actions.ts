@@ -6,14 +6,16 @@
  * Every step onto a new tile is recorded as foot traffic (footpaths).
  */
 import { BUILDING_DEFS, BuildingStage, fullyDelivered, outstanding, type Building } from '../buildings';
-import { AI, CLIMATE, CONSTRUCTION, EXPLORATION, NEEDS, POPULATION, WELLBEING, WORK } from '../config/balance';
+import { AI, CLIMATE, CONSTRUCTION, EXPANSION, EXPLORATION, NEEDS, POPULATION, TIME, WELLBEING, WORK } from '../config/balance';
+import { chronicle } from '../chronicle';
+import { completeJourney, contributeHallWork } from '../expansion';
 import { bySeason } from '../climate';
 import { stageOf } from '../wellbeing/metrics';
 import { finishConstructionWork, settleCargo } from '../construction';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { canCraft, farmYield, nearestStore, settlementCapacity, toolSpeed } from '../economy';
 import { EXPEDITION_MAX_TICKS, nextSurveyPoint, returnFromExpedition } from '../exploration';
-import { TERRAIN_INFO, type Terrain } from '../world/terrain';
+import { TERRAIN_INFO, Terrain } from '../world/terrain';
 import { pathCostFactor, recordStep } from '../infrastructure';
 import type { LabourCategory } from '../policies';
 import { ALL_GOODS, RESOURCE_FOR_CATEGORY, type GatherCategory, type Good } from '../resources';
@@ -353,6 +355,10 @@ function carryToStorage(c: Citizen, state: SimulationState): void {
 export function stepAction(c: Citizen, ctx: TickContext): void {
   const { state } = ctx;
   const a = c.action;
+  if (c.journey) {
+    stepJourney(c, ctx);
+    return;
+  }
   expeditionUpkeep(c, ctx);
   if (c.expedition?.camping && a.kind === 'explore') return; // resting in camp
 
@@ -642,6 +648,126 @@ function onExpeditionArrive(c: Citizen, ctx: TickContext): void {
   a.targetX = next.x;
   a.targetY = next.y;
   c.activity = Activity.Exploring;
+}
+
+// ── Journeys: settlers on the road to a new settlement, households moving ──
+
+/**
+ * One tick on the road: eat (colonists from the expedition's stores,
+ * migrants from their rations), drink at rivers or from the waterskin, camp
+ * when worn out, walk on, and face the dangers of fords and rough ground. At
+ * the site colonists raise the hall; migrants settle into their new home.
+ */
+function stepJourney(c: Citizen, ctx: TickContext): void {
+  const j = c.journey;
+  if (!j) return;
+  const { state, tick } = ctx;
+  const a = c.action;
+  const own = state.settlements.find((s) => s.id === c.settlementId);
+  if (c.hunger >= EXPLORATION.RATION_HUNGER) {
+    if (j.kind === 'colonise' && own && own.stockpile.food >= 1) {
+      consumeGoods(own, 'food', 1);
+      c.hunger = Math.max(0, c.hunger - NEEDS.FOOD_SATIATION);
+      c.stats.mealsEaten++;
+    } else if (c.supplies > 0) {
+      c.supplies--;
+      c.hunger = Math.max(0, c.hunger - NEEDS.FOOD_SATIATION);
+      c.stats.mealsEaten++;
+    }
+  }
+  if (c.thirst >= EXPLORATION.FIELD_DRINK_THIRST) {
+    const site = tileOf(c);
+    const nearWater = (state.world.width > 0 && besideFreshWater(state, c)) || (a.phase === 'working' && (ctx.services.analysis.freshWaterDistance[site.y * state.world.width + site.x] as number) <= 10);
+    if (nearWater) {
+      // At a river, or fetching water from the stream near the site.
+      c.thirst = 0;
+      j.water = EXPANSION.WATER_PER_COLONIST;
+    } else if (j.water > 0) {
+      j.water--;
+      c.thirst = Math.max(0, c.thirst - 60);
+    }
+  }
+  if (j.camping) {
+    c.energy = Math.min(100, c.energy + NEEDS.ENERGY_REST_PER_TICK * WELLBEING.ROUGH_SLEEP_REST);
+    if (c.energy >= EXPLORATION.CAMP_UNTIL) {
+      j.camping = false;
+      c.activity = a.phase === 'working' ? Activity.Constructing : Activity.Walking;
+    }
+    return;
+  }
+  if (c.energy <= EXPLORATION.CAMP_ENERGY) {
+    j.camping = true;
+    c.activity = Activity.Resting;
+    return;
+  }
+
+  if (a.phase === 'working') {
+    // Raising the communal hall with the carried timber and stone.
+    c.activity = Activity.Constructing;
+    a.phaseTicks++;
+    contributeHallWork(state, c, workSpeed(c), tick);
+    c.stats.built += workSpeed(c);
+    return;
+  }
+
+  const result = moveTowardTarget(c, ctx);
+  journeyHazards(c, ctx);
+  if (!state.citizens.includes(c) || c.journey === null) return;
+  const tooLong = tick - j.startedTick > EXPANSION.MAX_JOURNEY_DAYS * TIME.TICKS_PER_DAY;
+  if (result === 'arrived' || result === 'unreachable' || tooLong) arriveFromJourney(c, ctx);
+}
+
+/** The end of the road: colonists set to work on the hall (if it is not up yet); migrants move in. */
+function arriveFromJourney(c: Citizen, ctx: TickContext): void {
+  const j = c.journey;
+  if (!j) return;
+  const dest = ctx.state.settlements.find((s) => s.id === j.toSettlementId);
+  c.path = null;
+  if (j.kind === 'colonise' && dest?.status === 'expedition') {
+    c.action = { ...c.action, phase: 'working', phaseTicks: 0, label: 'Raise the communal hall' };
+    c.activity = Activity.Constructing;
+    contributeHallWork(ctx.state, c, 0, ctx.tick);
+    return;
+  }
+  completeJourney(ctx.state, c);
+  finish(c);
+}
+
+/** Fords and rough ground: injuries, and stores swept away at river crossings. */
+function journeyHazards(c: Citizen, ctx: TickContext): void {
+  const j = c.journey;
+  if (!j) return;
+  const { state, rng, tick } = ctx;
+  const here = tileOf(c);
+  const i = here.y * state.world.width + here.x;
+  if (i === j.lastTile) return;
+  j.lastTile = i;
+  const t = state.world.terrain[i] as Terrain;
+  if (t === Terrain.River) {
+    if (rng.next() < EXPANSION.FORD_INJURY_CHANCE) c.health = Math.max(0, c.health - EXPANSION.INJURY);
+    const own = state.settlements.find((s) => s.id === c.settlementId);
+    if (j.kind === 'colonise' && own && own.status === 'expedition' && rng.next() < EXPANSION.FORD_LOSS_CHANCE) {
+      const lost: string[] = [];
+      for (const g of ['food', 'wood', 'stone'] as const) {
+        const amount = Math.floor(own.stockpile[g] * EXPANSION.FORD_LOSS_SHARE);
+        if (amount > 0) {
+          consumeGoods(own, g, amount);
+          lost.push(`${amount} ${g === 'wood' ? 'timber' : g}`);
+        }
+      }
+      if (lost.length > 0) {
+        chronicle(state, tick, {
+          category: 'expansion',
+          severity: 'warning',
+          title: `Stores lost at a river crossing`,
+          detail: `The settlers bound for ${own.name} lost ${lost.join(', ')} fording the river.`,
+          location: here,
+        });
+      }
+    }
+  } else if ((t === Terrain.Hills || t === Terrain.DenseForest) && rng.next() < EXPANSION.ROUGH_INJURY_CHANCE) {
+    c.health = Math.max(0, c.health - EXPANSION.INJURY);
+  }
 }
 
 /** Fresh water within one tile (scouts drink from rivers and lakes in the field). */

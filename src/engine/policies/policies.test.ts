@@ -282,7 +282,7 @@ describe('policy in the live AI', () => {
   it('emergency survival needs beat even maximum policy emphasis', () => {
     const sim = new Simulation({ seed: 'policy-tests' });
     sim.runTicks(30);
-    for (const id of POLICY_IDS) sim.state.policies.effective[id] = POLICY.MAX_MULTIPLIER;
+    for (const id of POLICY_IDS) sim.state.settlements[0]!.policy.effective[id] = POLICY.MAX_MULTIPLIER;
     const c = sim.state.citizens[0];
     if (!c) throw new Error('no citizen');
     c.hunger = NEEDS.CRITICAL_HUNGER + 5;
@@ -293,7 +293,7 @@ describe('policy in the live AI', () => {
   it('work options carry the effective policy weight as their policy factor', () => {
     const sim = new Simulation({ seed: 'policy-tests' });
     sim.runTicks(30);
-    sim.state.policies.effective.food_production = 1.7;
+    sim.state.settlements[0]!.policy.effective.food_production = 1.7;
     const c = sim.state.citizens[0];
     if (!c) throw new Error('no citizen');
     const food = evaluateOptions(c, ctxOf(sim)).find((o) => o.plan.category === 'food');

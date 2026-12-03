@@ -1,6 +1,6 @@
 import { BUILDING_DEFS, formatCalendar, tickToCalendar } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
-import { useGameStore } from '../../state/gameStore';
+import { useGameStore, viewedSettlement } from '../../state/gameStore';
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 
@@ -14,7 +14,7 @@ export function DevelopmentView() {
   const session = useGameSession();
   // Refresh with every snapshot.
   useGameStore((s) => s.snapshot?.tick);
-  const r = session.simulation.getDevelopmentReport();
+  const r = session.simulation.getDevelopmentReport(viewedSettlement());
 
   return (
     <div className="development">

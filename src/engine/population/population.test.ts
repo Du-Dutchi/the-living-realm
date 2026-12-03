@@ -308,14 +308,14 @@ describe('population', () => {
     const sim = new Simulation({ seed: SEED });
     // In the hall nobody has children.
     sim.runTicks(DAY * 3);
-    expect(sim.state.metrics.totals.births).toBe(0);
+    expect(sim.state.settlements[0]!.metrics.totals.births).toBe(0);
     for (let n = 0; n < 6; n++) addHouse(sim);
     assignHousing(sim.state, settlement(sim).id);
     settlement(sim).stockpile.food = 2000;
     settlement(sim).stockpile.firewood = 2000;
     expect(birthConditions(sim.state, settlement(sim).id)).toBeGreaterThan(0.3);
     sim.runTicks(DAY * 25);
-    expect(sim.state.metrics.totals.births).toBeGreaterThan(0);
+    expect(sim.state.settlements[0]!.metrics.totals.births).toBeGreaterThan(0);
     const child = sim.state.citizens.find((c) => c.motherId !== null);
     expect(child).toBeDefined();
     const mother = sim.state.citizens.find((c) => c.id === child?.motherId);
@@ -342,17 +342,17 @@ describe('population', () => {
   it('households leave a failing settlement', () => {
     const sim = new Simulation({ seed: SEED });
     sim.runTicks(DAY * (EMIGRATION.GRACE_DAYS + 1));
-    const latest = sim.state.metrics.latest;
+    const latest = sim.state.settlements[0]!.metrics.latest;
     if (!latest) throw new Error('no metrics');
-    sim.state.metrics.latest = { ...latest, stability: 0 };
+    sim.state.settlements[0]!.metrics.latest = { ...latest, stability: 0 };
     let left = 0;
     sim.events.on('citizenLeft', () => left++);
     for (let d = 0; d < 20 && left === 0; d++) {
       sim.runTicks(DAY);
-      sim.state.metrics.latest = { ...(sim.state.metrics.latest ?? latest), stability: 0 };
+      sim.state.settlements[0]!.metrics.latest = { ...(sim.state.settlements[0]!.metrics.latest ?? latest), stability: 0 };
     }
     expect(left).toBeGreaterThan(0);
-    expect(sim.state.metrics.totals.departures).toBe(left);
+    expect(sim.state.settlements[0]!.metrics.totals.departures).toBe(left);
   });
 
   it('removing a citizen keeps households, partners and tasks consistent', () => {
@@ -365,7 +365,7 @@ describe('population', () => {
     expect(partner.partnerId).toBeNull();
     for (const h of sim.state.households) expect(h.memberIds).not.toContain(c.id);
     expect(sim.state.board.tasks.some((t) => t.reservedBy === c.id)).toBe(false);
-    expect(sim.state.metrics.totals.deathsByCause.illness).toBe(1);
+    expect(sim.state.settlements[0]!.metrics.totals.deathsByCause.illness).toBe(1);
   });
 });
 
@@ -378,7 +378,7 @@ describe('settlement metrics', () => {
     expect(w.food + w.housing + w.health + w.happiness + w.warmth + w.water).toBeCloseTo(1);
     for (let d = 0; d < 6; d++) {
       sim.runTicks(DAY);
-      const m = sim.state.metrics.latest;
+      const m = sim.state.settlements[0]!.metrics.latest;
       if (!m) continue;
       for (const v of [m.foodSecurity, m.housingAvailability, m.publicHealth, m.happiness, m.employment, m.warmth, m.waterCoverage]) {
         expect(v).toBeGreaterThanOrEqual(0);
@@ -388,7 +388,7 @@ describe('settlement metrics', () => {
       expect(m.stability).toBeLessThanOrEqual(100);
       expect(m.children + m.adults + m.elders).toBe(m.population);
     }
-    expect(sim.state.metrics.history.length).toBeGreaterThan(3);
+    expect(sim.state.settlements[0]!.metrics.history.length).toBeGreaterThan(3);
   });
 
   it('never creates or destroys goods outside the ledger (no duplication)', () => {
@@ -412,7 +412,7 @@ describe('settlement metrics', () => {
     sim.runTicks(YEAR_TICKS);
     expect(sim.state.citizens.length).toBeGreaterThan(12);
     expect(deaths.filter((d) => d !== 'old age').length).toBeLessThanOrEqual(1);
-    expect(sim.state.metrics.latest?.stability).toBeGreaterThan(50);
+    expect(sim.state.settlements[0]!.metrics.latest?.stability).toBeGreaterThan(50);
   });
 
   it('cannot grow past what its land, food and fuel support', () => {
@@ -421,7 +421,7 @@ describe('settlement metrics', () => {
     const pop = sim.state.citizens.length;
     // Growth is gated by houses, food stores, warmth and stability, far below the safety cap.
     expect(pop).toBeLessThan(120);
-    const history = sim.state.metrics.history;
+    const history = sim.state.settlements[0]!.metrics.history;
     const last = history[history.length - 1];
     const earlier = history[history.length - 41];
     if (last && earlier) expect((last.population - earlier.population) / 40).toBeLessThan(1);

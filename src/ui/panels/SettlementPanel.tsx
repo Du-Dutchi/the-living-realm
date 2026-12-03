@@ -1,6 +1,6 @@
 import type { MetricsSample, SettlementMetrics } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
-import { useGameStore } from '../../state/gameStore';
+import { useGameStore, viewedSettlement } from '../../state/gameStore';
 import { DevelopmentView } from '../components/DevelopmentView';
 import { Tip } from '../Tooltip';
 
@@ -76,7 +76,7 @@ function stabilityWord(m: SettlementMetrics): string {
 export function SettlementPanel() {
   const session = useGameSession();
   useGameStore((s) => s.snapshot?.tick);
-  const r = session.simulation.getSettlementReport();
+  const r = session.simulation.getSettlementReport(viewedSettlement());
   const m = r.metrics;
 
   return (

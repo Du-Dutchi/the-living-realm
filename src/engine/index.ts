@@ -58,3 +58,6 @@ export {
   type WorkforceBucket,
 } from './ai/governance';
 export type { Settlement } from './settlements';
+export { EXPANSION, MIGRATION } from './config/balance';
+export type { ColonyView, ExpansionEvaluation, ExpansionRequirement, SettlementSummary } from './expansion';
+export type { SettlementBrief } from './core/types';

@@ -30,6 +30,7 @@ import { assignHousing, emptyHouses, freeBedsByHouse, isHouse, largestFreeHouse 
 import { releaseAllFor } from '../tasks';
 import {
   currentStability,
+  metricsOf,
   dailyFoodNeed,
   recordArrival,
   recordBirth,
@@ -74,10 +75,10 @@ export function removeCitizen(ctx: TickContext, c: Citizen, outcome: { died: Dea
   const i = state.citizens.indexOf(c);
   if (i >= 0) state.citizens.splice(i, 1);
   if ('died' in outcome) {
-    recordDeath(state.metrics, outcome.died);
+    recordDeath(metricsOf(state, c.settlementId), outcome.died);
     ctx.emit('citizenDied', { id: c.id, name: c.name, cause: outcome.died });
   } else {
-    recordDeparture(state.metrics);
+    recordDeparture(metricsOf(state, c.settlementId));
     ctx.emit('citizenLeft', { id: c.id, name: c.name });
   }
 }
@@ -97,7 +98,7 @@ export function birthConditions(state: SimulationState, settlementId: number): n
   const food = clamp01((foodDays(state, settlementId) - 2) / 8);
   const health = clamp01((avg((c) => c.health) - 50) / 40);
   const happiness = clamp01((avg((c) => c.happiness) - 35) / 40);
-  const stability = clamp01((currentStability(state) - 40) / 40);
+  const stability = clamp01((currentStability(state, settlementId) - 40) / 40);
   const settlement = state.settlements.find((s) => s.id === settlementId);
   const warmth = clamp01(0.3 + (settlement?.heating ?? 1));
   return food * health * happiness * stability * warmth;
@@ -125,7 +126,7 @@ export function immigrationCheck(state: SimulationState, settlementId: number, t
   if (foodDays(state, settlementId) < wantedDays) return { ok: false, reason: 'Not enough food stored for the season to attract newcomers' };
   const happiness = people.reduce((n, c) => n + c.happiness, 0) / people.length;
   if (happiness < IMMIGRATION.MIN_HAPPINESS) return { ok: false, reason: 'Citizens are too unhappy to attract newcomers' };
-  if (currentStability(state) < IMMIGRATION.MIN_STABILITY) return { ok: false, reason: 'The settlement is too unstable to attract newcomers' };
+  if (currentStability(state, settlementId) < IMMIGRATION.MIN_STABILITY) return { ok: false, reason: 'The settlement is too unstable to attract newcomers' };
   if (settlement.heating < IMMIGRATION.MIN_HEATING) return { ok: false, reason: 'Homes are cold: not enough firewood' };
   const last = settlement.lastArrivalTick;
   if (last !== null && tick - last < IMMIGRATION.MIN_DAYS_BETWEEN * TIME.TICKS_PER_DAY) {
@@ -142,6 +143,7 @@ export class PopulationSystem implements SimSystem {
     if (tick % TIME.TICKS_PER_DAY !== TIME.TICKS_PER_DAY / 4) return;
     for (const c of state.citizens) c.age = ageAt(c.birthTick, tick);
     for (const settlement of state.settlements) {
+      if (settlement.status !== 'established') continue;
       const sid = settlement.id;
       this.oldAge(ctx, sid);
       this.marriages(ctx, sid);
@@ -223,7 +225,7 @@ export class PopulationSystem implements SimSystem {
       h.memberIds.push(child.id);
       h.lastBirthTick = tick;
       freeBeds.set(h.homeId, (freeBeds.get(h.homeId) ?? 1) - 1);
-      recordBirth(state.metrics);
+      recordBirth(metricsOf(state, sid));
       ctx.emit('citizenBorn', { id: child.id, name: child.name, motherId: mother.id });
     }
   }
@@ -231,7 +233,7 @@ export class PopulationSystem implements SimSystem {
   private emigration(ctx: TickContext, sid: number): void {
     const { state, rng, tick } = ctx;
     if (tick < EMIGRATION.GRACE_DAYS * TIME.TICKS_PER_DAY) return;
-    const stability = currentStability(state);
+    const stability = currentStability(state, sid);
     if (stability >= EMIGRATION.STABILITY_THRESHOLD) return;
     const severity = (EMIGRATION.STABILITY_THRESHOLD - stability) / EMIGRATION.STABILITY_THRESHOLD;
     for (const h of [...state.households]) {
@@ -269,7 +271,7 @@ export class PopulationSystem implements SimSystem {
       arrivals[1].partnerId = arrivals[0].id;
     }
     settlement.lastArrivalTick = tick;
-    recordArrival(state.metrics, arrivals.length);
+    recordArrival(metricsOf(state, sid), arrivals.length);
     assignHousing(state, sid);
     for (const c of arrivals) ctx.emit('citizenArrived', { id: c.id, name: c.name });
   }

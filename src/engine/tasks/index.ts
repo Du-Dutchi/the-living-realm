@@ -21,7 +21,7 @@
 import { BUILDING_DEFS, isOperational } from '../buildings';
 import { POLICY, TASKS } from '../config/balance';
 import type { SimSystem, TickContext } from '../core/types';
-import { labourWeight, type LabourCategory } from '../policies';
+import { labourWeight, policyOf, type LabourCategory } from '../policies';
 import { GATHER_CATEGORIES, RESOURCE_FOR_CATEGORY, type GatherCategory, type Good } from '../resources';
 import type { TilePoint } from '../world/WorldMap';
 
@@ -216,6 +216,7 @@ interface GatherGroup {
 function gatherGroups(state: TickContext['state']): GatherGroup[] {
   const groups: GatherGroup[] = [];
   for (const settlement of state.settlements) {
+    if (settlement.status !== 'established') continue;
     const storage = state.buildings.find((b) => b.id === settlement.storageBuildingId);
     if (!storage?.access) continue;
     for (const category of GATHER_CATEGORIES) {
@@ -273,8 +274,10 @@ export class TaskPlannerSystem implements SimSystem {
     const groups = gatherGroups(state);
     // Drop open tasks beyond what policy now calls for (farthest first).
     for (const group of groups) {
-      const limit = plannedTaskCount(group.category, labourWeight(state.policies, group.category), group.base);
-      const mine = board.tasks.filter((t) => t.kind === 'gather' && t.category === group.category && t.buildingId === group.buildingId);
+      const limit = plannedTaskCount(group.category, labourWeight(policyOf(state, group.settlementId), group.category), group.base);
+      const mine = board.tasks.filter(
+        (t) => t.kind === 'gather' && t.category === group.category && t.settlementId === group.settlementId && t.buildingId === group.buildingId,
+      );
       const open = mine.filter((t) => t.reservedBy === null);
       let excess = mine.length - limit;
       for (let k = open.length - 1; k >= 0 && excess > 0; k--, excess--) {
@@ -295,7 +298,7 @@ export class TaskPlannerSystem implements SimSystem {
     const existing = board.tasks.filter(
       (t) => t.kind === 'gather' && t.category === category && t.settlementId === settlementId && t.buildingId === group.buildingId,
     );
-    const wanted = plannedTaskCount(category, labourWeight(state.policies, category), group.base) - existing.length;
+    const wanted = plannedTaskCount(category, labourWeight(policyOf(state, settlementId), category), group.base) - existing.length;
     if (wanted <= 0) return;
 
     const taken = new Set(board.tasks.filter((t) => t.kind === 'gather').map((t) => t.tileIndex));

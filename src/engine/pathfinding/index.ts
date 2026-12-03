@@ -88,6 +88,12 @@ export class PathService {
     return { status: 'found', path };
   }
 
+  /** An immediate search outside the per-tick budget (for rare player commands). */
+  findNow(from: number, to: number): readonly number[] | null {
+    this.stats.searches++;
+    return this.pathfinder.findPath(from, to);
+  }
+
   /** Drop all cached paths (e.g. after movement costs change everywhere). */
   invalidate(): void {
     this.cache.clear();

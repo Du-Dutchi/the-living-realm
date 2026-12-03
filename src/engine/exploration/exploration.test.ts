@@ -18,6 +18,7 @@ function env(width: number, height: number, explored: Uint8Array, changes: TileC
 function setPolicyNow(sim: Simulation, id: 'exploration', value: number): void {
   sim.setPolicy(id, value);
   Object.assign(sim.state.policies.effective, targetMultipliers(sim.state.policies.values));
+  for (const s of sim.state.settlements) Object.assign(s.policy.effective, targetMultipliers(s.policy.values));
 }
 
 function hall(sim: Simulation) {

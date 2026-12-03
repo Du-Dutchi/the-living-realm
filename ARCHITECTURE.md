@@ -258,6 +258,20 @@ Queries added: `getStatusReport`, `getProgressReport`, `getAdvice`, `getChronicl
 - `WorldScene` keeps a remembered copy of terrain, resources and paths, and a three-state fog layer: opaque for unexplored, translucent for out of sight, none for visible. Each sync reads `tileChangesSince(cursor)` and refreshes only those tiles. Terrain, resources and paths are updated only while a tile is visible, which is how remembered land keeps its last-seen look.
 - The suitability overlay is a canvas texture, one pixel per tile, scaled by the tile size, between the season tint and the fog. `getSuitability()` is cached by explored count; the scene repaints it at most every 1.5 s while shown.
 
+## Settlement expansion (Phase 9)
+
+**Per-settlement state.** A `Settlement` carries its `status` (`'expedition' | 'established'`), its own `metrics` (`MetricsState`), its `policy` (realm values with `policyOverrides` applied, and its own eased effective weights) and its overrides. `policyOf(state, id)` is what the AI, the task planner and the settlement planner read; `PolicySystem` re-syncs and eases every settlement each tick. `planning.local[id]` keeps each settlement's latest assessment. Systems that run a settlement's daily life (planner, tasks, population, metrics, advisors, chronicle shortages) skip settlements that are still expeditions.
+
+**`expansion/index.ts`:**
+- `evaluateExpansion(state, services, scores, designated, tick)` chooses the hall site (`chooseColonySite`, best suitability minus distance within `SITE_SEARCH_RADIUS`, on charted land where the 3×3 footprint fits), finds the source settlement (nearest established), searches the route once with `PathService.findNow`, and returns every requirement with its numbers, the risks and an estimate of days on the road.
+- `launchExpedition` creates the expedition settlement, moves supplies with `consumeGoods`/`depositGoods`, moves whole households (`chooseColonists`), and starts each settler's `journey`.
+- `ExpansionSystem` (after `PopulationSystem`) raises the hall when the settlers' work reaches `HALL_WORK` (`establishColony`: footprint, door, drinking places via `extendDrinkingSpots`, a founding survey, chronicle), loses expeditions with nobody left, and runs `migrate` every `MIGRATION.INTERVAL_DAYS`.
+- `summariseSettlement`, `describeColony` and `specialisation` feed the Settlements panel.
+
+**Journeys** (`citizen.journey`, action kind `'journey'`): the AI ignores travellers (`thinkFor` returns at once). `stepJourney` in `citizens/actions.ts` handles eating (colonists from their settlement's carried stores, migrants from rations), drinking, camping, walking (the usual `moveTowardTarget`), hazards on each new tile, arrival, and labour on the hall. Migrants change settlement and household on arrival (`completeJourney`).
+
+**UI.** `viewedSettlementId` (store) selects the settlement the snapshot and the reports describe; the driver passes it to `getSnapshot`. `designating` and `proposal` drive the site-picking click in `WorldScene` and the `ExpansionDialog`. `WorldScene` keeps a label per settlement and draws expedition and proposal markers, synced every 0.5 s.
+
 ## Key decisions
 
 1. **Headless engine enforced by the compiler.** `tsconfig.engine.json` compiles `src/engine` with only the ES library — any DOM/Node/Phaser reference fails `npm run typecheck`. This keeps the path to a Web Worker open.
@@ -296,6 +310,8 @@ Queries added: `getStatusReport`, `getProgressReport`, `getAdvice`, `getChronicl
 34. **Features are precomputed, discoveries are not.** The world's valleys, forests and sites are labelled once at creation (static data), but only become known as people see them. Discovery is then cheap per explored tile, and features can be named consistently.
 35. **Knowledge travels with people.** A scout's findings are pending until they return and are lost if they die, so exploration has real risk and the settlement only knows what someone has brought home.
 36. **Suitability judges known land only.** The model masks unexplored tiles out of its integral images, so the overlay never leaks what lies under the fog.
+37. **An expedition is a settlement from the moment it sets out.** Its stockpile is the carried stores and its citizens already belong to it, so eating, death, the ledger and the chronicle need no special case; only systems that run a settlement's daily life wait for the hall.
+38. **Inherit by syncing, not by lookup.** Each settlement holds a full local copy of the policy values (realm values with overrides applied). Every consumer reads one `PolicyState` the same way; the realm stays the source of truth for inherited values.
 
 ## Known limitations
 

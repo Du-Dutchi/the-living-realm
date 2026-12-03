@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { PolicyId, SimSnapshot, TilePoint } from '../engine';
 
 /** The management panels, in dock order. */
-export const PANEL_IDS = ['government', 'settlement', 'population', 'resources', 'economy', 'technology', 'map', 'chronicle'] as const;
+export const PANEL_IDS = ['government', 'settlement', 'settlements', 'population', 'resources', 'economy', 'technology', 'map', 'chronicle'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 /**
@@ -27,6 +27,12 @@ export interface GameStore {
   councilOpen: boolean;
   /** Whether the settlement suitability overlay is drawn over the map. */
   suitabilityOverlay: boolean;
+  /** Settlement whose figures the panels show (null = the capital). */
+  viewedSettlementId: number | null;
+  /** Waiting for the player to click where a new settlement should go. */
+  designating: boolean;
+  /** Point the player chose for a new settlement (the council's judgement is shown for it). */
+  proposal: TilePoint | null;
   setSnapshot: (snapshot: SimSnapshot) => void;
   setOverloaded: (overloaded: boolean) => void;
   setHoveredTile: (tile: TilePoint | null) => void;
@@ -38,6 +44,10 @@ export interface GameStore {
   showPolicy: (id: PolicyId) => void;
   toggleCouncil: () => void;
   toggleSuitability: () => void;
+  setViewedSettlement: (id: number | null) => void;
+  /** Starts (or cancels) choosing a place for a new settlement; the suitability overlay comes on to help. */
+  setDesignating: (on: boolean) => void;
+  setProposal: (point: TilePoint | null) => void;
 }
 
 export const useGameStore = create<GameStore>()((set) => ({
@@ -49,6 +59,9 @@ export const useGameStore = create<GameStore>()((set) => ({
   focusPolicy: null,
   councilOpen: true,
   suitabilityOverlay: false,
+  viewedSettlementId: null,
+  designating: false,
+  proposal: null,
   setSnapshot: (snapshot) => set({ snapshot }),
   setOverloaded: (overloaded) => set({ overloaded }),
   setHoveredTile: (hoveredTile) => set({ hoveredTile }),
@@ -58,4 +71,12 @@ export const useGameStore = create<GameStore>()((set) => ({
   showPolicy: (focusPolicy) => set({ activePanel: 'government', focusPolicy }),
   toggleCouncil: () => set((s) => ({ councilOpen: !s.councilOpen })),
   toggleSuitability: () => set((s) => ({ suitabilityOverlay: !s.suitabilityOverlay })),
+  setViewedSettlement: (viewedSettlementId) => set({ viewedSettlementId }),
+  setDesignating: (designating) => set((s) => ({ designating, proposal: designating ? null : s.proposal, suitabilityOverlay: designating || s.suitabilityOverlay })),
+  setProposal: (proposal) => set({ proposal, designating: false }),
 }));
+
+/** The settlement the panels describe, for Simulation queries (undefined = the capital). */
+export function viewedSettlement(): number | undefined {
+  return useGameStore.getState().viewedSettlementId ?? undefined;
+}

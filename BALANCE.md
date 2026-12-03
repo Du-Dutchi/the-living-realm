@@ -530,7 +530,24 @@ Tuning history:
 - Duplicate feature names: unique naming with a wider name pool and qualifiers (Upper, Little, West…); mineral `MIN_SIZE` 4.
 - Two scouts out of twelve settlers delayed the workshop by ~5 days; `POP_PER_SCOUT` 10 added.
 
+## Expansion (Phase 9)
+
+`EXPANSION` sets the founding requirements and the dangers of the road; `MIGRATION` sets how readily households move. Soak (200 days, a new settlement approved whenever every requirement was met at a known site):
+
+| Seed | Expeditions (day) | Founded / lost | Settlements at day 200 (people) | Households moved | Cost |
+|---|---|---|---|---|---|
+| riverlands | none: no stone known within reach of either site | 0 / 0 | Wilton 67 | 0 | ~320 µs/tick |
+| highmoor | 80, 175, 180 | 3 / 0 | Oakwick 41, Ashfield 26, Aldton 9, Stanmere 7 | 1 | ~340 µs/tick |
+| ashford | 55 | 1 / 0 | Wilmere 63, Marham 48 | 2 | ~450 µs/tick |
+
+Tuning history:
+- A colony without stone in reach sat at 7 people for 140 days: stone-needing plans filled both project slots and houses never came. Fixes: the planner skips plans whose materials can't be had, "known within reach" uses the gathering circle, and founding requires `MIN_LOCAL_TIMBER` 20 and `MIN_LOCAL_STONE` 4.
+- The task planner pruned gathering tasks across settlements (a bug), starving the new settlement of work; fixed.
+- A household moved to a new settlement and straight back six days later; `STAY_DAYS` 40 and `SETTLING_DAYS` 20 added. Migration towards the capital fell from 9 households to 2 on ashford.
+- Specialisation read "Timber town" almost everywhere (forest is common); land weights now fertile × 2.5, timber × 0.6, stone × 8, plus yesterday's output shares.
+
 ## Change log
+- 2026-12-03 — Phase 9 (expansion): `EXPANSION` and `MIGRATION` added.
 - 2026-12-03 — Phase 8 (exploration): `EXPLORATION`, `DISCOVERY` and `SUITABILITY` added; Exploration policy (multipliers now over 5 available policies); `AI.EXPLORE_*`, `VISION_RADIUS`, `SCOUT_VISION_RADIUS` and `STARTING_REVEAL_RADIUS` removed.
 - 2026-12-03 — Phase 7 (interface): `CHRONICLE` and `ADVISORS` constants added.
 - 2026-12-02 — Phase 6 (survival): `POPULATION`, `EMIGRATION`, `CLIMATE`, `WELLBEING`, `FUEL`, `FOOD`, `METRICS` added; firewood good and gather category; `IMMIGRATION` reworked (households, stability and heating gates); `PLANNING.SPARE_BEDS` → `SPARE_HOUSES`, `WELL_REACH` added, `FARM_FEEDS` 6 → 5; `FARM_SEASON` winter 0.4 → 0.25; `AI.STAMINA_THIRST_LIMIT` and `AI.SURVIVAL_RANK` added. Tuning history in the Phase 6 table above.

@@ -23,7 +23,7 @@ import {
 } from '../infrastructure';
 import { Pathfinder } from '../pathfinding';
 import { assessNeeds, chooseSite, createSiteContext, evaluateSite, projectLimit, rectGap } from '../planning';
-import { setPolicyValue, targetMultipliers } from '../policies';
+import { setPolicyValue, targetMultipliers, syncLocalPolicy } from '../policies';
 import { ResourceType } from '../resources';
 import { TERRAIN_INFO, type Terrain } from '../world/terrain';
 import { reserveSite } from './index';
@@ -45,6 +45,10 @@ function needOf(sim: Simulation, type: BuildingType) {
 function setPolicies(sim: Simulation, values: Partial<Record<Parameters<typeof setPolicyValue>[1], number>>): void {
   for (const [id, v] of Object.entries(values)) setPolicyValue(sim.state.policies, id as Parameters<typeof setPolicyValue>[1], v);
   Object.assign(sim.state.policies.effective, targetMultipliers(sim.state.policies.values));
+  for (const s of sim.state.settlements) {
+    syncLocalPolicy(sim.state.policies, s.policy, s.policyOverrides);
+    Object.assign(s.policy.effective, targetMultipliers(s.policy.values));
+  }
 }
 
 function plan(sim: Simulation, type: BuildingType): Building {

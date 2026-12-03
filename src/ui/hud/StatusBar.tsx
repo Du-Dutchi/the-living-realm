@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { GoodStatus, StatusReport } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
-import { useGameStore } from '../../state/gameStore';
+import { useGameStore, viewedSettlement } from '../../state/gameStore';
 import { Icon, SEASON_ICONS, type IconName } from '../icons';
 import { Tip } from '../Tooltip';
 
@@ -87,7 +87,7 @@ export function StatusBar() {
   const session = useGameSession();
   const snapshot = useGameStore((s) => s.snapshot);
   if (!snapshot) return null;
-  const r: StatusReport = session.simulation.getStatusReport();
+  const r: StatusReport = session.simulation.getStatusReport(viewedSettlement());
   const good = (g: string): GoodStatus | undefined => r.goods.find((x) => x.good === g);
   const food = good('food');
   const wood = good('wood');
@@ -99,7 +99,32 @@ export function StatusBar() {
   return (
     <header className="status-bar panel" aria-label="Settlement status">
       <div className="status-bar__identity">
-        <span className="status-bar__name">{r.settlementName}</span>
+        {snapshot.settlements.length > 1 ? (
+          <span className="settlement-switch">
+            <button type="button" className="btn btn--small btn--quiet" onClick={() => session.cycleSettlement(-1)} title="Previous settlement ([)" aria-label="Previous settlement">
+              ‹
+            </button>
+            <select
+              className="status-bar__name settlement-switch__select"
+              value={snapshot.settlementId}
+              onChange={(e) => session.viewSettlement(Number(e.currentTarget.value))}
+              aria-label="Settlement shown"
+              title="Settlement the panels describe ([ and ] step between them)"
+            >
+              {snapshot.settlements.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                  {s.status === 'expedition' ? ' (on the road)' : ''}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="btn btn--small btn--quiet" onClick={() => session.cycleSettlement(1)} title="Next settlement (])" aria-label="Next settlement">
+              ›
+            </button>
+          </span>
+        ) : (
+          <span className="status-bar__name">{r.settlementName}</span>
+        )}
         <Tip
           className="age-badge"
           content={() => (

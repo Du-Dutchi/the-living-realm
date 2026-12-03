@@ -27,12 +27,14 @@ export interface PlanningState {
   projectLimit: number;
   /** Recent decisions, newest first. */
   readonly log: PlanningLogEntry[];
+  /** Each settlement's latest assessment (needs and project limit above are the capital's). */
+  readonly local: Record<number, { needs: DevelopmentNeed[]; projectLimit: number }>;
 }
 
 export const PLANNING_LOG_SIZE = 20;
 
 export function createPlanningState(): PlanningState {
-  return { needs: [], lastAssessedTick: -1, projectLimit: 0, log: [] };
+  return { needs: [], lastAssessedTick: -1, projectLimit: 0, log: [], local: {} };
 }
 
 export function logPlanning(state: PlanningState, tick: number, message: string): void {

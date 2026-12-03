@@ -147,6 +147,7 @@ export type ActionKind =
   | 'socialise'
   | 'rest'
   | 'explore'
+  | 'journey'
   | 'idle';
 
 /**
@@ -246,6 +247,20 @@ export interface Expedition {
   /** Tiles charted on this expedition. */
   charted: number;
 }
+/** A journey to another settlement: founding a new one, or moving house. */
+export interface Journey {
+  readonly kind: 'colonise' | 'migrate';
+  readonly fromSettlementId: number;
+  readonly toSettlementId: number;
+  readonly startedTick: number;
+  /** Resting in camp for the night. */
+  camping: boolean;
+  /** Draughts left in the waterskin. */
+  water: number;
+  /** Last tile index checked for hazards. */
+  lastTile: number;
+}
+
 export type LifeStage = 'child' | 'adult' | 'elder';
 
 export const LIFE_STAGE_LABELS: Readonly<Record<LifeStage, string>> = { child: 'Child', adult: 'Adult', elder: 'Elder' };
@@ -262,7 +277,8 @@ export interface Citizen {
   readonly birthTick: number;
   /** Age in years (updated daily from birthTick; see POPULATION.AGE_YEARS_PER_YEAR). */
   age: number;
-  readonly settlementId: number;
+  /** Settlement the citizen belongs to (changes when they found or move to another). */
+  settlementId: number;
   /** Household the citizen belongs to. */
   householdId: number | null;
   /** Building the citizen lives and rests in (shared by the household), or null if homeless. */
@@ -293,6 +309,8 @@ export interface Citizen {
   supplies: number;
   /** The scouting expedition the citizen is on, if any. */
   expedition: Expedition | null;
+  /** Travelling to found or join another settlement. */
+  journey: Journey | null;
 
   /** Base walking speed, tiles per second. */
   readonly speed: number;

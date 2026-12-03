@@ -15,6 +15,8 @@ export class SimulationDriver {
   constructor(
     private readonly simulation: Simulation,
     private readonly publish: (snapshot: SimSnapshot) => void,
+    /** The settlement the player is looking at (its figures fill the snapshot). */
+    private readonly viewed: () => number | null = () => null,
     private readonly publishIntervalMs = 200,
   ) {}
 
@@ -33,7 +35,7 @@ export class SimulationDriver {
   /** Push a snapshot immediately (e.g. right after a control change). */
   publishNow(): void {
     this.lastPublishTime = performance.now();
-    this.publish(this.simulation.getSnapshot());
+    this.publish(this.simulation.getSnapshot(this.viewed() ?? undefined));
   }
 
   private readonly frame = (now: number): void => {

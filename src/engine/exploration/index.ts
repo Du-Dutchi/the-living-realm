@@ -18,7 +18,7 @@ import type { Citizen } from '../citizens/types';
 import { chronicle } from '../chronicle';
 import { EXPLORATION } from '../config/balance';
 import type { SimSystem, SimulationState, SimServices, TickContext } from '../core/types';
-import { labourWeight } from '../policies';
+import { labourWeight, policyOf } from '../policies';
 import { postJob, type WorkTask } from '../tasks';
 import type { TilePoint } from '../world/WorldMap';
 import {
@@ -200,7 +200,7 @@ export class ExplorationSystem implements SimSystem {
     const settlement = state.settlements[0];
     const hall = state.buildings.find((b) => b.id === settlement?.storageBuildingId);
     if (!settlement || !hall?.access) return;
-    const limit = expeditionSeason(tick) ? expeditionLimit(labourWeight(state.policies, 'exploration'), state.citizens.filter((c) => c.settlementId === settlement.id).length) : 0;
+    const limit = expeditionSeason(tick) ? expeditionLimit(labourWeight(policyOf(state, settlement.id), 'exploration'), state.citizens.filter((c) => c.settlementId === settlement.id).length) : 0;
     const mine = state.board.tasks.filter((t): t is Extract<WorkTask, { kind: 'scout' }> => t.kind === 'scout');
     // Withdraw open tasks beyond the limit (e.g. winter, or the policy lowered).
     let excess = mine.length - limit;

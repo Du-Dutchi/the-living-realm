@@ -14,6 +14,7 @@ import { POLICY_IDS, targetMultipliers, type PolicyId } from '../policies';
 function setPolicyNow(sim: Simulation, id: PolicyId, value: number): void {
   sim.setPolicy(id, value);
   Object.assign(sim.state.policies.effective, targetMultipliers(sim.state.policies.values));
+  for (const s of sim.state.settlements) Object.assign(s.policy.effective, targetMultipliers(s.policy.values));
 }
 
 const DAY = 200;

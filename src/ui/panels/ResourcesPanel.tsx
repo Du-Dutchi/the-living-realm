@@ -1,6 +1,6 @@
 import type { GoodStatus } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
-import { useGameStore } from '../../state/gameStore';
+import { useGameStore, viewedSettlement } from '../../state/gameStore';
 import { Icon, type IconName } from '../icons';
 import { Tip } from '../Tooltip';
 import { HistoryChart } from './SettlementPanel';
@@ -54,8 +54,8 @@ function Row({ g }: { g: GoodStatus }) {
 export function ResourcesPanel() {
   const session = useGameSession();
   useGameStore((s) => s.snapshot?.tick);
-  const status = session.simulation.getStatusReport();
-  const history = session.simulation.getSettlementReport().history;
+  const status = session.simulation.getStatusReport(viewedSettlement());
+  const history = session.simulation.getSettlementReport(viewedSettlement()).history;
   return (
     <div className="resources">
       <section className="section">

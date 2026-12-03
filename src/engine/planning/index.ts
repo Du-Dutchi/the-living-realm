@@ -17,10 +17,12 @@
  * concurrent work, and only one project is started per pass.
  */
 import { BUILDING_DEFS, BuildingStage, createBuilding } from '../buildings';
-import { PLANNING, TIME } from '../config/balance';
-import type { SimSystem, TickContext } from '../core/types';
-import { assignHousing } from '../economy';
-import { PolicyId, type PolicyState } from '../policies';
+import { PLANNING, TASKS, TIME } from '../config/balance';
+import type { SimSystem, SimulationState, TickContext } from '../core/types';
+import { assignHousing, availableGood } from '../economy';
+import { ResourceType, type Good } from '../resources';
+import type { BuildingType } from '../config/buildings';
+import { PolicyId, policyOf, type PolicyState } from '../policies';
 import { activeProjects, assessNeeds } from './needs';
 import { chooseSite, createSiteContext } from './sites';
 import { logPlanning, type DevelopmentNeed } from './state';
@@ -47,20 +49,60 @@ export function prioritise(policies: PolicyState, needs: ReturnType<typeof asses
     .sort((a, b) => b.priority - a.priority || (a.type < b.type ? -1 : 1));
 }
 
+/** Where each building material comes from, for materials gathered from the land. */
+const SOURCE: Partial<Record<Good, ResourceType>> = { wood: ResourceType.Timber, stone: ResourceType.Stone };
+
+/** Known, unexhausted deposits of a resource within the settlement's working radius. */
+export function knownResourceNearby(state: SimulationState, settlementId: number, type: ResourceType): number {
+  const { world, explored } = state;
+  const hall = state.buildings.find((b) => b.id === state.settlements.find((s) => s.id === settlementId)?.storageBuildingId)?.access;
+  if (!hall) return 0;
+  const r = TASKS.WORK_RADIUS;
+  let n = 0;
+  for (let y = Math.max(0, hall.y - r); y <= Math.min(world.height - 1, hall.y + r); y++) {
+    for (let x = Math.max(0, hall.x - r); x <= Math.min(world.width - 1, hall.x + r); x++) {
+      // The same circle the task planner gathers within.
+      if ((x - hall.x) ** 2 + (y - hall.y) ** 2 > r * r) continue;
+      const t = y * world.width + x;
+      if (explored[t] === 1 && world.resource[t] === type && (world.resourceAmount[t] as number) > 0) n++;
+    }
+  }
+  return n;
+}
+
+/**
+ * A material the building needs that the settlement neither has in store nor
+ * knows where to gather (a new settlement far from stone, say), or null. Such
+ * plans would only sit waiting and hold up the houses behind them.
+ */
+export function unobtainableMaterial(state: SimulationState, settlementId: number, type: BuildingType): Good | null {
+  const cost = BUILDING_DEFS[type].cost as Partial<Record<Good, number>>;
+  for (const [good, amount] of Object.entries(cost) as [Good, number][]) {
+    if (!amount || availableGood(state, settlementId, good) >= amount) continue;
+    const source = SOURCE[good];
+    if (source !== undefined && knownResourceNearby(state, settlementId, source) === 0) return good;
+  }
+  return null;
+}
+
 export class SettlementPlannerSystem implements SimSystem {
   readonly id = 'planning.settlement';
 
   update(ctx: TickContext): void {
     const { state, tick } = ctx;
-    if (tick % TIME.TICKS_PER_DAY === 50) for (const s of state.settlements) assignHousing(state, s.id);
+    if (tick % TIME.TICKS_PER_DAY === 50) for (const s of state.settlements) if (s.status === 'established') assignHousing(state, s.id);
     if (tick % PLANNING.INTERVAL_TICKS !== 0 || tick === 0) return;
 
     for (const settlement of state.settlements) {
-      const needs = prioritise(state.policies, assessNeeds(state, settlement.id, ctx.services.analysis, tick));
-      const limit = projectLimit(state.policies.effective[PolicyId.HousingConstruction]);
+      if (settlement.status !== 'established') continue;
+      const policy = policyOf(state, settlement.id);
+      const needs = prioritise(policy, assessNeeds(state, settlement.id, ctx.services.analysis, tick));
+      const limit = projectLimit(policy.effective[PolicyId.HousingConstruction]);
       const active = activeProjects(state.buildings, settlement.id).length;
+      const capital = settlement === state.settlements[0];
+      const where = state.settlements.length > 1 ? `${settlement.name}: ` : '';
       state.planning.lastAssessedTick = tick;
-      state.planning.projectLimit = limit;
+      if (capital) state.planning.projectLimit = limit;
 
       const result: DevelopmentNeed[] = [];
       let projects = active;
@@ -81,6 +123,11 @@ export class SettlementPlannerSystem implements SimSystem {
         }
         if (need.priority < PLANNING.MIN_PRIORITY) {
           result.push({ ...need, blocked: 'Low priority under current policy' });
+          continue;
+        }
+        const missing = unobtainableMaterial(state, settlement.id, need.type);
+        if (missing) {
+          result.push({ ...need, blocked: `No ${missing === 'wood' ? 'timber' : missing} in store or known nearby` });
           continue;
         }
         siteContext ??= createSiteContext(state, ctx.services.analysis, settlement.id);
@@ -105,10 +152,11 @@ export class SettlementPlannerSystem implements SimSystem {
         projects++;
         result.push(need);
         const name = BUILDING_DEFS[need.type].name;
-        logPlanning(state.planning, tick, `Planned ${name.toLowerCase()} at ${site.centre.x}, ${site.centre.y}: ${need.reason}`);
+        logPlanning(state.planning, tick, `${where}Planned ${name.toLowerCase()} at ${site.centre.x}, ${site.centre.y}: ${need.reason}`);
         ctx.emit('buildingPlanned', { id: building.id, type: building.type, x: site.centre.x, y: site.centre.y, reason: need.reason });
       }
-      state.planning.needs = result;
+      if (capital) state.planning.needs = result;
+      state.planning.local[settlement.id] = { needs: result, projectLimit: limit };
     }
   }
 }

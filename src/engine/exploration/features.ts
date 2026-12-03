@@ -412,7 +412,7 @@ export function describeDiscovery(x: Discovery): string {
     case 'mountain_pass':
       return 'A way through the mountains.';
     case 'settlement_site':
-      return `A promising place for a new settlement (suitability ${x.detail}/100). New settlements arrive in a later phase.`;
+      return `A promising place for a new settlement (suitability ${x.detail}/100). Plan a settlement there from the Settlements panel (L).`;
   }
 }
 

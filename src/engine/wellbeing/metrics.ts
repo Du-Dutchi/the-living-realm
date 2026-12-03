@@ -184,7 +184,8 @@ export function computeMetrics(state: SimulationState, settlementId: number, inp
   const publicHealth = pop === 0 ? 1 : clamp01((avg((c) => c.health) / 100) * (1 - 0.5 * (sick / pop)) * (0.7 + 0.3 * waterCoverage));
 
   const happiness = avg((c) => c.happiness) / 100;
-  const t = state.metrics.today;
+  const own = metricsOf(state, settlementId);
+  const t = own.today;
   const employment = t.workTicks + t.idleTicks > 0 ? t.workTicks / (t.workTicks + t.idleTicks) : 0;
   const working = stages.adult + stages.elder;
   let produced = 0;
@@ -203,7 +204,7 @@ export function computeMetrics(state: SimulationState, settlementId: number, inp
       w.water * waterCoverage);
 
   // 10-day growth rate from history.
-  const past = state.metrics.history.length >= 10 ? state.metrics.history[state.metrics.history.length - 10] : state.metrics.history[0];
+  const past = own.history.length >= 10 ? own.history[own.history.length - 10] : own.history[0];
   const growthRate = past && past.population > 0 ? ((pop - past.population) / past.population / Math.max(1, day - past.day)) * 100 : 0;
 
   const households = state.households.filter((h) => h.settlementId === settlementId).length;
@@ -263,34 +264,45 @@ export class MetricsSystem implements SimSystem {
 
   update(ctx: TickContext): void {
     const { state, tick } = ctx;
-    const m = state.metrics;
     for (const c of state.citizens) {
       if (stageOf(c) === 'child') continue;
+      const m = metricsOf(state, c.settlementId);
       const kind = c.action.kind;
       if (kind === 'idle' || c.action.phase === 'done') m.today.idleTicks++;
       else if (WORK_ACTIVITIES.has(c.activity) || kind === 'work' || kind === 'haul' || kind === 'build' || kind === 'operate') m.today.workTicks++;
     }
     if (tick % TIME.TICKS_PER_DAY !== 0 || tick === 0) return;
-    const settlement = state.settlements[0];
-    if (!settlement) return;
     const day = Math.floor(tick / TIME.TICKS_PER_DAY);
-    const metrics = computeMetrics(state, settlement.id, { waterCapacity: this.waterCapacity(state, settlement.id) }, day);
-    m.latest = metrics;
-    m.history.push({
-      day,
-      population: metrics.population,
-      stability: metrics.stability,
-      food: Math.round(settlement.stockpile.food),
-      firewood: Math.round(settlement.stockpile.firewood),
-      foodProduced: Math.round(settlement.ledger.yesterday?.produced.food ?? 0),
-      foodEaten: Math.round((settlement.ledger.yesterday?.consumed.food ?? 0) - (settlement.ledger.yesterday?.spoiled.food ?? 0)),
-    });
-    if (m.history.length > METRICS.HISTORY_DAYS) m.history.splice(0, m.history.length - METRICS.HISTORY_DAYS);
-    m.today = emptyCounters();
+    for (const settlement of state.settlements) {
+      const m = settlement.metrics;
+      if (settlement.status !== 'established') {
+        m.today = emptyCounters();
+        continue;
+      }
+      const metrics = computeMetrics(state, settlement.id, { waterCapacity: this.waterCapacity(state, settlement.id) }, day);
+      m.latest = metrics;
+      m.history.push({
+        day,
+        population: metrics.population,
+        stability: metrics.stability,
+        food: Math.round(settlement.stockpile.food),
+        firewood: Math.round(settlement.stockpile.firewood),
+        foodProduced: Math.round(settlement.ledger.yesterday?.produced.food ?? 0),
+        foodEaten: Math.round((settlement.ledger.yesterday?.consumed.food ?? 0) - (settlement.ledger.yesterday?.spoiled.food ?? 0)),
+      });
+      if (m.history.length > METRICS.HISTORY_DAYS) m.history.splice(0, m.history.length - METRICS.HISTORY_DAYS);
+      m.today = emptyCounters();
+    }
   }
 }
 
+/** A settlement's metrics (a detached empty record for an unknown id). */
+export function metricsOf(state: Pick<SimulationState, 'settlements'>, settlementId: number): MetricsState {
+  return state.settlements.find((s) => s.id === settlementId)?.metrics ?? DETACHED;
+}
+const DETACHED = createMetricsState();
+
 /** Stability before the first daily reading: assume a calm founding. */
-export function currentStability(state: SimulationState): number {
-  return state.metrics.latest?.stability ?? 70;
+export function currentStability(state: Pick<SimulationState, 'settlements'>, settlementId: number): number {
+  return metricsOf(state, settlementId).latest?.stability ?? 70;
 }

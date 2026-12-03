@@ -26,6 +26,7 @@ import {
   createRegionGrid,
   describeDiscovery,
   exploredFraction,
+  returnFromExpedition,
   surveyAround,
   tileVisibility,
   type Discovery,
@@ -52,13 +53,29 @@ import {
   createPolicyState,
   isPolicyId,
   isPresetId,
+  createLocalPolicy,
+  setPolicyOverride,
+  syncLocalPolicy,
   setPolicyValue,
   type PolicyId,
   type PresetId,
 } from '../policies';
-import { LedgerSystem, foundSettlement } from '../settlements';
+import { LedgerSystem, foundSettlement, type Settlement } from '../settlements';
 import { TaskPlannerSystem, createTaskBoard } from '../tasks';
 import { findStartSite } from '../world/StartSite';
+import {
+  ExpansionSystem,
+  createExpansionState,
+  describeColony,
+  evaluateExpansion,
+  launchExpedition,
+  summariseSettlement,
+  type ColonyView,
+  type ExpansionEvaluation,
+  type SettlementSummary,
+} from '../expansion';
+import { abandonAction } from '../citizens/actions';
+import { findDrinkingSpots, nearestSourceField } from '../world/drinking';
 import { generateWorld } from '../world/WorldGenerator';
 import { distanceField } from '../world/grid';
 import { TERRAIN_INFO, type Terrain } from '../world/terrain';
@@ -72,42 +89,6 @@ import type { SimEvents, SimServices, SimSnapshot, SimSystem, SimulationState, T
 
 export interface SimulationOptions {
   seed: number | string;
-}
-
-/** Walkable land beside fresh water within reach of the settlement: natural drinking places. */
-function findDrinkingSpots(world: import('../world/WorldMap').WorldMap, freshWaterDistance: Uint16Array, centre: { x: number; y: number }): number[] {
-  const spots: number[] = [];
-  const r = 48;
-  for (let y = Math.max(0, centre.y - r); y <= Math.min(world.height - 1, centre.y + r); y++) {
-    for (let x = Math.max(0, centre.x - r); x <= Math.min(world.width - 1, centre.x + r); x++) {
-      const i = y * world.width + x;
-      const info = TERRAIN_INFO[world.terrain[i] as Terrain];
-      if (info.walkable && !info.isWater && freshWaterDistance[i] === 1) spots.push(i);
-    }
-  }
-  return spots;
-}
-
-/** Multi-source BFS: for each tile, the index of the nearest source tile (4-neighbour steps), or −1. */
-function nearestSourceField(width: number, height: number, sources: readonly number[]): Int32Array {
-  const nearest = new Int32Array(width * height).fill(-1);
-  const queue = new Int32Array(width * height);
-  let tail = 0;
-  for (const s of sources) {
-    nearest[s] = s;
-    queue[tail++] = s;
-  }
-  for (let head = 0; head < tail; head++) {
-    const i = queue[head] as number;
-    const x = i % width;
-    const y = (i - x) / width;
-    const src = nearest[i] as number;
-    if (x > 0 && nearest[i - 1] === -1) (nearest[i - 1] = src), (queue[tail++] = i - 1);
-    if (x < width - 1 && nearest[i + 1] === -1) (nearest[i + 1] = src), (queue[tail++] = i + 1);
-    if (y > 0 && nearest[i - width] === -1) (nearest[i - width] = src), (queue[tail++] = i - width);
-    if (y < height - 1 && nearest[i + width] === -1) (nearest[i + width] = src), (queue[tail++] = i + width);
-  }
-  return nearest;
 }
 
 export interface CitizenSummary {
@@ -209,7 +190,6 @@ export class Simulation {
       occupancy,
       citizens: [],
       households: [],
-      metrics: createMetricsState(),
       chronicle: createChronicleState(),
       advisors: createAdvisorState(),
       board: createTaskBoard(),
@@ -220,6 +200,7 @@ export class Simulation {
       exploration: createExplorationState(),
       changes: new TileChangeLog(),
       planning: createPlanningState(),
+      expansion: createExpansionState(),
       mapRevision: 0,
       nextEntityId: 1,
     };
@@ -236,7 +217,10 @@ export class Simulation {
     };
 
     // ── Founding ────────────────────────────────────────────────────────
-    const capital = foundSettlement(this.state.nextEntityId++, startSite.location, this.rng);
+    const capital = foundSettlement(this.state.nextEntityId++, startSite.location, this.rng, 0, {
+      metrics: createMetricsState(),
+      policy: createLocalPolicy(this.state.policies),
+    });
     this.state.settlements.push(capital);
     const hall = placeBuilding(occupancy, world.width, world.height, {
       id: this.state.nextEntityId++,
@@ -296,6 +280,7 @@ export class Simulation {
       new FootpathSystem(),
       new ClimateSystem(),
       new PopulationSystem(),
+      new ExpansionSystem(),
       new LedgerSystem(),
       new MetricsSystem((state, id) => waterCapacity(state, id, this.services.analysis)),
       new ChronicleSystem(),
@@ -361,6 +346,7 @@ export class Simulation {
   setPolicy(id: PolicyId, value: number): void {
     if (!isPolicyId(id)) throw new Error(`Unknown policy: ${String(id)}`);
     setPolicyValue(this.state.policies, id, value);
+    this.syncLocalPolicies();
     this.events.emit('policyChanged', this.clonePolicies());
   }
 
@@ -368,13 +354,70 @@ export class Simulation {
   applyPolicyPreset(id: PresetId): void {
     if (!isPresetId(id)) throw new Error(`Unknown preset: ${String(id)}`);
     applyPreset(this.state.policies, id);
+    this.syncLocalPolicies();
     this.events.emit('policyChanged', this.clonePolicies());
+  }
+
+  /**
+   * A settlement's own value for one policy, overriding the realm's; null
+   * returns it to the realm's value.
+   */
+  setSettlementPolicy(settlementId: number, id: PolicyId, value: number | null): void {
+    if (!isPolicyId(id)) throw new Error(`Unknown policy: ${String(id)}`);
+    const s = this.state.settlements.find((x) => x.id === settlementId);
+    if (!s) throw new Error(`Unknown settlement: ${settlementId}`);
+    setPolicyOverride(this.state.policies, s, id, value);
+    this.events.emit('policyChanged', this.clonePolicies());
+  }
+
+  /** Clears every local override at a settlement: it follows the realm's policies again. */
+  clearSettlementPolicies(settlementId: number): void {
+    const s = this.state.settlements.find((x) => x.id === settlementId);
+    if (!s) return;
+    for (const id of Object.keys(s.policyOverrides) as PolicyId[]) setPolicyOverride(this.state.policies, s, id, null);
+    this.events.emit('policyChanged', this.clonePolicies());
+  }
+
+  /**
+   * The council's judgement of a new settlement near (x, y): the exact site
+   * it would choose, every founding requirement, the route and its risks.
+   */
+  evaluateExpansion(x: number, y: number): ExpansionEvaluation {
+    return evaluateExpansion(this.state, this.services, this.getSuitability(), { x: Math.round(x), y: Math.round(y) }, this.clock.tick);
+  }
+
+  /**
+   * Approves an expedition to found a settlement near (x, y). Re-checks the
+   * requirements; returns the evaluation and the new settlement's id (null if
+   * any requirement is unmet).
+   */
+  approveExpansion(x: number, y: number): { evaluation: ExpansionEvaluation; settlementId: number | null } {
+    const tick = this.clock.tick;
+    const evaluation = this.evaluateExpansion(x, y);
+    const ctx = this.context(tick);
+    const colony = launchExpedition(this.state, this.rng, evaluation, tick, (c) => {
+      abandonAction(c, this.state);
+      if (c.expedition) returnFromExpedition(this.state, c, tick);
+    });
+    if (colony) this.services.paths.invalidate();
+    void ctx;
+    return { evaluation, settlementId: colony?.id ?? null };
   }
 
   // ── Queries (read-only, copy-safe) ─────────────────────────────────────
 
-  getSnapshot(): SimSnapshot {
-    const settlement = this.state.settlements[0];
+  /** Every settlement compared: people, stores, wellbeing, output and specialisation. */
+  getSettlements(): SettlementSummary[] {
+    return this.state.settlements.map((s) => summariseSettlement(this.state, s));
+  }
+
+  /** Expeditions under way. */
+  getColonies(): ColonyView[] {
+    return this.state.expansion.colonies.map((c) => describeColony(this.state, c));
+  }
+
+  getSnapshot(viewedId?: number): SimSnapshot {
+    const settlement = this.settlementFor(viewedId);
     return {
       seed: this.state.seed,
       tick: this.clock.tick,
@@ -382,7 +425,14 @@ export class Simulation {
       speed: this.clock.speed,
       calendar: tickToCalendar(this.clock.tick),
       population: this.state.citizens.length,
+      settlementId: settlement?.id ?? -1,
       settlementName: settlement?.name ?? 'Unnamed',
+      settlements: this.state.settlements.map((x) => ({
+        id: x.id,
+        name: x.name,
+        status: x.status,
+        population: this.state.citizens.filter((c) => c.settlementId === x.id).length,
+      })),
       stockpile: settlement ? { ...settlement.stockpile } : emptyStockpile(),
       policies: this.clonePolicies(),
       mapRevision: this.state.mapRevision,
@@ -393,7 +443,7 @@ export class Simulation {
       tileRevision: this.state.changes.cursor,
       discoveries: this.state.discoveries.list.filter((d) => d.shared).length,
       scoutsOut: this.state.citizens.filter((c) => c.expedition !== null).length,
-      metrics: this.state.metrics.latest,
+      metrics: settlement?.metrics.latest ?? null,
     };
   }
 
@@ -548,8 +598,8 @@ export class Simulation {
   }
 
   /** Status bar figures and the breakdowns its tooltips explain. */
-  getStatusReport(): StatusReport {
-    return buildStatusReport(this.state, this.services.analysis, this.clock.tick);
+  getStatusReport(settlementId?: number): StatusReport {
+    return buildStatusReport(this.state, this.services.analysis, this.clock.tick, this.settlementFor(settlementId)?.id);
   }
 
   /** Historical ages and technologies, with unlock requirements. */
@@ -558,11 +608,11 @@ export class Simulation {
   }
 
   /** Everything the settlement panel shows: metrics, history, population, climate. */
-  getSettlementReport(): SettlementReport {
-    const s = this.state.settlements[0];
+  getSettlementReport(settlementId?: number): SettlementReport {
+    const s = this.settlementFor(settlementId);
     const tick = this.clock.tick;
     const sid = s?.id ?? -1;
-    const m = this.state.metrics;
+    const m = s?.metrics ?? createMetricsState();
     return {
       metrics: m.latest,
       history: m.history.slice(),
@@ -577,14 +627,14 @@ export class Simulation {
   }
 
   /** Everything the development panel shows: needs, projects, buildings, capacities. */
-  getDevelopmentReport(): DevelopmentReport {
-    return buildDevelopmentReport(this.state, this.services.analysis, this.clock.tick);
+  getDevelopmentReport(settlementId?: number): DevelopmentReport {
+    return buildDevelopmentReport(this.state, this.services.analysis, this.clock.tick, this.settlementFor(settlementId)?.id);
   }
 
   /** Everything the policy panel shows: policies, workforce, statistics, warnings. */
-  getGovernanceReport(): GovernanceReport {
+  getGovernanceReport(settlementId?: number): GovernanceReport {
     // Projection only reads state, but evaluateOptions takes a tick context.
-    return buildGovernanceReport(this.context(this.clock.tick), this.exploredFraction());
+    return buildGovernanceReport(this.context(this.clock.tick), this.exploredFraction(), this.settlementFor(settlementId)?.id);
   }
 
   /** Inspector view of a citizen, or null if they no longer exist. */
@@ -595,6 +645,16 @@ export class Simulation {
 
   dispose(): void {
     this.events.clear();
+  }
+
+  /** Settlements follow a realm policy change at once (their weights still ease). */
+  private syncLocalPolicies(): void {
+    for (const s of this.state.settlements) syncLocalPolicy(this.state.policies, s.policy, s.policyOverrides);
+  }
+
+    /** The settlement with this id, or the capital. */
+  private settlementFor(id: number | undefined): Settlement | undefined {
+    return (id !== undefined ? this.state.settlements.find((s) => s.id === id) : undefined) ?? this.state.settlements[0];
   }
 
   private clonePolicies(): SimSnapshot['policies'] {

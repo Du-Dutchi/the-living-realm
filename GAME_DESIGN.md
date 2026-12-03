@@ -183,10 +183,21 @@ The realm begins knowing only what the founders surveyed: a few dozen tiles arou
 - **What people see.** Everyone reveals the land around them as they go about their work; scouts see further, and the hall and buildings keep their surroundings in view. Land nobody can see right now stays on the map, darkened, as it was last seen. A felled forest or a new path out there only shows when someone goes back.
 - **Expeditions.** The Exploration policy decides how much effort goes into scouting. The settlement picks the most promising unknown region (large, near, not obviously impassable) and a fit volunteer sets out with rations and a waterskin. They chart a chain of survey points, eat and drink as they go, and camp when tired. They come home when the rations run out, there's no water, it turns cold, they fall ill, or they've been away long enough. Nobody sets out in winter, and a small settlement can spare only one scout.
 - **Discoveries.** Fertile valleys, forests, rivers, lakes, coastlines, stone and iron deposits, mountain passes and promising places for a new settlement, each with a name. News found near home is known at once; a scout's findings are known only when they get back, and are lost if they don't.
-- **Suitability.** An overlay rates the *known* land for a future settlement (ground, fertile soil, water, timber, stone). It never rates what nobody has seen. Founding new settlements arrives later; for now it shows the player where expansion could go.
+- **Suitability.** An overlay rates the *known* land for a future settlement (ground, fertile soil, water, timber, stone). It never rates what nobody has seen, and shows the player where expansion could go.
 - **Council and chronicle.** The chronicle records what was found and by whom. Advisors speak up when building stalls because no stone or timber is known within reach, when farms have nowhere fertile to go, when a promising site is reported, and when exploration is neglected.
 
-## Current state (Phase 8)
+## Expansion (Phase 9)
+
+- **A real undertaking.** The player only points out roughly where a new settlement should go. The council picks the exact site and checks it against the founding requirements: people to spare, surplus food, timber and stone, a stable home settlement with its people housed, charted and suitable land with timber and stone within reach, room of its own, a walkable route, and fit weather. Every requirement is shown with its numbers, so an unmet one tells the player what to work on.
+- **The expedition.** Approving it takes supplies from the stores and sends willing households (never the old or sick). They walk with what they carry, eat from it, drink where they can and camp at night. Fords and rough ground injure people and can sweep stores away. If nobody survives, the expedition is lost. Those who arrive raise the communal hall; from then on the settlement plans, builds, gathers, grows and feeds itself like the first.
+- **Many settlements, one government.** Realm policies apply everywhere; any settlement may set its own value for a policy (a quarry town that puts gathering first, say). The player compares settlements in the Settlements panel and steps between them with [ and ]; every other panel describes the settlement in view.
+- **Specialisation and migration.** What a settlement becomes follows from its land: fertile valleys farm, forest towns fell timber, settlements near outcrops quarry. Households move, on foot, to settlements with clearly better work, housing, food and quality of life, which gradually balances the realm without any micromanagement.
+
+## Current state (Phase 9)
+
+Everything from Phase 8, plus expansion: founding requirements, expeditions, independent settlements, per-settlement policy overrides, the Settlements panel, camera navigation between settlements, and migration.
+
+## Previous state (Phase 8)
 
 Everything from Phase 7, plus exploration: three-state fog of war, the Exploration policy, scouting expeditions, named discoveries, the settlement suitability overlay, and their chronicle entries and advice.
 

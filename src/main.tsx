@@ -10,6 +10,8 @@ if (!rootElement) throw new Error('Missing #root element');
 
 // The session (simulation + driver) lives outside React's lifecycle.
 const session = createGameSession(resolveSeed());
+// Development only: the session on window for inspection and fast-forwarding from the console.
+if (import.meta.env.DEV) (window as unknown as { __realm?: typeof session }).__realm = session;
 
 createRoot(rootElement).render(
   <StrictMode>

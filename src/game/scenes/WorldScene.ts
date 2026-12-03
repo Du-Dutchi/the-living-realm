@@ -75,6 +75,10 @@ export class WorldScene extends Phaser.Scene {
   private suitabilityTexture: Phaser.Textures.CanvasTexture | null = null;
   private suitabilityImage: Phaser.GameObjects.Image | null = null;
   private sinceSuitability = Number.POSITIVE_INFINITY;
+  /** Settlement name labels by settlement id, and markers for expedition sites and the proposed site. */
+  private readonly labels = new Map<number, Phaser.GameObjects.Text>();
+  private markers: Phaser.GameObjects.Graphics | null = null;
+  private sinceLabels = Number.POSITIVE_INFINITY;
 
   constructor(
     private readonly simulation: Simulation,
@@ -94,7 +98,8 @@ export class WorldScene extends Phaser.Scene {
       .setOrigin(0, 0)
       .setDepth(25);
     this.createSuitabilityOverlay();
-    this.drawSettlementLabels();
+    this.markers = this.add.graphics().setDepth(21);
+    this.syncSettlementLabels();
     this.citizens = new CitizenRenderer(this, this.simulation);
     this.citizens.update(null);
     this.setUpCamera();
@@ -124,6 +129,11 @@ export class WorldScene extends Phaser.Scene {
       this.syncMapLayers();
     }
     this.updateSuitabilityOverlay(deltaMs);
+    this.sinceLabels += deltaMs;
+    if (this.sinceLabels >= 500) {
+      this.sinceLabels = 0;
+      this.syncSettlementLabels();
+    }
     this.buildings?.update();
     this.updateSeasonTint(deltaMs);
     this.citizens?.update(useGameStore.getState().selectedCitizenId);
@@ -305,28 +315,78 @@ export class WorldScene extends Phaser.Scene {
     tint.setFillStyle(target.colour, this.tintAlpha);
   }
 
-  private drawSettlementLabels(): void {
-    for (const s of this.simulation.state.settlements) {
-      const hall = this.simulation.state.buildings.find((b) => b.settlementId === s.id);
-      const top = hall ? hall.y * TILE_SIZE : s.center.y * TILE_SIZE;
-      this.add
-        .text((s.center.x + 0.5) * TILE_SIZE, top - 7, s.name, {
-          fontFamily: 'ui-monospace, Consolas, monospace',
-          fontSize: '11px',
-          color: COLOURS.label,
-          stroke: '#1a120a',
-          strokeThickness: 3,
-        })
-        .setOrigin(0.5, 1)
-        .setResolution(2)
-        .setDepth(20);
+  /**
+   * Keeps a name label over every settlement (an expedition's over its chosen
+   * site), and marks expedition sites and the site the player is considering.
+   */
+  private syncSettlementLabels(): void {
+    const { settlements, buildings, expansion } = this.simulation.state;
+    const seen = new Set<number>();
+    for (const s of settlements) {
+      seen.add(s.id);
+      const hall = buildings.find((b) => b.id === s.storageBuildingId);
+      const x = hall ? (hall.x + hall.width / 2) * TILE_SIZE : (s.center.x + 0.5) * TILE_SIZE;
+      const top = hall ? hall.y * TILE_SIZE : (s.center.y - 1) * TILE_SIZE;
+      const text = s.status === 'expedition' ? `${s.name} (settlers on the way)` : s.name;
+      let label = this.labels.get(s.id);
+      if (!label) {
+        label = this.add
+          .text(x, top - 7, text, {
+            fontFamily: 'ui-monospace, Consolas, monospace',
+            fontSize: '11px',
+            color: COLOURS.label,
+            stroke: '#1a120a',
+            strokeThickness: 3,
+          })
+          .setOrigin(0.5, 1)
+          .setResolution(2)
+          .setDepth(20);
+        this.labels.set(s.id, label);
+      }
+      if (label.text !== text) label.setText(text);
+      label.setPosition(x, top - 7);
+      label.setAlpha(s.status === 'expedition' ? 0.75 : 1);
     }
+    for (const [id, label] of this.labels) {
+      if (seen.has(id)) continue;
+      label.destroy();
+      this.labels.delete(id);
+    }
+    const g = this.markers;
+    if (!g) return;
+    g.clear();
+    // Expedition sites: a dashed outline of the hall to come.
+    for (const c of expansion.colonies) this.drawSiteMarker(g, c.site.x, c.site.y, 0xe8b64a);
+    const proposal = useGameStore.getState().proposal;
+    if (proposal) this.drawSiteMarker(g, proposal.x, proposal.y, 0xf2f2f2);
+  }
+
+  private drawSiteMarker(g: Phaser.GameObjects.Graphics, tx: number, ty: number, colour: number): void {
+    const x = (tx - 1) * TILE_SIZE;
+    const y = (ty - 1) * TILE_SIZE;
+    const size = 3 * TILE_SIZE;
+    g.lineStyle(2, colour, 0.9);
+    const dash = 4;
+    for (let d = 0; d < size; d += dash * 2) {
+      const len = Math.min(dash, size - d);
+      g.lineBetween(x + d, y, x + d + len, y);
+      g.lineBetween(x + d, y + size, x + d + len, y + size);
+      g.lineBetween(x, y + d, x, y + d + len);
+      g.lineBetween(x + size, y + d, x + size, y + d + len);
+    }
+    g.fillStyle(colour, 0.9);
+    g.fillRect(x + size / 2 - 1, y - 10, 2, 10);
+    g.fillTriangle(x + size / 2 + 1, y - 10, x + size / 2 + 8, y - 7, x + size / 2 + 1, y - 4);
   }
 
   // ── Camera & input ─────────────────────────────────────────────────────
 
+  /** The hall of the settlement being viewed (the capital by default). */
   private homePoint(): { x: number; y: number } {
-    const hall = this.simulation.state.buildings[0];
+    const { settlements, buildings } = this.simulation.state;
+    const viewed = useGameStore.getState().viewedSettlementId;
+    const settlement = settlements.find((s) => s.id === viewed && s.status === 'established') ?? settlements[0];
+    const hall = buildings.find((b) => b.id === settlement?.storageBuildingId) ?? buildings[0];
     const centre = hall ? buildingCentre(hall) : this.simulation.state.startSite.location;
     return { x: (centre.x + 0.5) * TILE_SIZE, y: (centre.y + 0.5) * TILE_SIZE };
   }
@@ -365,6 +425,16 @@ export class WorldScene extends Phaser.Scene {
       const controller = this.cameraController;
       if (!controller || !this.citizens || pointer.getDistance() > CLICK_SLOP_PX) return;
       const p = controller.screenToWorld(pointer.x, pointer.y);
+      const store = useGameStore.getState();
+      if (store.designating) {
+        // Choosing where a new settlement should go: the council judges the spot.
+        const { world } = this.simulation.state;
+        const tx = Math.floor(p.x / TILE_SIZE);
+        const ty = Math.floor(p.y / TILE_SIZE);
+        if (tx >= 0 && ty >= 0 && tx < world.width && ty < world.height) store.setProposal({ x: tx, y: ty });
+        this.sinceLabels = Number.POSITIVE_INFINITY;
+        return;
+      }
       const radius = PICK_RADIUS_PX / Math.max(0.5, this.cameras.main.zoom);
       useGameStore.getState().selectCitizen(this.citizens.pick(p.x, p.y, radius));
     });

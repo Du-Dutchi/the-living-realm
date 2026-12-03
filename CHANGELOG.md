@@ -4,6 +4,38 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.9.0] — 2026-12-03 — Phase 9: Settlement expansion
+
+### Added
+- **Founding new settlements.** The player points out roughly where (press N, or *Plan here* on a discovered site in the Settlements or World map panel); the council chooses the exact hall site (the best-rated, charted, buildable spot within 8 tiles) and judges it against configurable requirements (`EXPANSION`). Each requirement is shown with its numbers:
+  - a buildable site, 70 % of its surroundings charted, suitability 50+, 24 tiles from any settlement;
+  - known timber and stone within working reach (a settlement that could never build houses is refused);
+  - a walkable route of at most 140 tiles from the nearest established settlement (with an estimate of days on the road);
+  - 22+ people at home with 15 staying, and 5+ willing, healthy settlers (3+ working adults, whole households, nobody old or sick);
+  - surplus food (70 for the expedition plus 6 days kept back), 90 timber and 30 stone free, stability 55+, 4+ houses with nobody crowded into the hall;
+  - not winter, and no other expedition under way (and a 20-day pause after one is lost).
+- **Expeditions.** On approval, supplies (food, timber, stone, firewood, tools) leave the home settlement's books. The settlers become citizens of a new settlement with status *expedition*, whose stockpile is what they carry, and walk to the site. On the road they eat from the stores, drink at rivers or from waterskins, camp when worn out, and face danger: fords can injure them and sweep part of the stores away, rough ground causes falls, and hunger and cold do the rest. If every settler dies, the expedition is lost with its stores. Those who arrive raise the communal hall from the carried timber and stone; then the settlement is *established*, surveys its surroundings and develops on its own.
+- **Independent settlements.** Each settlement keeps its own population, households, stockpile, buildings, ledger, planner assessment, task board share, needs, happiness, health, stability, workforce and daily metrics and history. Specialisation emerges from local land and output: farming village, timber town, quarry town, toolmakers or a mix.
+- **Governance hierarchy.** Realm policies are inherited by every settlement. A settlement can override any policy (Government panel → *<name> only*; *Local · follow realm* to drop one, or follow the realm in everything). Overrides ease in like realm changes and are recorded in the chronicle.
+- **Migration between settlements.** Every two days a household may move to a settlement within reach whose prospects (employment, housing, food security and quality of life) are clearly better. Households that moved stay 40 days; new settlements keep their settlers for their first 20 days. Migrants carry rations and walk.
+- **Settlements panel** (L): every settlement compared (people, stability, happiness and health, food days, stores, yesterday's output, specialisation, local policies), expeditions under way (settlers alive, food carried, hall progress), known sites with *Plan here*, and realm totals.
+- **The council's judgement dialog** for a proposed site, listing every requirement, the dangers on the route, and *Send the expedition* (enabled only when everything is met).
+- **Viewing a settlement.** A switcher in the status bar and [ / ] step between settlements and move the camera there; the status bar, Settlement, Population, Resources, Economy, Development and Government views all describe the viewed settlement. H returns to its hall.
+- **Map:** live settlement labels (an expedition's label sits over its site), dashed hall outlines for expedition sites and the proposed site.
+- **Advisors** consider every established settlement (titles prefixed with its name when there are several): the realm could found a new settlement (Chancellor), and settlers on the road are short of food (Steward). The settlement-site advice now points at planning a settlement.
+- **Chronicle:** expeditions setting out, stores lost at fords, settlements founded, expeditions lost, households moving, local policy changes; shortages per settlement; realm-wide milestones.
+- 9 tests: requirements (young settlement, spacing, unexplored land, unreachable materials), exact site choice, the full expedition (supplies, settlers, households, hall, autonomous development), a lost expedition, policy inheritance and overrides, viewed-settlement reports, and migration.
+
+### Changed
+- Settlement metrics, the policy weights citizens act on, and the planner's assessment are per settlement (`settlement.metrics`, `settlement.policy`, `planning.local`); `state.metrics` is gone. Realm policy commands update every settlement at once.
+- `getSnapshot`, `getStatusReport`, `getSettlementReport`, `getDevelopmentReport` and `getGovernanceReport` take an optional settlement id (the capital by default). The snapshot adds `settlementId` and a brief list of settlements.
+- Drinking places are found around every settlement (`world/drinking.ts`).
+- The planner no longer plans a building whose materials are neither in store nor known within reach; it reports *No stone in store or known nearby* instead of letting such plans hold every project slot. "Known within reach" now uses the same circle as gathering, not a square.
+- Development-only: the session is on `window.__realm` for inspection and fast-forwarding (stripped from production builds).
+
+### Fixed
+- The task planner trimmed excess gathering tasks without regard to settlement, so one settlement's tasks counted against another's limit and a new settlement's tasks were pruned.
+
 ## [0.8.0] — 2026-12-03 — Phase 8: Exploration and fog of war
 
 ### Added

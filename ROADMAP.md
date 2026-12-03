@@ -83,19 +83,26 @@ Phases are ordered; scope inside each will be refined as we go.
 - [x] Discoveries (valleys, forests, rivers, lakes, coasts, minerals, passes, settlement sites) shared on return, lost on death
 - [x] Settlement suitability overlay over known land; chronicle and advisor integration
 
-## Phase 9 — Economy and logistics
+## Phase 9 — Settlement expansion ✅ (v0.9.0)
+- [x] Configurable founding requirements (people, surplus food, timber and stone, stability, housing, charted land, route, local materials)
+- [x] Expeditions: reserved supplies, willing households, travel with hunger, thirst, fords and rough ground; hall raised on arrival
+- [x] Independent settlements with their own stores, buildings, metrics, planner and workforce; natural specialisation
+- [x] Realm policies with per-settlement overrides; settlements comparison panel; camera navigation between settlements
+- [x] Migration between settlements by employment, housing, food and quality of life
+
+## Phase 10 — Economy and logistics
 - [ ] Per-building inventories and carting between stores (replace pooled storage)
 - [ ] Infrastructure policy builds dirt and paved roads along footpaths; bridges
 - [ ] Longer production chains (planks, flour, bread); winter fuel
 - [ ] Economy overview and treasury/taxation
 
-## Phase 10 — The wider realm
-- [ ] Expansion proposals and new settlements (from discovered sites); inter-settlement trade
+## Phase 11 — The wider realm
+- [ ] Inter-settlement trade and carting surplus between settlements
 - [ ] Merchants and settlers revealing land on their travels; danger on expeditions
 - [ ] Technology/knowledge
 - [ ] Events: weather, fire, disease, bandits, merchants; security as a need
 
-## Phase 11 — Persistence, polish and scale
+## Phase 12 — Persistence, polish and scale
 - [ ] IndexedDB save/load with versioned migrations; autosave
 - [ ] Simulation in a Web Worker
 - [ ] Larger worlds (512²+) with tilemap chunk streaming

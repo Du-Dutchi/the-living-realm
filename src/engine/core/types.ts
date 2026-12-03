@@ -7,7 +7,8 @@ import type { PathNetwork } from '../infrastructure';
 import type { PlanningState } from '../planning/state';
 import type { Citizen, DeathCause } from '../citizens/types';
 import type { Household } from '../population/households';
-import type { MetricsState, SettlementMetrics } from '../wellbeing/metrics';
+import type { SettlementMetrics } from '../wellbeing/metrics';
+import type { ExpansionState } from '../expansion';
 import type { PathService } from '../pathfinding';
 import type { PolicyId, PolicyState, PresetId } from '../policies';
 import type { Stockpile } from '../resources';
@@ -35,8 +36,6 @@ export interface SimulationState {
   readonly occupancy: Int32Array;
   readonly citizens: Citizen[];
   readonly households: Household[];
-  /** Daily settlement metrics, history and counters. */
-  readonly metrics: MetricsState;
   /** The civilisation chronicle. */
   readonly chronicle: ChronicleState;
   /** The advisors' current concerns. */
@@ -58,6 +57,8 @@ export interface SimulationState {
   readonly changes: TileChangeLog;
   /** The settlement planner's latest assessment and history. */
   readonly planning: PlanningState;
+  /** Expeditions to found new settlements, and migration bookkeeping. */
+  readonly expansion: ExpansionState;
   /** Bumped whenever terrain, resources, exploration or paths change; renderers diff on it. */
   mapRevision: number;
   nextEntityId: number;
@@ -81,9 +82,9 @@ export interface WorldAnalysis {
   /** 4-neighbour tiles to the nearest fresh water (65535 = none). */
   readonly freshWaterDistance: Uint16Array;
   /** Walkable land tiles beside fresh water near the settlement, where people can drink. */
-  readonly drinkingSpots: readonly number[];
+  drinkingSpots: number[];
   /** For every tile, the index of the nearest drinking spot (−1 if none). */
-  readonly nearestDrinkingSpot: Int32Array;
+  nearestDrinkingSpot: Int32Array;
 }
 
 export interface TickContext {
@@ -104,14 +105,26 @@ export interface SimSystem {
 }
 
 /** Lightweight, UI-facing summary published to React at a throttled rate. */
+export interface SettlementBrief {
+  readonly id: number;
+  readonly name: string;
+  readonly status: 'expedition' | 'established';
+  readonly population: number;
+}
+
 export interface SimSnapshot {
   readonly seed: number;
   readonly tick: number;
   readonly paused: boolean;
   readonly speed: SimSpeed;
   readonly calendar: CalendarDate;
+  /** People in the whole realm. */
   readonly population: number;
+  /** The settlement the player is looking at (its name, stores and metrics below). */
+  readonly settlementId: number;
   readonly settlementName: string;
+  /** Every settlement in brief (full detail: Simulation.getSettlements). */
+  readonly settlements: readonly SettlementBrief[];
   readonly stockpile: Readonly<Stockpile>;
   /** Slider values and matching preset (full report: Simulation.getGovernanceReport). */
   readonly policies: { readonly values: Readonly<Record<PolicyId, number>>; readonly presetId: PresetId | null };

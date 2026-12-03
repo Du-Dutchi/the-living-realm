@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CitizenSummary } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
-import { useGameStore } from '../../state/gameStore';
+import { useGameStore, viewedSettlement } from '../../state/gameStore';
 import { HistoryChart } from './SettlementPanel';
 
 const BANDS = [0, 10, 20, 30, 40, 50, 60, 70, 80] as const;
@@ -41,7 +41,7 @@ export function PopulationPanel() {
   useGameStore((s) => s.snapshot?.tick);
   const select = useGameStore((s) => s.selectCitizen);
   const [sort, setSort] = useState<SortKey>('name');
-  const r = session.simulation.getSettlementReport();
+  const r = session.simulation.getSettlementReport(viewedSettlement());
   const m = r.metrics;
   const t = r.totals;
   const people = session.simulation.getCitizenList();

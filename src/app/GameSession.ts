@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { Simulation, type PolicyId, type PresetId, type SimSpeed } from '../engine';
+import { Simulation, type ExpansionEvaluation, type PolicyId, type PresetId, type SimSpeed } from '../engine';
 import { useGameStore } from '../state/gameStore';
 import { CameraBridge } from '../game/CameraBridge';
 import { SimulationDriver } from './SimulationDriver';
@@ -18,6 +18,15 @@ export interface GameSession {
   /** Government policy — the player's only lever over what citizens do. */
   setPolicy(id: PolicyId, value: number): void;
   applyPolicyPreset(id: PresetId): void;
+  /** A settlement's own value for one policy (null: follow the realm again). */
+  setSettlementPolicy(settlementId: number, id: PolicyId, value: number | null): void;
+  clearSettlementPolicies(settlementId: number): void;
+  /** Approve an expedition to found a settlement near (x, y); null id if a requirement is unmet. */
+  approveExpansion(x: number, y: number): { evaluation: ExpansionEvaluation; settlementId: number | null };
+  /** Look at a settlement: panels show its figures and the camera goes there. */
+  viewSettlement(id: number): void;
+  /** Step to the next (+1) or previous (−1) settlement. */
+  cycleSettlement(step: 1 | -1): void;
   /** Silence an advisor's concern for a few days. */
   dismissAdvice(id: string): void;
   dispose(): void;
@@ -26,7 +35,7 @@ export interface GameSession {
 export function createGameSession(seed: number | string): GameSession {
   const simulation = new Simulation({ seed });
   const store = useGameStore.getState();
-  const driver = new SimulationDriver(simulation, store.setSnapshot);
+  const driver = new SimulationDriver(simulation, store.setSnapshot, () => useGameStore.getState().viewedSettlementId);
 
   let overloadTimer: ReturnType<typeof setTimeout> | undefined;
   const unsubscribers = [
@@ -44,6 +53,13 @@ export function createGameSession(seed: number | string): GameSession {
 
   driver.start();
   const camera = new CameraBridge();
+  const viewSettlement = (id: number): void => {
+    const summary = simulation.getSettlements().find((s) => s.id === id);
+    if (!summary) return;
+    useGameStore.getState().setViewedSettlement(id);
+    camera.focusTile(summary.focus.x, summary.focus.y);
+    driver.publishNow();
+  };
 
   return {
     simulation,
@@ -52,6 +68,22 @@ export function createGameSession(seed: number | string): GameSession {
     setSpeed: (speed) => simulation.setSpeed(speed),
     setPolicy: (id, value) => simulation.setPolicy(id, value),
     applyPolicyPreset: (id) => simulation.applyPolicyPreset(id),
+    setSettlementPolicy: (sid, id, value) => simulation.setSettlementPolicy(sid, id, value),
+    clearSettlementPolicies: (sid) => simulation.clearSettlementPolicies(sid),
+    approveExpansion: (x, y) => {
+      const result = simulation.approveExpansion(x, y);
+      driver.publishNow();
+      return result;
+    },
+    viewSettlement: (id) => viewSettlement(id),
+    cycleSettlement: (step) => {
+      const list = simulation.state.settlements;
+      if (list.length < 2) return;
+      const current = useGameStore.getState().viewedSettlementId ?? list[0]?.id;
+      const at = Math.max(0, list.findIndex((s) => s.id === current));
+      const next = list[(at + step + list.length) % list.length];
+      if (next) viewSettlement(next.id);
+    },
     dismissAdvice: (id) => {
       simulation.dismissAdvice(id);
       driver.publishNow();

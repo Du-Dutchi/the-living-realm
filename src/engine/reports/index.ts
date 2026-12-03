@@ -65,12 +65,12 @@ export interface StatusReport {
 
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 
-export function buildStatusReport(state: SimulationState, analysis: WorldAnalysis, tick: number): StatusReport {
-  const s = state.settlements[0];
+export function buildStatusReport(state: SimulationState, analysis: WorldAnalysis, tick: number, settlementId: number = state.settlements[0]?.id ?? -1): StatusReport {
+  const s = state.settlements.find((x) => x.id === settlementId);
   const sid = s?.id ?? -1;
   const people = state.citizens.filter((c) => c.settlementId === sid);
   const pop = people.length;
-  const m = state.metrics.latest;
+  const m = s?.metrics.latest ?? null;
   const cap = settlementCapacity(state, sid);
   const reserved = reservedGoods(state, sid);
   const y = s?.ledger.yesterday;
@@ -175,7 +175,16 @@ export function buildProgressReport(state: SimulationState, tick: number): Progr
   const next = AGES[1] ?? null;
   const years = tick / (DAYS_PER_YEAR * TIME.TICKS_PER_DAY);
   const pop = state.citizens.length;
-  const stability = state.metrics.latest?.stability ?? 0;
+  // The realm's stability: its settlements' readings, weighted by population.
+  let weighted = 0;
+  let people = 0;
+  for (const s of state.settlements) {
+    const latest = s.metrics.latest;
+    if (!latest) continue;
+    weighted += latest.stability * latest.population;
+    people += latest.population;
+  }
+  const stability = people > 0 ? weighted / people : 0;
   const requirements: RequirementProgress[] = (next?.requirements ?? []).map((r) => {
     switch (r.kind) {
       case 'population':

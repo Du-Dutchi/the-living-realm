@@ -62,8 +62,13 @@ function materialsText(required: Stockpile, delivered: Stockpile): string {
   return parts.length > 0 ? parts.join(' · ') : 'none';
 }
 
-export function buildDevelopmentReport(state: SimulationState, analysis: WorldAnalysis, tick: number): DevelopmentReport {
-  const settlement = state.settlements[0];
+export function buildDevelopmentReport(
+  state: SimulationState,
+  analysis: WorldAnalysis,
+  tick: number,
+  settlementId: number = state.settlements[0]?.id ?? -1,
+): DevelopmentReport {
+  const settlement = state.settlements.find((s) => s.id === settlementId);
   const sid = settlement?.id ?? -1;
   const projects: ProjectView[] = [];
   const counts = new Map<BuildingType, { operating: number; underway: number; worst: number }>();
@@ -104,8 +109,8 @@ export function buildDevelopmentReport(state: SimulationState, analysis: WorldAn
   const housing = housingStatus(state, sid);
   const population = state.citizens.filter((c) => c.settlementId === sid).length;
   return {
-    needs: state.planning.needs.map((n) => ({ ...n })),
-    projectLimit: state.planning.projectLimit,
+    needs: (state.planning.local[sid]?.needs ?? []).map((n) => ({ ...n })),
+    projectLimit: state.planning.local[sid]?.projectLimit ?? 0,
     projects,
     buildings,
     capacity: settlementCapacity(state, sid),

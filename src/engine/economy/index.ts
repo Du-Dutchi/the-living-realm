@@ -17,7 +17,7 @@ import { BUILDING_DEFS, BuildingStage, acceptsGood, isOperational, storageCapaci
 import { HOUSING, PRODUCTION, TIME } from '../config/balance';
 import { tickToCalendar } from '../core/calendar';
 import type { SimSystem, SimulationState, TickContext, WorldAnalysis } from '../core/types';
-import { labourWeight } from '../policies';
+import { labourWeight, policyOf } from '../policies';
 import { ALL_GOODS, emptyStockpile, type Good, type Stockpile } from '../resources';
 import { postJob } from '../tasks';
 import type { TilePoint } from '../world/WorldMap';
@@ -326,7 +326,7 @@ export class ProductionSystem implements SimSystem {
       const production = def.production;
       if (!production || (production.kind !== 'farm' && production.kind !== 'craft')) continue;
       const category = production.kind === 'farm' ? 'farming' : 'crafting';
-      const weight = labourWeight(state.policies, category);
+      const weight = labourWeight(policyOf(state, b.settlementId), category);
       const mine = state.board.tasks.filter((t) => t.kind === 'operate' && t.buildingId === b.id);
       const working = isOperational(b) && b.access !== null && weight > 0.02;
       const wanted = working ? def.workers : 0;
