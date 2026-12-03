@@ -61,6 +61,16 @@ export const MIGRATIONS: Readonly<Record<number, (save: Record<string, unknown>)
 /** Keys of the state that are rebuilt rather than saved. */
 const TRANSIENT = new Set(['changes']);
 
+/**
+ * A fingerprint of the whole simulation (state, tick, generator position and
+ * path cache): equal digests mean equal realms. Used to prove that drawing
+ * the realm never changes it (graphics Phase 01) and for save checks.
+ */
+export function stateDigest(sim: Simulation): string {
+  const exported = sim.exportState();
+  return `${exported.tick}:${exported.rng}:${checksum(JSON.stringify(encode(exported.state, TRANSIENT)))}`;
+}
+
 /** Builds a save from a running simulation. The host supplies the game version and the time (the engine never reads the clock). */
 export function createSave(sim: Simulation, gameVersion: string, savedAt: string): SaveFile {
   const exported = sim.exportState();

@@ -1,0 +1,23 @@
+# Graphics roadmap and status
+
+The source plan is in this folder (`01-…` to `10-…`). Each phase ends with tests, a type check, a production build, screenshots where possible, a report, and a commit tagged `graphics-pNN` on branch `graphics-overhaul`.
+
+| Phase | Title | Status | Acceptance gate |
+|---|---|---|---|
+| 01 | Rendering audit | ✅ done (`graphics-p01`) | Baseline build and tests pass; same seed gives the same state with rendering disabled; rollback documented |
+| 02 | Isometric projection | planned | Round-trip coordinate tests; citizens walk behind and in front of structures; camera, selection and saves work |
+| 03 | Terrain and water | planned | No obvious square seams at normal zoom; banks match logical water; deterministic variation |
+| 04 | Architectural sprites | planned | Buildings align to footprints, sort correctly, show construction, are recognisable; missing assets marked |
+| 05 | Blender asset pipeline | planned | One original test building rendered, validated and loaded; camera, scale and light documented |
+| 06 | Citizen graphics | planned | Animation matches the task; no sliding or wrong facing; occlusion works; performance measured |
+| 07 | Environmental detail | planned | Varied forests and farms; depletion visible; decorations do not affect the simulation; culling |
+| 08 | Lighting and atmosphere | planned | Clear day, readable night; the fog hides activity; performance measured |
+| 09 | Interface refinement | planned | All controls work; UI scaling; keyboard shortcuts; several desktop sizes |
+
+## Rules that hold in every phase
+- The simulation is never changed for appearance. `renderIndependence.test.ts` and the browser digest check must pass.
+- The classic renderer stays selectable (`?renderer=ortho`) until the new one is complete, so a playable game exists throughout.
+- No asset of unknown origin; nothing copied from the benchmark.
+
+## Rollback
+See `RENDERING_AUDIT.md`. The short version: `main` and tag `v0.14.0` are untouched; every phase is a tagged commit on `graphics-overhaul`, so `git checkout graphics-pNN` returns to any phase.

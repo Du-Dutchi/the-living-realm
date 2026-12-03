@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
-import { BUILDING_DEFS, BuildingType, Terrain, tickToCalendar, type Simulation } from '../../engine';
-import { AUTUMN_LEAVES, TILE_SIZE } from '../palette';
+import { BUILDING_DEFS, BuildingType, Terrain, tickToCalendar } from '../../engine';
+import { AUTUMN_LEAVES } from '../palette';
+import type { Projection } from '../projection';
+import type { WorldView } from '../view/WorldView';
 import { CHIMNEYS, PARTICLE_FRAMES, WINDOWS, createCampfireSheet, createGlowCanvas, createParticleSheet } from '../tiles/buildings';
 import { lightingAt, visualWeather, type Lighting, type VisualWeather } from '../visual/rules';
 
@@ -54,7 +56,8 @@ export class EnvironmentRenderer {
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly simulation: Simulation,
+    private readonly simulation: WorldView,
+    private readonly projection: Projection,
   ) {
     const fx = scene.textures.addCanvas('fx-particles', createParticleSheet());
     PARTICLE_FRAMES.forEach((name, k) => fx?.add(name, 0, k * 4, 0, 4, 4));
@@ -63,8 +66,9 @@ export class EnvironmentRenderer {
     for (let f = 0; f < 3; f++) fire?.add(`fire-${f}`, 0, f * 12, 0, 12, 12);
 
     const { world } = simulation.state;
+    const bounds = projection.worldBounds(world.width, world.height);
     this.night = scene.add
-      .rectangle(0, 0, world.width * TILE_SIZE, world.height * TILE_SIZE, 0x0c1430, 0)
+      .rectangle(bounds.x, bounds.y, bounds.width, bounds.height, 0x0c1430, 0)
       .setOrigin(0, 0)
       .setDepth(20);
 
@@ -168,7 +172,7 @@ export class EnvironmentRenderer {
     if (this.sinceWeather >= WEATHER_MS && this.weather.kind !== 'clear') {
       this.sinceWeather = 0;
       const emitter = this.weather.kind === 'rain' ? this.rain : this.snow;
-      const area = (view.width * view.height) / (TILE_SIZE * TILE_SIZE);
+      const area = (view.width * view.height) / (this.projection.tileWidth * this.projection.tileHeight);
       const count = Math.min(40, Math.ceil(area * 0.012 * this.weather.intensity * (this.weather.kind === 'rain' ? 1 : 0.35)));
       for (let k = 0; k < count; k++) {
         emitter.emitParticleAt(view.x - 40 + Math.random() * (view.width + 40), view.y - 20 + Math.random() * view.height, 1);
@@ -186,8 +190,7 @@ export class EnvironmentRenderer {
     this.firePoints = [];
     for (const b of buildings) {
       if (b.stage !== 'operating' || b.condition <= 0 || !visible(b.x, b.y)) continue;
-      const ox = b.x * TILE_SIZE;
-      const oy = b.y * TILE_SIZE;
+      const { x: ox, y: oy } = this.projection.tileToWorld(b.x, b.y);
       for (const [cx, cy] of CHIMNEYS[b.type] ?? []) this.chimneys.push({ x: ox + cx, y: oy + cy });
       for (const [wx, wy] of WINDOWS[b.type] ?? []) this.windows.push({ x: ox + wx, y: oy + wy });
     }
@@ -195,20 +198,21 @@ export class EnvironmentRenderer {
       const hall = buildings.find((b) => b.id === s.storageBuildingId);
       if (!hall || hall.type !== BuildingType.CommunalHall || !visible(hall.x, hall.y)) continue;
       const def = BUILDING_DEFS[hall.type];
-      this.firePoints.push({ x: (hall.x + def.width) * TILE_SIZE + 6, y: (hall.y + def.height) * TILE_SIZE - 2 });
+      const corner = this.projection.tileToWorld(hall.x + def.width, hall.y + def.height);
+      this.firePoints.push({ x: corner.x + 6, y: corner.y - 2 });
     }
     // Woods in sight near the camera (for leaves); sampled sparsely.
     const view = this.scene.cameras.main.worldView;
-    const x0 = Math.max(0, Math.floor(view.x / TILE_SIZE));
-    const y0 = Math.max(0, Math.floor(view.y / TILE_SIZE));
-    const x1 = Math.min(world.width - 1, Math.ceil(view.right / TILE_SIZE));
-    const y1 = Math.min(world.height - 1, Math.ceil(view.bottom / TILE_SIZE));
+    const { x0, y0, x1, y1 } = this.projection.tilesInView(view, world.width, world.height);
     const stride = Math.max(1, Math.round(Math.sqrt(((x1 - x0) * (y1 - y0)) / 900)));
     this.forest = [];
     for (let y = y0; y <= y1; y += stride) {
       for (let x = x0; x <= x1; x += stride) {
         const t = world.terrain[y * world.width + x];
-        if ((t === Terrain.Forest || t === Terrain.DenseForest) && visible(x, y)) this.forest.push({ x: x * TILE_SIZE + 6, y: y * TILE_SIZE + 2 });
+        if ((t === Terrain.Forest || t === Terrain.DenseForest) && visible(x, y)) {
+          const p = this.projection.tileToWorld(x, y);
+          this.forest.push({ x: p.x + 6, y: p.y + 2 });
+        }
       }
     }
   }

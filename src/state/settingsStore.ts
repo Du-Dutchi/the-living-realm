@@ -12,6 +12,9 @@ export interface Settings {
   /** In-game days between autosaves (0 = off). */
   autosaveDays: number;
   setAutosaveDays: (days: number) => void;
+  /** How the map is drawn ('ortho' top-down; 'none' draws nothing). `?renderer=` overrides it. */
+  renderer: 'ortho' | 'none';
+  setRenderer: (r: 'ortho' | 'none') => void;
   setMusicVolume: (v: number) => void;
   setSfxVolume: (v: number) => void;
   setMuted: (m: boolean) => void;
@@ -19,8 +22,8 @@ export interface Settings {
 }
 
 const KEY = 'living-realm.settings';
-type Saved = Pick<Settings, 'musicVolume' | 'sfxVolume' | 'muted' | 'effects' | 'autosaveDays'>;
-const DEFAULTS: Saved = { musicVolume: 0.5, sfxVolume: 0.6, muted: false, effects: 'full', autosaveDays: 5 };
+type Saved = Pick<Settings, 'musicVolume' | 'sfxVolume' | 'muted' | 'effects' | 'autosaveDays' | 'renderer'>;
+const DEFAULTS: Saved = { musicVolume: 0.5, sfxVolume: 0.6, muted: false, effects: 'full', autosaveDays: 5, renderer: 'ortho' };
 /** Choices offered for the autosave interval. */
 export const AUTOSAVE_CHOICES = [0, 2, 5, 10] as const;
 
@@ -36,6 +39,7 @@ function load(): Saved {
       muted: typeof v.muted === 'boolean' ? v.muted : DEFAULTS.muted,
       effects: v.effects === 'reduced' ? 'reduced' : 'full',
       autosaveDays: (AUTOSAVE_CHOICES as readonly number[]).includes(v.autosaveDays ?? -1) ? (v.autosaveDays as number) : DEFAULTS.autosaveDays,
+      renderer: v.renderer === 'none' ? 'none' : 'ortho',
     };
   } catch {
     return DEFAULTS;
@@ -53,8 +57,8 @@ function save(s: Saved): void {
 export const useSettingsStore = create<Settings>()((set, get) => {
   const update = (patch: Partial<Saved>): void => {
     set(patch);
-    const { musicVolume, sfxVolume, muted, effects, autosaveDays } = get();
-    save({ musicVolume, sfxVolume, muted, effects, autosaveDays });
+    const { musicVolume, sfxVolume, muted, effects, autosaveDays, renderer } = get();
+    save({ musicVolume, sfxVolume, muted, effects, autosaveDays, renderer });
   };
   return {
     ...load(),
@@ -63,5 +67,6 @@ export const useSettingsStore = create<Settings>()((set, get) => {
     setMuted: (muted) => update({ muted }),
     setEffects: (effects) => update({ effects }),
     setAutosaveDays: (autosaveDays) => update({ autosaveDays }),
+    setRenderer: (renderer) => update({ renderer }),
   };
 });

@@ -1,6 +1,8 @@
 import type Phaser from 'phaser';
-import { ALL_ACTIVITIES, type Citizen, type Simulation } from '../../engine';
-import { COLOURS, TILE_SIZE } from '../palette';
+import { ALL_ACTIVITIES, type Citizen } from '../../engine';
+import { COLOURS } from '../palette';
+import type { Projection } from '../projection';
+import type { DeepReadonly, WorldView } from '../view/WorldView';
 import { CITIZEN_H, CITIZEN_W, FRAME_ORDER, createCitizenSheets, frameName } from '../tiles/citizens';
 import { ICON_SIZE, createActivityIconsCanvas } from '../tiles/tileset';
 import { appearanceOf, poseFor, poseFrame } from '../visual/rules';
@@ -42,7 +44,8 @@ export class CitizenRenderer {
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly simulation: Simulation,
+    private readonly simulation: WorldView,
+    private readonly projection: Projection,
   ) {
     const { canvas, offsets } = createActivityIconsCanvas(ALL_ACTIVITIES);
     const texture = scene.textures.addCanvas('activity-icons', canvas);
@@ -65,12 +68,9 @@ export class CitizenRenderer {
     }
   }
 
-  /** Interpolated world-pixel position of a citizen. */
-  static positionOf(c: Citizen, alpha: number): { x: number; y: number } {
-    return {
-      x: (c.prevX + (c.x - c.prevX) * alpha) * TILE_SIZE,
-      y: (c.prevY + (c.y - c.prevY) * alpha) * TILE_SIZE,
-    };
+  /** Interpolated world-pixel position of a citizen (their tile-space point, projected). */
+  positionOf(c: DeepReadonly<Citizen>, alpha: number): { x: number; y: number } {
+    return this.projection.tileToWorld(c.prevX + (c.x - c.prevX) * alpha, c.prevY + (c.y - c.prevY) * alpha);
   }
 
   update(selectedId: number | null): void {
@@ -90,8 +90,7 @@ export class CitizenRenderer {
 
     for (const c of this.simulation.state.citizens) {
       alive.add(c.id);
-      const px = c.x * TILE_SIZE;
-      const py = c.y * TILE_SIZE;
+      const { x: px, y: py } = this.projection.tileToWorld(c.x, c.y);
       if ((px < x0 || px > x1 || py < y0 || py > y1) && c.id !== selectedId) {
         const off = this.sprites.get(c.id);
         if (off?.body.visible) this.hide(off);
@@ -104,7 +103,7 @@ export class CitizenRenderer {
         sprite.hair.setVisible(true);
       }
       if (sprite.occupation !== c.occupation) this.dress(c, sprite);
-      const { x, y } = CitizenRenderer.positionOf(c, alpha);
+      const { x, y } = this.positionOf(c, alpha);
       const dx = c.x - c.prevX;
       const moving = Math.abs(dx) + Math.abs(c.y - c.prevY) > 1e-4;
       if (Math.abs(dx) > 1e-4) sprite.left = dx < 0;
@@ -140,7 +139,7 @@ export class CitizenRenderer {
     let best: number | null = null;
     let bestD = radius * radius;
     for (const c of this.simulation.state.citizens) {
-      const p = CitizenRenderer.positionOf(c, alpha);
+      const p = this.positionOf(c, alpha);
       // The figure stands above its point; accept clicks on the body and the bubble.
       const d = Math.min((p.x - worldX) ** 2 + (p.y - worldY) ** 2, (p.x - worldX) ** 2 + (p.y - 6 - worldY) ** 2, (p.x - worldX) ** 2 + (p.y - 18 - worldY) ** 2);
       if (d < bestD) {
@@ -191,7 +190,7 @@ export class CitizenRenderer {
     g.clear();
     const c = this.simulation.state.citizens.find((x) => x.id === selectedId);
     if (!c) return;
-    const { x, y } = CitizenRenderer.positionOf(c, alpha);
+    const { x, y } = this.positionOf(c, alpha);
     const { width } = this.simulation.state.world;
 
     // Remaining path.
@@ -201,14 +200,16 @@ export class CitizenRenderer {
       g.moveTo(x, y);
       for (let k = c.path.index; k < c.path.tiles.length; k++) {
         const t = c.path.tiles[k] as number;
-        g.lineTo(((t % width) + 0.5) * TILE_SIZE, (Math.floor(t / width) + 0.5) * TILE_SIZE);
+        const p = this.projection.tileToWorld((t % width) + 0.5, Math.floor(t / width) + 0.5);
+        g.lineTo(p.x, p.y);
       }
       g.strokePath();
     }
     // Target marker.
     if (c.action.phase !== 'done' && c.action.targetX >= 0) {
       g.lineStyle(1, 0xffd34a, 1);
-      g.strokeRect(c.action.targetX * TILE_SIZE + 1, c.action.targetY * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2);
+      const r = this.projection.footprintBounds(c.action.targetX, c.action.targetY, 1, 1);
+      g.strokeRect(r.x + 1, r.y + 1, r.width - 2, r.height - 2);
     }
     g.lineStyle(1.5, 0xffd34a, 1);
     g.strokeEllipse(x, y + 3, 12, 6);

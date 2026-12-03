@@ -145,6 +145,10 @@ Phases are ordered; scope inside each will be refined as we go.
 - [x] QA suite of whole-realm invariants; defects fixed; release assessment (RELEASE.md)
 - [ ] Simulation in a Web Worker (deferred: see RELEASE.md)
 
+## Graphics overhaul (branch `graphics-overhaul`; see docs/graphics/GRAPHICS_ROADMAP.md)
+- [x] G01 Rendering audit: renderer interface, read-only view, projection seam, render-independence proof
+- [ ] G02 Isometric projection · G03 Terrain and water · G04 Architectural sprites · G05 Blender pipeline · G06 Citizen graphics · G07 Environmental detail · G08 Lighting and atmosphere · G09 Interface refinement
+
 ## Phase 15 — Towards 1.0
 - [ ] Playtesting: balance, tutorial clarity, music
 - [ ] Cross-browser pass (Firefox, Safari, Edge) including saves

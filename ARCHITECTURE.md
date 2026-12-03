@@ -408,6 +408,17 @@ Saving over a slot keeps the previous version; `loadGame` falls back to it when 
 - *Aggregate simulation of distant settlements.* It would break physical carriage and exact ledgers, and the headroom is ample.
 - *A simulation Web Worker.* The UI and renderer read state synchronously, and the main thread is mostly idle. Save compression already runs off-thread in the browser's streams.
 
+## Renderer layer (graphics Phase 01)
+
+- **Read-only view.** The map is drawn by a `Renderer` (`src/game/Renderer.ts`), chosen by `?renderer=` or the `renderer` setting:
+  - `PhaserOrthoRenderer`: the classic top-down view;
+  - `NullRenderer`: draws nothing.
+
+  A renderer receives a `WorldView` (`src/game/view/WorldView.ts`): a zero-copy, deep-readonly face of the simulation (state, clock tick and alpha, visibility, the tile change log, suitability, route overlay). It never receives the `Simulation`.
+- **Projection.** Every conversion between tile space and world pixels goes through a `Projection` (`src/game/projection`): `tileToWorld`, `worldToTile`, `tileAt`, `footprintBounds`, `worldBounds`, `tilesInView`, `viewQuad` and `depthOf`. `OrthoProjection(16)` is the classic view; graphics Phase 02 adds a dimetric one.
+- **Camera contract.** `CameraBridge` publishes the view as a `ViewQuad` (four tile-space corners), and the minimap draws it as a polygon. `CameraController` takes world bounds with an origin.
+- **Render independence.** `stateDigest(sim)` (`engine/persistence`) fingerprints a realm. `renderIndependence.test.ts` proves that reading through `WorldView` every tick changes nothing.
+
 ## Key decisions
 
 1. **Headless engine enforced by the compiler.** `tsconfig.engine.json` compiles `src/engine` with only the ES library — any DOM/Node/Phaser reference fails `npm run typecheck`. This keeps the path to a Web Worker open.

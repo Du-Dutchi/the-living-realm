@@ -132,7 +132,11 @@ export function Minimap({ size = CORNER_SIZE, embedded = false }: { size?: numbe
       if (view) {
         ctx.strokeStyle = COLOURS.minimapView;
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(view.x * scale, view.y * scale, view.width * scale, view.height * scale);
+        // The view's four corners: a rectangle top-down, a diamond in a dimetric view.
+        ctx.beginPath();
+        view.forEach((c, k) => (k === 0 ? ctx.moveTo(c.x * scale, c.y * scale) : ctx.lineTo(c.x * scale, c.y * scale)));
+        ctx.closePath();
+        ctx.stroke();
       }
     };
     draw();

@@ -4,6 +4,9 @@ export interface CameraSettings {
   /** World size in pixels. */
   worldWidth: number;
   worldHeight: number;
+  /** Top-left of the world in pixels (0 for top-down; negative x for a dimetric diamond). */
+  worldX?: number;
+  worldY?: number;
   defaultZoom: number;
   maxZoom: number;
   /** Lowest zoom never goes below this even if the whole map would fit. */
@@ -144,20 +147,20 @@ export class CameraController {
     this.cam.centerOn(this.centreX, this.centreY);
   }
 
-  private clampAxis(value: number, viewSize: number, worldSize: number): number {
+  private clampAxis(value: number, viewSize: number, worldSize: number, origin = 0): number {
     const half = viewSize / 2;
-    if (worldSize <= viewSize) return worldSize / 2;
-    return clamp(value, half, worldSize - half);
+    if (worldSize <= viewSize) return origin + worldSize / 2;
+    return clamp(value, origin + half, origin + worldSize - half);
   }
 
   private clampCentre(): void {
-    this.centreX = this.clampAxis(this.centreX, this.cam.width / this.zoom, this.settings.worldWidth);
-    this.centreY = this.clampAxis(this.centreY, this.cam.height / this.zoom, this.settings.worldHeight);
+    this.centreX = this.clampAxis(this.centreX, this.cam.width / this.zoom, this.settings.worldWidth, this.settings.worldX);
+    this.centreY = this.clampAxis(this.centreY, this.cam.height / this.zoom, this.settings.worldHeight, this.settings.worldY);
   }
 
   private clampTarget(): void {
-    this.targetX = this.clampAxis(this.targetX, this.cam.width / this.targetZoom, this.settings.worldWidth);
-    this.targetY = this.clampAxis(this.targetY, this.cam.height / this.targetZoom, this.settings.worldHeight);
+    this.targetX = this.clampAxis(this.targetX, this.cam.width / this.targetZoom, this.settings.worldWidth, this.settings.worldX);
+    this.targetY = this.clampAxis(this.targetY, this.cam.height / this.targetZoom, this.settings.worldHeight, this.settings.worldY);
   }
 }
 

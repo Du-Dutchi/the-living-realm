@@ -1,12 +1,14 @@
 import Phaser from 'phaser';
-import { Terrain, buildingCentre, tickToCalendar, type Simulation } from '../../engine';
+import { Terrain, buildingCentre, tickToCalendar } from '../../engine';
+import type { Projection } from '../projection';
+import type { WorldView } from '../view/WorldView';
 import { audio } from '../../audio/AudioEngine';
 import { ambienceLevels } from '../../audio/ambience';
 import { useSettingsStore } from '../../state/settingsStore';
 import { useGameStore } from '../../state/gameStore';
 import { CameraController, DEFAULT_CAMERA_SETTINGS } from '../camera/CameraController';
-import type { CameraBridge } from '../CameraBridge';
-import { COLOURS, TILE_SIZE } from '../palette';
+import type { CameraBridge, ViewQuad } from '../CameraBridge';
+import { COLOURS } from '../palette';
 import { SUITABILITY } from '../../engine/config/balance';
 import { suitabilityColour } from '../suitabilityColours';
 import {
@@ -105,8 +107,9 @@ export class WorldScene extends Phaser.Scene {
   private sinceLabels = Number.POSITIVE_INFINITY;
 
   constructor(
-    private readonly simulation: Simulation,
+    private readonly simulation: WorldView,
     private readonly cameraBridge: CameraBridge,
+    private readonly projection: Projection,
   ) {
     super('world');
   }
@@ -114,11 +117,12 @@ export class WorldScene extends Phaser.Scene {
   create(): void {
     this.createTileset();
     this.createMapLayers();
-    this.buildings = new BuildingRenderer(this, this.simulation);
+    this.buildings = new BuildingRenderer(this, this.simulation, this.projection);
     this.buildings.update();
     const { world } = this.simulation.state;
+    const bounds = this.projection.worldBounds(world.width, world.height);
     this.seasonTint = this.add
-      .rectangle(0, 0, world.width * TILE_SIZE, world.height * TILE_SIZE, 0xffffff, 0)
+      .rectangle(bounds.x, bounds.y, bounds.width, bounds.height, 0xffffff, 0)
       .setOrigin(0, 0)
       .setDepth(25);
     this.createSuitabilityOverlay();
@@ -126,8 +130,8 @@ export class WorldScene extends Phaser.Scene {
     this.carts = this.add.graphics().setDepth(9.5);
     this.routes = this.add.graphics().setDepth(22);
     this.syncSettlementLabels();
-    this.environment = new EnvironmentRenderer(this, this.simulation);
-    this.citizens = new CitizenRenderer(this, this.simulation);
+    this.environment = new EnvironmentRenderer(this, this.simulation, this.projection);
+    this.citizens = new CitizenRenderer(this, this.simulation, this.projection);
     this.citizens.update(null);
     this.setUpCamera();
     this.setUpInput();
@@ -238,10 +242,7 @@ export class WorldScene extends Phaser.Scene {
     const { world, citizens, buildings } = sim.state;
     const cam = this.cameras.main;
     const view = cam.worldView;
-    const x0 = Math.max(0, Math.floor(view.x / TILE_SIZE));
-    const y0 = Math.max(0, Math.floor(view.y / TILE_SIZE));
-    const x1 = Math.min(world.width - 1, Math.ceil(view.right / TILE_SIZE));
-    const y1 = Math.min(world.height - 1, Math.ceil(view.bottom / TILE_SIZE));
+    const { x0, y0, x1, y1 } = this.projection.tilesInView(view, world.width, world.height);
     const stride = Math.max(1, Math.round(Math.sqrt(((x1 - x0 + 1) * (y1 - y0 + 1)) / 2500)));
     let tiles = 0;
     let river = 0;
@@ -258,7 +259,10 @@ export class WorldScene extends Phaser.Scene {
         else if (t === Terrain.Forest || t === Terrain.DenseForest) forest++;
       }
     }
-    const inView = (tx: number, ty: number): boolean => view.contains(tx * TILE_SIZE, ty * TILE_SIZE);
+    const inView = (tx: number, ty: number): boolean => {
+      const p = this.projection.tileToWorld(tx, ty);
+      return view.contains(p.x, p.y);
+    };
     let walkers = 0;
     for (const c of citizens) if ((c.x !== c.prevX || c.y !== c.prevY) && inView(c.x, c.y)) walkers++;
     let construction = 0;
@@ -322,8 +326,10 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private makeLayer(data: number[][], depth: number): Phaser.Tilemaps.TilemapLayer {
-    const map = this.make.tilemap({ data, tileWidth: TILE_SIZE, tileHeight: TILE_SIZE });
-    const tiles = map.addTilesetImage('tileset', 'tileset', TILE_SIZE, TILE_SIZE, TILE_MARGIN, TILE_SPACING);
+    // Square tilemaps match the ortho projection; the dimetric renderer (graphics Phase 02) builds its own.
+    const size = this.projection.tileWidth;
+    const map = this.make.tilemap({ data, tileWidth: size, tileHeight: size });
+    const tiles = map.addTilesetImage('tileset', 'tileset', size, size, TILE_MARGIN, TILE_SPACING);
     if (!tiles) throw new Error('Failed to create tileset');
     const layer = map.createLayer(0, tiles, 0, 0);
     if (!layer) throw new Error('Failed to create tilemap layer');
@@ -404,7 +410,7 @@ export class WorldScene extends Phaser.Scene {
     this.suitabilityImage = this.add
       .image(0, 0, 'suitability')
       .setOrigin(0, 0)
-      .setScale(TILE_SIZE)
+      .setScale(this.projection.tileWidth)
       .setDepth(26)
       .setVisible(false);
   }
@@ -454,8 +460,9 @@ export class WorldScene extends Phaser.Scene {
     for (const sh of trade.shipments) {
       const c = citizens.find((x) => x.id === sh.merchantId);
       if (!c) continue;
-      const x = c.x * TILE_SIZE;
-      const y = c.y * TILE_SIZE + 3;
+      const at = this.projection.tileToWorld(c.x, c.y);
+      const x = at.x;
+      const y = at.y + 3;
       let load = 0;
       for (const v of Object.values(sh.cargo)) load += v;
       g.fillStyle(0x6b4a2b, 1);
@@ -508,16 +515,14 @@ export class WorldScene extends Phaser.Scene {
         g.beginPath();
         for (let k = 0; k < r.tiles.length; k++) {
           const t = r.tiles[k] as number;
-          const px2 = ((t % width) + 0.5) * TILE_SIZE;
-          const py2 = (Math.floor(t / width) + 0.5) * TILE_SIZE;
+          const { x: px2, y: py2 } = this.projection.tileToWorld((t % width) + 0.5, Math.floor(t / width) + 0.5);
           if (k === 0) g.moveTo(px2, py2);
           else g.lineTo(px2, py2);
         }
         g.strokePath();
       }
       const mid = r.tiles[Math.floor(r.tiles.length / 2)] as number;
-      const mx = ((mid % width) + 0.5) * TILE_SIZE;
-      const my = (Math.floor(mid / width) + 0.5) * TILE_SIZE;
+      const { x: mx, y: my } = this.projection.tileToWorld((mid % width) + 0.5, Math.floor(mid / width) + 0.5);
       const goods = (list: readonly string[]): string => (list.length > 0 ? list.slice(0, 3).join(', ') : '—');
       const text = r.open
         ? `${r.a.name} → ${r.b.name}: ${goods(r.goodsAB)} (${r.dailyAB.toFixed(1)}/d)\n${r.b.name} → ${r.a.name}: ${goods(r.goodsBA)} (${r.dailyBA.toFixed(1)}/d)\nEfficiency ${Math.round(r.efficiency * 100)}%`
@@ -568,8 +573,8 @@ export class WorldScene extends Phaser.Scene {
     for (const s of settlements) {
       seen.add(s.id);
       const hall = buildings.find((b) => b.id === s.storageBuildingId);
-      const x = hall ? (hall.x + hall.width / 2) * TILE_SIZE : (s.center.x + 0.5) * TILE_SIZE;
-      const top = hall ? hall.y * TILE_SIZE : (s.center.y - 1) * TILE_SIZE;
+      const x = hall ? this.projection.tileToWorld(hall.x + hall.width / 2, hall.y).x : this.projection.tileToWorld(s.center.x + 0.5, s.center.y).x;
+      const top = hall ? this.projection.tileToWorld(hall.x, hall.y).y : this.projection.tileToWorld(s.center.x, s.center.y - 1).y;
       const text = s.status === 'expedition' ? `${s.name} (settlers on the way)` : s.name;
       let label = this.labels.get(s.id);
       if (!label) {
@@ -605,9 +610,10 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private drawSiteMarker(g: Phaser.GameObjects.Graphics, tx: number, ty: number, colour: number): void {
-    const x = (tx - 1) * TILE_SIZE;
-    const y = (ty - 1) * TILE_SIZE;
-    const size = 3 * TILE_SIZE;
+    const box = this.projection.footprintBounds(tx - 1, ty - 1, 3, 3);
+    const x = box.x;
+    const y = box.y;
+    const size = box.width;
     g.lineStyle(2, colour, 0.9);
     const dash = 4;
     for (let d = 0; d < size; d += dash * 2) {
@@ -631,7 +637,7 @@ export class WorldScene extends Phaser.Scene {
     const settlement = settlements.find((s) => s.id === viewed && s.status === 'established') ?? settlements[0];
     const hall = buildings.find((b) => b.id === settlement?.storageBuildingId) ?? buildings[0];
     const centre = hall ? buildingCentre(hall) : this.simulation.state.startSite.location;
-    return { x: (centre.x + 0.5) * TILE_SIZE, y: (centre.y + 0.5) * TILE_SIZE };
+    return this.projection.tileToWorld(centre.x + 0.5, centre.y + 0.5);
   }
 
   private setUpCamera(): void {
@@ -641,7 +647,10 @@ export class WorldScene extends Phaser.Scene {
     cam.setRoundPixels(true);
     this.cameraController = new CameraController(
       cam,
-      { ...DEFAULT_CAMERA_SETTINGS, worldWidth: world.width * TILE_SIZE, worldHeight: world.height * TILE_SIZE },
+      (() => {
+        const b = this.projection.worldBounds(world.width, world.height);
+        return { ...DEFAULT_CAMERA_SETTINGS, worldX: b.x, worldY: b.y, worldWidth: b.width, worldHeight: b.height };
+      })(),
       this.homePoint(),
     );
 
@@ -651,7 +660,8 @@ export class WorldScene extends Phaser.Scene {
         this.cameraController?.glideTo(home.x, home.y, DEFAULT_CAMERA_SETTINGS.defaultZoom);
       }),
       this.cameraBridge.onFocus(({ tileX, tileY }) => {
-        this.cameraController?.glideTo((tileX + 0.5) * TILE_SIZE, (tileY + 0.5) * TILE_SIZE);
+        const p = this.projection.tileToWorld(tileX + 0.5, tileY + 0.5);
+        this.cameraController?.glideTo(p.x, p.y);
       }),
     );
   }
@@ -672,8 +682,7 @@ export class WorldScene extends Phaser.Scene {
       if (store.designating) {
         // Choosing where a new settlement should go: the council judges the spot.
         const { world } = this.simulation.state;
-        const tx = Math.floor(p.x / TILE_SIZE);
-        const ty = Math.floor(p.y / TILE_SIZE);
+        const { x: tx, y: ty } = this.projection.tileAt(p.x, p.y);
         if (tx >= 0 && ty >= 0 && tx < world.width && ty < world.height) store.setProposal({ x: tx, y: ty });
         this.sinceLabels = Number.POSITIVE_INFINITY;
         return;
@@ -694,13 +703,24 @@ export class WorldScene extends Phaser.Scene {
     }
   }
 
+  /** What lies under a screen point: the tile (if on the map) and the nearest citizen within reach. */
+  pickScreen(screenX: number, screenY: number): { tile: { x: number; y: number } | null; citizenId: number | null } {
+    const controller = this.cameraController;
+    if (!controller || !this.citizens) return { tile: null, citizenId: null };
+    const { world } = this.simulation.state;
+    const p = controller.screenToWorld(screenX, screenY);
+    const t = this.projection.tileAt(p.x, p.y);
+    const inside = t.x >= 0 && t.y >= 0 && t.x < world.width && t.y < world.height;
+    const radius = PICK_RADIUS_PX / Math.max(0.5, this.cameras.main.zoom);
+    return { tile: inside ? t : null, citizenId: this.citizens.pick(p.x, p.y, radius) };
+  }
+
   private updateHover(pointer: Phaser.Input.Pointer): void {
     const controller = this.cameraController;
     if (!controller) return;
     const { world } = this.simulation.state;
     const p = controller.screenToWorld(pointer.x, pointer.y);
-    const tx = Math.floor(p.x / TILE_SIZE);
-    const ty = Math.floor(p.y / TILE_SIZE);
+    const { x: tx, y: ty } = this.projection.tileAt(p.x, p.y);
     const inside = tx >= 0 && ty >= 0 && tx < world.width && ty < world.height;
     this.setHovered(inside ? ty * world.width + tx : -1);
   }
@@ -716,9 +736,13 @@ export class WorldScene extends Phaser.Scene {
     const controller = this.cameraController;
     if (!controller) return;
     const v = controller.worldView;
-    // Rounded to 1/4 tile so tiny float jitter doesn't spam the minimap.
-    const q = (n: number): number => Math.round((n / TILE_SIZE) * 4) / 4;
-    this.cameraBridge.publishView({ x: q(v.x), y: q(v.y), width: q(v.width), height: q(v.height) });
+    // The view as four tile-space corners (a rectangle top-down, a diamond in dimetric),
+    // rounded to 1/4 tile so tiny float jitter doesn't spam the minimap.
+    const q = (n: number): number => Math.round(n * 4) / 4;
+    const [a, b, c, d] = this.projection.viewQuad({ x: v.x, y: v.y, width: v.width, height: v.height });
+    const r = (p: { x: number; y: number }): { x: number; y: number } => ({ x: q(p.x), y: q(p.y) });
+    const quad: ViewQuad = [r(a), r(b), r(c), r(d)];
+    this.cameraBridge.publishView(quad);
   }
 }
 

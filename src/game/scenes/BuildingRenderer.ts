@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
-import { ALL_GOODS, BuildingType, constructionProgress, tickToCalendar, type Building, type Simulation } from '../../engine';
-import { TILE_SIZE } from '../palette';
+import { ALL_GOODS, BuildingType, constructionProgress, tickToCalendar, type Building } from '../../engine';
+import type { Projection } from '../projection';
+import type { DeepReadonly, WorldView } from '../view/WorldView';
 import { buildingTextureKey, createBuildingCanvas, createSkeletonCanvas } from '../tiles/buildings';
 import { cropStage, tierForBuilding, type ArchitectureTier, type CropStage } from '../visual/rules';
 
@@ -41,7 +42,8 @@ export class BuildingRenderer {
 
   constructor(
     private readonly scene: Phaser.Scene,
-    private readonly simulation: Simulation,
+    private readonly simulation: WorldView,
+    private readonly projection: Projection,
   ) {}
 
   /** Texture for a type in a style (and crop stage), painted the first time it is needed. */
@@ -74,7 +76,8 @@ export class BuildingRenderer {
       const farm = b.type === BuildingType.Farm;
       const key = `${stateKey(b)}|${tier}|${farm ? crop : ''}`;
       // Camera culling: buildings off screen are hidden (their state is still tracked).
-      const inView = view.x < (b.x + b.width) * TILE_SIZE + 8 && view.right > b.x * TILE_SIZE - 8 && view.y < (b.y + b.height) * TILE_SIZE + 8 && view.bottom > b.y * TILE_SIZE - 8;
+      const fb = this.projection.footprintBounds(b.x, b.y, b.width, b.height);
+      const inView = view.x < fb.x + fb.width + 8 && view.right > fb.x - 8 && view.y < fb.y + fb.height + 8 && view.bottom > fb.y - 8;
       if (inView) drawn++;
       if (key !== sprite.key) {
         sprite.key = key;
@@ -101,25 +104,23 @@ export class BuildingRenderer {
     }
   }
 
-  private create(b: Building): BuildingSprite {
+  private create(b: DeepReadonly<Building>): BuildingSprite {
+    const at = this.projection.tileToWorld(b.x, b.y);
     const skeleton = this.scene.add
-      .image(b.x * TILE_SIZE, b.y * TILE_SIZE, this.skeletonTexture(b.type))
+      .image(at.x, at.y, this.skeletonTexture(b.type))
       .setOrigin(0, 0)
       .setDepth(4.9)
       .setVisible(false);
-    const image = this.scene.add.image(b.x * TILE_SIZE, b.y * TILE_SIZE, this.texture(b.type, 0)).setOrigin(0, 0).setDepth(5);
+    const image = this.scene.add.image(at.x, at.y, this.texture(b.type, 0)).setOrigin(0, 0).setDepth(5);
     const overlay = this.scene.add.graphics().setDepth(6);
     const sprite: BuildingSprite = { image, skeleton, overlay, key: '', wantImage: true, wantSkeleton: false, inView: true };
     this.sprites.set(b.id, sprite);
     return sprite;
   }
 
-  private redraw(b: Building, sprite: BuildingSprite): void {
+  private redraw(b: DeepReadonly<Building>, sprite: BuildingSprite): void {
     const { image, skeleton, overlay: g } = sprite;
-    const x = b.x * TILE_SIZE;
-    const y = b.y * TILE_SIZE;
-    const w = b.width * TILE_SIZE;
-    const h = b.height * TILE_SIZE;
+    const { x, y, width: w, height: h } = this.projection.footprintBounds(b.x, b.y, b.width, b.height);
     const job = b.construction;
     g.clear();
     skeleton.setVisible(false);
@@ -231,7 +232,7 @@ export class BuildingRenderer {
 }
 
 /** What determines the drawing: stage, progress in 2 % steps, materials, wear. */
-function stateKey(b: Building): string {
+function stateKey(b: DeepReadonly<Building>): string {
   const job = b.construction;
   const progress = job ? Math.round(constructionProgress(job) * 50) : -1;
   const materials = job ? ALL_GOODS.map((g) => Math.floor(job.delivered[g])).join('.') : '';

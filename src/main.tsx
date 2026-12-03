@@ -18,6 +18,10 @@ if (import.meta.env.DEV) {
   void Promise.all([import('./app/gameActions'), import('./persistence')]).then(([actions, saves]) => {
     (window as unknown as { __game?: unknown }).__game = { ...actions, ...saves };
   });
+  // Development only: the active renderer (picking) and the state digest (render-independence checks).
+  void Promise.all([import('./game/PhaserGame'), import('./engine/persistence')]).then(([game, persistence]) => {
+    (window as unknown as { __render?: unknown }).__render = { active: game.activeRenderer, digest: persistence.stateDigest };
+  });
 }
 
 createRoot(rootElement).render(

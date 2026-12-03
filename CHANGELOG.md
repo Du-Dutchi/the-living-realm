@@ -4,6 +4,17 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Graphics overhaul — Phase 01: Rendering audit (branch `graphics-overhaul`, tag `graphics-p01`)
+- **Added:**
+  - a renderer interface (`Renderer`: `PhaserOrthoRenderer`, plus `NullRenderer` chosen with `?renderer=none`);
+  - a deep-readonly, zero-copy `WorldView` for renderers;
+  - a `Projection` seam (`OrthoProjection`) with tests;
+  - a `ViewQuad` camera contract and a minimap polygon;
+  - `stateDigest(sim)` and a render-independence test;
+  - development hooks `__render.active()` and `__render.digest()`.
+- **Docs:** `docs/graphics/` (the roadmap, `RENDERING_AUDIT.md`, `VISUAL_DESIGN.md`, `GRAPHICS_ROADMAP.md`) with baseline screenshots and a baseline save.
+- **No visible change.** The same seed gives the identical digest with the classic renderer, with no renderer, and in Node.
+
 ## [0.14.0] — 2026-12-03 — Phase 14: Optimisation, saves, menus and QA
 
 ### Added

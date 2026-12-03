@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
-import type { Simulation } from '../engine';
+import type { Projection } from './projection';
+import type { WorldView } from './view/WorldView';
 import type { CameraBridge } from './CameraBridge';
 import { COLOURS } from './palette';
 import { WorldScene } from './scenes/WorldScene';
 
-/** Builds the Phaser game that renders (but never drives) the simulation. */
-export function createPhaserGame(parent: HTMLElement, simulation: Simulation, cameraBridge: CameraBridge): Phaser.Game {
+/** Builds the Phaser game that renders (but never drives) the simulation, through a read-only view and a projection. */
+export function createPhaserGame(parent: HTMLElement, view: WorldView, cameraBridge: CameraBridge, projection: Projection): Phaser.Game {
   return new Phaser.Game({
     type: Phaser.AUTO,
     parent,
@@ -23,6 +24,6 @@ export function createPhaserGame(parent: HTMLElement, simulation: Simulation, ca
     // Sound is ours (src/audio); Phaser's own sound manager stays off.
     audio: { noAudio: true },
     banner: false,
-    scene: [new WorldScene(simulation, cameraBridge)],
+    scene: [new WorldScene(view, cameraBridge, projection)],
   });
 }

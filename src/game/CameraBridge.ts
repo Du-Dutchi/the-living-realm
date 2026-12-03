@@ -1,16 +1,30 @@
 import { EventBus } from '../engine';
 
-/** Visible area in tile coordinates. */
-export interface ViewRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
+/** A tile-space point. */
+export interface TileCorner {
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * The visible area as four tile-space corners (top-left, top-right,
+ * bottom-right, bottom-left of the screen). A rectangle in the top-down
+ * view, a diamond in a dimetric one.
+ */
+export type ViewQuad = readonly [TileCorner, TileCorner, TileCorner, TileCorner];
+
+/** Tile-space bounding box of a view quad. */
+export function quadBounds(q: ViewQuad): { x: number; y: number; width: number; height: number } {
+  const xs = q.map((c) => c.x);
+  const ys = q.map((c) => c.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y };
 }
 
 interface CameraBridgeEvents {
   /** Renderer → UI: the visible area changed (fires at most once per frame). */
-  view: ViewRect;
+  view: ViewQuad;
   /** UI → renderer: glide the camera to centre on a tile. */
   focus: { tileX: number; tileY: number };
   /** UI → renderer: glide back to the founding settlement at the default zoom. */
@@ -24,20 +38,20 @@ interface CameraBridgeEvents {
  */
 export class CameraBridge {
   private readonly bus = new EventBus<CameraBridgeEvents>();
-  private lastView: ViewRect | null = null;
+  private lastView: ViewQuad | null = null;
 
-  get view(): ViewRect | null {
+  get view(): ViewQuad | null {
     return this.lastView;
   }
 
-  publishView(view: ViewRect): void {
+  publishView(view: ViewQuad): void {
     const last = this.lastView;
-    if (last && last.x === view.x && last.y === view.y && last.width === view.width && last.height === view.height) return;
+    if (last && last.every((c, k) => c.x === view[k]?.x && c.y === view[k]?.y)) return;
     this.lastView = view;
     this.bus.emit('view', view);
   }
 
-  onView(listener: (view: ViewRect) => void): () => void {
+  onView(listener: (view: ViewQuad) => void): () => void {
     return this.bus.on('view', listener);
   }
 
