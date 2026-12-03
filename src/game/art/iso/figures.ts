@@ -418,6 +418,18 @@ function partsOf(rig: Rig, facing: number): Part[] {
           }
         },
       });
+    } else if (kind === 'spear') {
+      limb('gear', from, to, 1.1, GEAR.wood, { bias: 0.08 });
+      parts.push({
+        layer: 'gear',
+        depth: D(to) + 0.09,
+        draw(ctx, mode) {
+          setMode(ctx, mode);
+          const col = mode === 'erase' ? '#000' : GEAR.metal;
+          // A leaf-shaped iron head.
+          fillPoly(ctx, [P(add(to, d, 4.2)), P(add(add(to, d, 0.4), b, 1.4)), P(add(to, d, -1)), P(add(add(to, d, 0.4), b, -1.4))], col, mode === 'paint' ? '#3c4044' : undefined);
+        },
+      });
     } else if (kind === 'book') {
       parts.push({
         layer: 'gear',

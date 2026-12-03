@@ -140,6 +140,8 @@ describe('gathering', () => {
 
   beforeAll(() => {
     sim = new Simulation({ seed: SEED });
+    // Gathering on its own: no game about to lure hunters on one-off chases (wildlife.test.ts covers hunting).
+    sim.state.wildlife.animals.length = 0;
     const { world } = sim.state;
     let timber = 0;
     for (let i = 0; i < world.resource.length; i++) if (world.resource[i] === ResourceType.Timber) timber += world.resourceAmount[i] as number;

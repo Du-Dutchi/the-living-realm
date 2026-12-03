@@ -106,3 +106,4 @@ export {
   type HazardReport,
   type HazardRiskView,
 } from './hazards';
+export { ALL_SPECIES, SPECIES_NAMES, type Animal, type AnimalMode, type Species, type WildlifeState } from './wildlife';

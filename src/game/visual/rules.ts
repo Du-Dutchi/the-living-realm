@@ -87,7 +87,7 @@ export function visualWeather(day: number, season: number, seed: number, flags: 
 
 // ── Citizen poses ────────────────────────────────────────────────────────
 
-export const POSES = ['idle', 'walk', 'carry', 'chop', 'mine', 'farm', 'gather', 'build', 'eat', 'rest', 'sick', 'study', 'warm', 'talk', 'play'] as const;
+export const POSES = ['idle', 'walk', 'carry', 'chop', 'mine', 'farm', 'gather', 'build', 'eat', 'rest', 'sick', 'study', 'warm', 'talk', 'play', 'hunt'] as const;
 export type Pose = (typeof POSES)[number];
 
 /** Frames and milliseconds per frame of each pose's animation. */
@@ -107,6 +107,7 @@ export const POSE_ANIMATION: Readonly<Record<Pose, { readonly frames: number; re
   warm: { frames: 2, ms: 500 },
   talk: { frames: 2, ms: 400 },
   play: { frames: 2, ms: 220 },
+  hunt: { frames: 2, ms: 600 },
 };
 
 /** What a citizen is doing, as far as drawing is concerned. */
@@ -122,6 +123,7 @@ const WORK_POSES: Readonly<Record<string, Pose>> = {
   gathering_stone: 'mine',
   farming: 'farm',
   gathering_food: 'gather',
+  hunting: 'hunt',
   collecting_firewood: 'gather',
   constructing: 'build',
   crafting: 'build',
@@ -140,6 +142,21 @@ export function poseFor(c: PoseInput, moving: boolean): Pose {
   if (moving) return c.carrying ? 'carry' : c.activity === 'playing' ? 'play' : 'walk';
   if (c.sick) return 'idle';
   return WORK_POSES[c.activity] ?? 'idle';
+}
+
+/** Stages spent inside a building: eating, sleeping, by the hearth, in company, storing or fetching goods. */
+const INDOOR_PHASES: ReadonlySet<string> = new Set(['eating', 'resting', 'warming', 'socialising', 'depositing', 'loading', 'unloading']);
+/** Trades worked indoors (the farmer, woodcutter and builder work out of doors). */
+const INDOOR_WORK: ReadonlySet<string> = new Set(['crafting', 'studying']);
+
+/**
+ * Is the citizen inside the building at whose door they stand? Then they are
+ * out of sight and not drawn. `atDoor`: standing on the access tile of a
+ * finished building.
+ */
+export function isIndoors(c: Pick<PoseInput, 'activity' | 'phase'>, moving: boolean, atDoor: boolean): boolean {
+  if (moving || !atDoor) return false;
+  return INDOOR_PHASES.has(c.phase) || (c.phase === 'working' && INDOOR_WORK.has(c.activity));
 }
 
 /** Frame of a pose's animation at a time; `phase` (0..1) staggers people so they don't move in lockstep. */

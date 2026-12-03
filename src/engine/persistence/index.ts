@@ -17,7 +17,7 @@ export { CodecError, checksum, decode, encode, base64ToBytes, bytesToBase64 } fr
 
 export const SAVE_FORMAT = 'living-realm-save';
 /** Bump when the saved shape changes, and add a migration from the previous version. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 /** Shown in save lists without loading the whole state. */
 export interface SaveSummary {
@@ -55,8 +55,15 @@ export class SaveError extends Error {
   }
 }
 
-/** Upgrades a save of `version` to `version + 1`. None yet: version 1 is the first. */
-export const MIGRATIONS: Readonly<Record<number, (save: Record<string, unknown>) => Record<string, unknown>>> = {};
+/**
+ * Upgrades a save of `version` to `version + 1`.
+ * 1 → 2: wildlife arrived. An older save has none, so the loaded game keeps
+ * the herds and flocks of a new world from the same seed (Simulation.importState
+ * leaves state the save lacks as built).
+ */
+export const MIGRATIONS: Readonly<Record<number, (save: Record<string, unknown>) => Record<string, unknown>>> = {
+  1: (save) => ({ ...save, version: 2 }),
+};
 
 /** Keys of the state that are rebuilt rather than saved. */
 const TRANSIENT = new Set(['changes']);

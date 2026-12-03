@@ -155,6 +155,20 @@ function drawBody(ctx: Ctx, ox: number, oy: number, pose: Pose, f: number, pal: 
         }
       }
       break;
+    case 'hunt':
+      // Spear drawn back, then thrown forward.
+      if (f === 0) {
+        arm(8, 4 + y0);
+        p(WOOD, 3, 3 + y0, 8, 1);
+        p(METAL, 11, 2 + y0, 1, 3);
+        p(METAL_LIGHT, 11, 3 + y0, 1, 1);
+      } else {
+        arm(8, 6 + y0);
+        p(WOOD, 6, 6 + y0, 5, 1);
+        p(METAL, 11, 5 + y0, 1, 3);
+        p(METAL_LIGHT, 11, 6 + y0, 1, 1);
+      }
+      break;
     case 'farm':
       if (f === 0) {
         arm(8, 5 + y0);

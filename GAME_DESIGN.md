@@ -110,6 +110,8 @@ Twelve founding settlers arrive at the hall. Each is an individual with a name, 
 - **Scout** the unknown on planned expeditions (see *Exploration* below). Everyone else reveals what they walk past. The realm only posts work on land it knows.
 - **Eat** from storage when hungry, or **forage** directly from bushes if storage is empty.
 - **Rest** in the hall when tired.
+- **Hunt** game they can see: deer, wild goats, boar and wildfowl. They stalk the animal, throw a spear and carry the meat home as food. Animals bolt from people who come close, and a miss sends them running. Wildlife regrows only beyond the realm's sight.
+- **Go indoors**: someone eating, sleeping, by the hearth, in company, storing goods or at a craft is inside the building, out of sight, until they come out.
 - **Idle** when nothing is worth doing.
 
 ### How they decide

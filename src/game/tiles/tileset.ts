@@ -367,6 +367,11 @@ export function createActivityIconsCanvas(activities: readonly string[]): { canv
       case 'gathering_food':
         o(3, 2, 4, 2, '#2f6a26'); o(2, 4, 3, 3, '#c0394a'); o(6, 4, 3, 3, '#c0394a'); o(4, 6, 3, 3, '#d43a4a');
         break;
+      case 'hunting':
+        // A spear, point up and to the right.
+        o(2, 8, 1, 1, '#8a5a2a'); o(3, 7, 1, 1, '#8a5a2a'); o(4, 6, 1, 1, '#8a5a2a'); o(5, 5, 1, 1, '#8a5a2a'); o(6, 4, 1, 1, '#8a5a2a');
+        o(7, 2, 2, 2, '#9aa0a6'); o(8, 2, 1, 1, '#d8dde2'); o(6, 3, 1, 1, '#9aa0a6');
+        break;
       case 'chopping_wood':
         o(3, 3, 1, 6, '#8a5a2a'); o(4, 2, 1, 1, '#8a5a2a'); o(5, 2, 3, 3, '#9aa0a6'); o(7, 3, 1, 3, '#d8dde2');
         break;

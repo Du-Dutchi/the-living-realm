@@ -1,3 +1,4 @@
+import type { WildlifeState } from '../wildlife';
 import type { ProgressState } from '../progress';
 import type { HazardState } from '../hazards/effects';
 import type { WellbeingState } from '../citizens/needs';
@@ -71,6 +72,8 @@ export interface SimulationState {
   readonly progress: ProgressState;
   /** Hazard risks, events under way, emergency measures and difficulty. */
   readonly hazards: HazardState;
+  /** Wild animals and birds (game for hunters). */
+  readonly wildlife: WildlifeState;
   /** Social company and hall crowding, carried between ticks by the needs system. */
   readonly wellbeing: WellbeingState;
   /** Bumped whenever terrain, resources, exploration or paths change; renderers diff on it. */

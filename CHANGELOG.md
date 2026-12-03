@@ -4,6 +4,24 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Wildlife, hunting and indoor life
+- **Wild animals roam the land:**
+  - herds of **deer** in the forests and open grass;
+  - **wild goats** on the hills;
+  - **boar** in the woods.
+
+  They graze, wander their home ranges and bolt from people who come too close.
+- **Wildfowl fly the map:** flocks fly between perches, mostly by lakes, rivers and the coast. They can be hunted only on the ground.
+- **Hunting:**
+  - When game is in the realm's sight, an able citizen may go after it: stalk it, take aim and throw a spear. A hit brings the meat home as food.
+  - It competes with foraging under the Food policy, and bigger game is worth more (deer 9, boar 10, goat 6, bird 4).
+  - A miss sends the animal running and the hunter after it, up to three throws. A startled bird is gone.
+  - New activity: *Hunting*, with a spear pose and a spear bubble.
+- **Wildlife regrows only out of sight:** a hunted-out valley refills from beyond the horizon, never in front of you, up to what the land supports.
+- **People go inside the buildings they use:** a citizen eating, sleeping, warming at the hearth, in company, storing goods, crafting or studying at a finished building is out of sight until they come out. A selected citizen's ring stays at the door.
+- **Saves:** format 2. Older saves load, and their world gains the wildlife of a new world from the same seed.
+- **Determinism:** this changes the simulation, so digests move. The tick-1700 digest for greenvale is now `1700:1666778331:f63c83c5` (was `1700:403106991:5b58ce32`).
+
 ### Graphics overhaul — Phase 09: Interface refinement (tag `graphics-p09`)
 - **Interface size:** 85%, 100%, 115% or 130%, in the sound and effects pop-over. The whole HUD scales and the map does not. Tooltips stay aligned at every size.
 - **Observation mode (U):** the interface steps aside so you can watch the realm. Only the dimmed time controls and a small badge remain; U or Esc brings the interface back. Time and camera keys keep working.

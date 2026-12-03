@@ -16,4 +16,7 @@ export const renderStats = {
   props: 0,
   /** Milliseconds the last prop refresh took. */
   propMs: 0,
+  /** Wild animals and birds drawn (in sight and in view), and the milliseconds that took. */
+  animals: 0,
+  animalMs: 0,
 };

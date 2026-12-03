@@ -7,7 +7,7 @@
  */
 import { hazardEffects } from '../hazards/effects';
 import { BUILDING_DEFS, BuildingStage, fullyDelivered, outstanding, type Building } from '../buildings';
-import { AI, CLIMATE, CONSTRUCTION, EXPANSION, EXPLORATION, NEEDS, POPULATION, TIME, TRADE, WELLBEING, WORK } from '../config/balance';
+import { AI, CLIMATE, CONSTRUCTION, EXPANSION, EXPLORATION, HUNTING, NEEDS, POPULATION, TIME, TRADE, WELLBEING, WILDLIFE, WORK } from '../config/balance';
 import { chronicle } from '../chronicle';
 import { completeJourney, contributeHallWork } from '../expansion';
 import { bySeason } from '../climate';
@@ -26,6 +26,7 @@ import { claimTask, getTask, markUnreachable, releaseTask, removeTask } from '..
 import { harvestTile } from '../world/mutate';
 import type { TilePoint } from '../world/WorldMap';
 import { gainKnowledge, modifiers, studyYield } from '../progress';
+import { animalById, huntable, killAnimal, startle } from '../wildlife';
 import {
   Activity,
   Occupation,
@@ -46,6 +47,8 @@ export interface ActionPlan {
   readonly taskId?: number;
   readonly category?: LabourCategory;
   readonly target?: TilePoint;
+  /** The quarry of a hunt. */
+  readonly animalId?: number;
 }
 
 export function tileOf(c: Citizen): TilePoint {
@@ -98,6 +101,7 @@ function buildingOf(state: SimulationState, id: number | null): Building | undef
  */
 export function abandonAction(c: Citizen, state: SimulationState): void {
   if (c.action.taskId !== null) releaseTask(state.board, c.action.taskId, c.id);
+  releaseQuarry(c, state);
   // A scout pulled away by a pressing need heads home; their news is shared on arrival.
   if (c.expedition && !c.expedition.returning) {
     c.expedition.returning = true;
@@ -128,6 +132,14 @@ export function beginAction(c: Citizen, plan: ActionPlan, ctx: TickContext): boo
   };
 
   switch (plan.kind) {
+    case 'hunt': {
+      const animal = animalById(state, plan.animalId);
+      if (!animal || (animal.hunterId !== null && animal.hunterId !== c.id)) return false;
+      animal.hunterId = c.id;
+      c.action = { ...base, phase: 'to_target', targetX: Math.floor(animal.x), targetY: Math.floor(animal.y), hunt: { animalId: animal.id, attempts: 0 } };
+      c.activity = Activity.Hunting;
+      break;
+    }
     case 'work':
     case 'build':
     case 'operate':
@@ -215,6 +227,29 @@ export function beginAction(c: Citizen, plan: ActionPlan, ctx: TickContext): boo
 
 type MoveResult = 'arrived' | 'moving' | 'waiting' | 'unreachable';
 
+/** Tiles' worth of walking this tick (before terrain cost). */
+function moveBudget(c: Citizen, ctx: TickContext): number {
+  let budget = c.speed * ctx.dtSeconds * bySeason(CLIMATE.SEASON_MOVE, ctx.tick) * lifeSpeed(c);
+  if (c.energy <= NEEDS.CRITICAL_ENERGY) budget *= NEEDS.EXHAUSTED_SPEED;
+  if (c.inventory.amount > 0) budget *= NEEDS.CARRYING_SPEED;
+  if (c.shipmentId !== null) budget *= TRADE.CART_SPEED;
+  return budget;
+}
+
+/** Can a citizen walk straight from here to there (open, unbuilt ground all the way)? */
+function clearLine(state: SimulationState, x0: number, y0: number, x1: number, y1: number): boolean {
+  const steps = Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 2);
+  const { world } = state;
+  for (let k = 1; k <= steps; k++) {
+    const x = Math.floor(x0 + ((x1 - x0) * k) / steps);
+    const y = Math.floor(y0 + ((y1 - y0) * k) / steps);
+    if (x < 0 || y < 0 || x >= world.width || y >= world.height) return false;
+    const i = y * world.width + x;
+    if (!Number.isFinite(world.moveCost[i] as number) || state.occupancy[i] !== 0) return false;
+  }
+  return true;
+}
+
 /** Follows (requesting if needed) a path to the action's target tile. */
 function moveTowardTarget(c: Citizen, ctx: TickContext): MoveResult {
   const { state } = ctx;
@@ -232,10 +267,7 @@ function moveTowardTarget(c: Citizen, ctx: TickContext): MoveResult {
   const path = c.path;
   const startTileX = Math.floor(c.x);
   const startTileY = Math.floor(c.y);
-  let budget = c.speed * ctx.dtSeconds * bySeason(CLIMATE.SEASON_MOVE, ctx.tick) * lifeSpeed(c);
-  if (c.energy <= NEEDS.CRITICAL_ENERGY) budget *= NEEDS.EXHAUSTED_SPEED;
-  if (c.inventory.amount > 0) budget *= NEEDS.CARRYING_SPEED;
-  if (c.shipmentId !== null) budget *= TRADE.CART_SPEED;
+  let budget = moveBudget(c, ctx);
 
   while (budget > 0 && path.index < path.tiles.length) {
     const tile = path.tiles[path.index] as number;
@@ -383,6 +415,11 @@ export function stepAction(c: Citizen, ctx: TickContext): void {
   expeditionUpkeep(c, ctx);
   if (c.expedition?.camping && a.kind === 'explore') return; // resting in camp
 
+  if (a.kind === 'hunt' && (a.phase === 'to_target' || a.phase === 'working')) {
+    stepHunt(c, ctx);
+    return;
+  }
+
   switch (a.phase) {
     case 'to_pickup':
     case 'to_target':
@@ -510,6 +547,7 @@ function onArrive(c: Citizen, ctx: TickContext): void {
   c.path = null;
 
   switch (a.kind) {
+    case 'hunt':
     case 'work': {
       if (a.phase === 'to_storage') {
         startPhase(c, 'depositing', Activity.Depositing);
@@ -1171,6 +1209,101 @@ function finishGathering(c: Citizen, ctx: TickContext): void {
   else removeTask(state.board, task.id);
   a.taskId = null;
   carryToStorage(c, state);
+}
+
+/** Lets go of a hunt's quarry (another hunter may take it up). */
+function releaseQuarry(c: Citizen, state: SimulationState): void {
+  const animal = animalById(state, c.action.hunt?.animalId);
+  if (animal && animal.hunterId === c.id) animal.hunterId = null;
+}
+
+function endHunt(c: Citizen, state: SimulationState): void {
+  releaseQuarry(c, state);
+  finish(c);
+}
+
+/**
+ * A hunt: follow the quarry (re-aiming the path now and then as it moves),
+ * close to throwing range, take aim, throw. A hit brings the meat home as
+ * food; a miss sends the animal running and the hunter after it, a few times.
+ */
+function stepHunt(c: Citizen, ctx: TickContext): void {
+  const { state, tick } = ctx;
+  const a = c.action;
+  const hunt = a.hunt;
+  const animal = animalById(state, hunt?.animalId);
+  if (!hunt || !animal || (animal.hunterId !== null && animal.hunterId !== c.id) || tick - a.startedTick > HUNTING.MAX_CHASE_TICKS) {
+    endHunt(c, state);
+    return;
+  }
+  animal.hunterId = c.id;
+  const distance = Math.hypot(animal.x - c.x, animal.y - c.y);
+
+  if (a.phase === 'working') {
+    a.phaseTicks++;
+    if (a.phaseTicks < HUNTING.AIM_TICKS) return;
+    const spec = WILDLIFE.SPECIES[animal.species];
+    const chance = spec.hit + HUNTING.SKILL_HIT_BONUS * c.skills.foraging;
+    practise(c, 'food', WORK.SKILL_GAIN_PER_TICK * HUNTING.AIM_TICKS * skillGainFactor(state));
+    if (huntable(animal) && distance <= HUNTING.STRIKE_RANGE * 1.5 && ctx.rng.next() < chance) {
+      killAnimal(state, animal.id);
+      if (c.inventory.good !== 'food') c.inventory.amount = 0;
+      c.inventory.good = 'food';
+      c.inventory.amount = Math.min(c.inventory.capacity, c.inventory.amount + spec.meat);
+      delete a.hunt;
+      carryToStorage(c, state);
+      return;
+    }
+    // Missed: the quarry bolts (a bird takes wing and is gone).
+    startle(state, animal, c.x, c.y, ctx.rng);
+    hunt.attempts++;
+    if (hunt.attempts >= HUNTING.MAX_ATTEMPTS || animal.species === 'bird') {
+      endHunt(c, state);
+      return;
+    }
+    startPhase(c, 'to_target', Activity.Hunting);
+    a.targetX = Math.floor(animal.x);
+    a.targetY = Math.floor(animal.y);
+    c.path = null;
+    return;
+  }
+
+  // Stalking.
+  if (distance <= HUNTING.STRIKE_RANGE && huntable(animal)) {
+    c.path = null;
+    startPhase(c, 'working', Activity.Hunting);
+    return;
+  }
+  const ax = Math.floor(animal.x);
+  const ay = Math.floor(animal.y);
+  // Close and in the open: creep straight at it (no path needed).
+  if (distance <= HUNTING.DIRECT_RANGE && clearLine(state, c.x, c.y, animal.x, animal.y)) {
+    c.path = null;
+    const i = Math.floor(c.y) * state.world.width + Math.floor(c.x);
+    const cost = (state.world.moveCost[i] as number) * pathCostFactor(state.roads, i);
+    const step = Math.min(distance - HUNTING.STRIKE_RANGE * 0.8, moveBudget(c, ctx) / (Number.isFinite(cost) ? cost : 1));
+    if (step > 0) {
+      c.x += ((animal.x - c.x) / distance) * step;
+      c.y += ((animal.y - c.y) / distance) * step;
+    }
+    a.targetX = Math.floor(animal.x);
+    a.targetY = Math.floor(animal.y);
+    return;
+  }
+  // Re-aim only when the quarry has moved off a few tiles (a fresh path each time is a fresh search).
+  if (Math.max(Math.abs(ax - a.targetX), Math.abs(ay - a.targetY)) > HUNTING.RETARGET_TILES && (tick + c.id) % HUNTING.RETARGET_TICKS === 0) {
+    a.targetX = ax;
+    a.targetY = ay;
+    c.path = null;
+  }
+  const result = moveTowardTarget(c, ctx);
+  if (result === 'unreachable') endHunt(c, state);
+  else if (result === 'arrived') {
+    // Where it was; close in on where it is now.
+    c.path = null;
+    a.targetX = ax;
+    a.targetY = ay;
+  }
 }
 
 /** Hungry with an empty larder: eat straight from the bush. */

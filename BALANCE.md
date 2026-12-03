@@ -740,6 +740,50 @@ All measures have a 3-day cooldown after they end. Gold is charged only once Cur
   - Severity was dominated by the seasonal baseline (0.4 + 0.6 × risk), so it became 0.2 + 0.8 × risk.
   - Yearly weather was added because, without it, a well-run settlement saw almost only floods and winters.
 
+## Wildlife and hunting (`WILDLIFE`, `HUNTING`)
+
+| Species | Habitat | Walk / flee (tiles/s) | Herd | Meat | Flees within | Base hit | Tiles per herd |
+|---|---|---|---|---|---|---|---|
+| Deer | forest, dense forest, grassland | 0.6 / 2.6 | 2–4 | 9 | 3.5 | 0.45 | 420 |
+| Wild goat | hills | 0.5 / 2.0 | 2–5 | 6 | 3 | 0.6 | 260 |
+| Boar | dense forest, forest | 0.45 / 2.1 | 1–3 | 10 | 2.5 | 0.5 | 520 |
+| Wildfowl | perches by water (75%) or on open land | 2.8 / 3.6 (flight) | 3–6 | 4 | 2.5 | 0.35 | 160 shore tiles ÷ 3 |
+
+**Population**
+- At most 220 animals and 14 herds per species. Herds per species = habitat tiles ÷ tiles per herd.
+- A regrowth check every 200 ticks adds up to 2 herds. New herds appear only on tiles out of sight and at least 11 tiles from every hall.
+- Animals wander within 7 tiles of their herd's home and graze 40–160 ticks between moves. The home drifts every 2,400 ticks.
+- Each animal looks around every 4 ticks. A startled animal runs for 30 ticks; a bird flies a leg of up to 18 tiles and perches for 120–420 ticks.
+- **Flee distances:** each species' "flees within" distance applies to other people. A hunter not after this animal startles it only within 2 tiles, and its own hunter not at all.
+
+**Hunting**
+- **Who:** adults and elders, for an animal on a tile in sight within 16 tiles.
+- **Score:** the work score, with:
+  - policy = Food weight;
+  - Food demand;
+  - stamina for a 60-tick job;
+  - foraging skill;
+  - urgency at its maximum (game does not wait);
+  - availability = meat ÷ min(meat, 6).
+
+  The result is × 1.3 × clamp(meat ÷ 6, 0.8, 1.6).
+- **Chase:**
+  - The hunter creeps straight at the quarry within 8 tiles in the open, and otherwise follows a path.
+  - The path is re-aimed every 10 ticks, once the quarry has moved more than 2 tiles from where the hunter was heading.
+  - The hunter gives up after 700 ticks.
+- **Throw:**
+  - The hunter aims for 12 ticks from within 2.6 tiles.
+  - Hit chance = base hit + 0.35 × foraging skill.
+  - A hit adds the meat to the hunter's load (up to carrying capacity), and it is deposited like any harvest.
+  - A miss startles the animal. The hunter tries up to 3 throws, and gives up on a bird after one.
+
+**Observed** (60 days, no player input):
+- greenvale: 3 taken, all wildfowl (mammals keep to the woods away from the hall);
+- stonebrook: 10 taken (6 goats, 4 wildfowl);
+- ashford: 12 taken (7 wildfowl, 2 deer, 2 goats, 1 boar).
+
+Each world keeps about 170–190 animals. Hunting is a supplement to foraging and farming, not a replacement.
+
 ## Presentation (renderer only; no effect on the simulation)
 
 | Constant | Value | Where |
@@ -768,6 +812,7 @@ Simulation cost per tick, measured with `npm run perf` (Node; budget 100 ms at 1
 A save is about 270 KB compressed and takes about 55 ms to build; a load takes about 250 ms.
 
 ## Change log
+- 2026-12-04 — Wildlife and hunting: `WILDLIFE` and `HUNTING` added. Tuning: the hunt score first matched foraging (× 1.1) and lost to every food task that had waited, so it was given full urgency and a meat factor. Flee distances fell from 3–6 to 2.5–3.5 because animals fled before anyone could see them (citizens see 4 tiles). Bird meat went from 2 to 4. Starting herds may appear from 11 tiles of the hall, down from 14.
 - 2026-12-03 — Phase 14 (optimisation): `NEEDS.MOOD_UPDATE_TICKS` = 5 (happiness and shelter targets are recomputed every 5 ticks per citizen, moving 5 ticks' drift at once; steps no longer overshoot the target).
 - 2026-12-03 — Phase 13 (presentation): presentation constants above (renderer only); no simulation constants changed.
 - 2026-12-03 — Phase 12 (hazards): `config/hazards.ts` added (18 hazards, 7 emergency measures, 4 difficulties, `HAZARD`); death cause `disaster`; chronicle category `hazard`.

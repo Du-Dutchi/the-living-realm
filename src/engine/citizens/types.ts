@@ -7,6 +7,7 @@ export const Activity = {
   Walking: 'walking',
   Exploring: 'exploring',
   GatheringFood: 'gathering_food',
+  Hunting: 'hunting',
   ChoppingWood: 'chopping_wood',
   GatheringStone: 'gathering_stone',
   Carrying: 'carrying',
@@ -32,6 +33,7 @@ export const ACTIVITY_LABELS: Readonly<Record<Activity, string>> = {
   walking: 'Walking',
   exploring: 'Exploring',
   gathering_food: 'Gathering wild food',
+  hunting: 'Hunting',
   chopping_wood: 'Chopping trees',
   gathering_stone: 'Gathering stone',
   carrying: 'Transporting goods',
@@ -163,6 +165,7 @@ export type ActionKind =
   | 'journey'
   | 'trade'
   | 'roadwork'
+  | 'hunt'
   | 'idle';
 
 /**
@@ -203,6 +206,8 @@ export interface CurrentAction {
   readonly startedTick: number;
   /** Human-readable summary, e.g. "Chop trees at 120, 88". */
   readonly label: string;
+  /** A hunt's quarry and how many throws have missed. */
+  hunt?: { readonly animalId: number; attempts: number };
 }
 
 export interface PathState {

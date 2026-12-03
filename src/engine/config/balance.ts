@@ -894,3 +894,66 @@ export const ROADS = {
   /** Tick within the day road planning runs. */
   TICK_OFFSET: 70,
 } as const;
+
+/**
+ * Wild animals (see engine/wildlife). Speeds are tiles per second; radii in
+ * tiles. Terrain codes follow `Terrain` (3 grassland, 4 fertile soil,
+ * 5 forest, 6 dense forest, 7 hills). Populations regrow only out of the
+ * realm's sight.
+ */
+export const WILDLIFE = {
+  SPECIES: {
+    deer: { habitat: [5, 6, 3], walk: 0.6, flee: 2.6, herd: [2, 4], meat: 9, fleeRadius: 3.5, hit: 0.45, tilesPerHerd: 420 },
+    goat: { habitat: [7], walk: 0.5, flee: 2.0, herd: [2, 5], meat: 6, fleeRadius: 3, hit: 0.6, tilesPerHerd: 260 },
+    boar: { habitat: [6, 5], walk: 0.45, flee: 2.1, herd: [1, 3], meat: 10, fleeRadius: 2.5, hit: 0.5, tilesPerHerd: 520 },
+    bird: { habitat: [], walk: 2.8, flee: 3.6, herd: [3, 6], meat: 4, fleeRadius: 2.5, hit: 0.35, tilesPerHerd: 160 },
+  },
+  /** Most animals alive at once (all species), and most herds per species. */
+  MAX_ANIMALS: 220,
+  MAX_HERDS_PER_SPECIES: 14,
+  /** Ticks between regrowth checks, and herds that may appear per check. */
+  REGROW_INTERVAL_TICKS: 200,
+  REGROW_HERDS_PER_CHECK: 2,
+  /** New herds appear at least this far from every settlement hall. */
+  SPAWN_MIN_HALL_DISTANCE: 11,
+  /** How far an animal wanders from its herd's home, and how long it grazes between moves (ticks). */
+  ROAM_RADIUS: 7,
+  GRAZE_TICKS: [40, 160],
+  /** Ticks an animal keeps running once startled. */
+  FLEE_TICKS: 30,
+  /** Animals look around for people every this many ticks (staggered). */
+  WATCH_INTERVAL_TICKS: 4,
+  /** Birds: tiles flown per leg, ticks perched, and the share of perches by the water. */
+  BIRD_LEG_TILES: 18,
+  PERCH_TICKS: [120, 420],
+  SHORE_PREFERENCE: 0.75,
+  /** Herds move their home now and then (ticks). */
+  HOME_DRIFT_TICKS: 2400,
+} as const;
+
+/** Citizens hunting game for food (see citizens/actions.ts hunt). */
+export const HUNTING = {
+  /** An animal in the realm's sight within this many tiles of a citizen can be hunted. */
+  SEEK_RADIUS: 16,
+  /** A hunter creeps up: animals bolt only when the hunter is this close (instead of their usual flee radius). */
+  STALK_RADIUS: 2,
+  /** A spear can be thrown from this far (tiles). */
+  STRIKE_RANGE: 2.6,
+  /** Ticks to take aim before each throw. */
+  AIM_TICKS: 12,
+  /** Throws before giving up, and the longest chase (ticks). */
+  MAX_ATTEMPTS: 3,
+  MAX_CHASE_TICKS: 700,
+  /** The hunter re-reads the quarry's position every this many ticks while chasing. */
+  RETARGET_TICKS: 10,
+  /** …and changes course only once it has moved more than this many tiles from where they were heading. */
+  RETARGET_TILES: 2,
+  /** Within this many tiles, in the open, the hunter creeps straight at the quarry instead of finding a path. */
+  DIRECT_RANGE: 8,
+  /** Skill (foraging) adds this much to the chance to hit. */
+  SKILL_HIT_BONUS: 0.35,
+  /** Fresh meat is worth a little more than berries to the AI (×). */
+  SCORE_FACTOR: 1.3,
+  /** Nominal work ticks used for the stamina estimate. */
+  WORK_TICKS: 60,
+} as const;

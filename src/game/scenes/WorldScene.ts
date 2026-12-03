@@ -26,6 +26,7 @@ import {
   tileHash,
 } from '../tiles/tileset';
 import { BuildingRenderer } from './BuildingRenderer';
+import { AnimalRenderer } from './AnimalRenderer';
 import { CitizenRenderer } from './CitizenRenderer';
 import { EnvironmentRenderer } from './EnvironmentRenderer';
 import { PropRenderer } from './PropRenderer';
@@ -64,6 +65,7 @@ export class WorldScene extends Phaser.Scene {
   private keys: PanKeys | null = null;
   private cameraController: CameraController | null = null;
   private citizens: CitizenRenderer | null = null;
+  private animals: AnimalRenderer | null = null;
   private seasonTint: Phaser.GameObjects.Rectangle | null = null;
   private tintAlpha = 0;
   private buildings: BuildingRenderer | null = null;
@@ -166,12 +168,14 @@ export class WorldScene extends Phaser.Scene {
     const buildings = this.buildings;
     this.citizens = new CitizenRenderer(this, this.simulation, this.projection, this.iso ? (tx, ty) => buildings.frontDepthAt(tx, ty) : null);
     this.citizens.update(null);
+    this.animals = new AnimalRenderer(this, this.simulation, this.projection, this.iso ? (tx, ty) => buildings.frontDepthAt(tx, ty) : null);
     this.setUpCamera();
     this.setUpInput();
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unsubscribers.forEach((off) => off());
       this.props?.destroy();
+      this.animals?.destroy();
       useGameStore.getState().setHoveredTile(null);
     });
   }
@@ -211,6 +215,7 @@ export class WorldScene extends Phaser.Scene {
       this.environment.level = useSettingsStore.getState().effects;
       this.environment.update(deltaMs);
     }
+    this.animals?.update();
     this.citizens?.update(useGameStore.getState().selectedCitizenId);
     renderStats.fps = this.game.loop.actualFps;
     renderStats.citizensDrawn = this.citizens?.drawn ?? 0;

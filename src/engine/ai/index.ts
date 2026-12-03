@@ -51,7 +51,8 @@ import {
   type DecisionRecord,
   type ScoredOption,
 } from '../citizens/types';
-import { AI, CONSTRUCTION, EXPLORATION, FOOD, FUEL, NEEDS, POPULATION, PRODUCTION, TRADE, WELLBEING, WORK } from '../config/balance';
+import { AI, CONSTRUCTION, EXPLORATION, FOOD, FUEL, HUNTING, NEEDS, POPULATION, PRODUCTION, TRADE, WELLBEING, WILDLIFE, WORK } from '../config/balance';
+import { huntable, SPECIES_NAMES, type Animal } from '../wildlife';
 import { exportPull } from '../trade';
 import { bySeason, dailyFuelNeed } from '../climate';
 import { dailyFoodNeed, stageOf } from '../wellbeing/metrics';
@@ -595,6 +596,43 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
     }
   }
 
+  // ── Hunting: game in sight ──────────────────────────────────────────
+  if (storage && inclination > 0 && stageOf(c) !== 'child') {
+    const policy = weightOf('food');
+    const quarry = policy > 0 ? quarryFor(c, ctx) : null;
+    if (quarry) {
+      const spot = { x: Math.floor(quarry.x), y: Math.floor(quarry.y) };
+      const drop = dropOffPoint(state, c.settlementId, spot, 'food') ?? storage;
+      const skillLevel = c.skills.foraging;
+      const tripTiles = octile(here, spot) + octile(spot, drop);
+      const meat = WILDLIFE.SPECIES[quarry.species].meat;
+      const scored = scoreWork({
+        policy,
+        demand: demandFactor(state, 'food', c.settlementId, tick),
+        needs: staminaFactor(c, tripTiles, HUNTING.WORK_TICKS),
+        skillLevel,
+        // Game will not wait: it is as pressing as the longest-waiting task.
+        waitedTicks: AI.URGENCY_GROWTH_TICKS * AI.URGENCY_MAX_BONUS,
+        tripTiles,
+        amount: meat,
+        yieldPerTrip: Math.min(meat, WORK.YIELD.food),
+        sameOccupation: c.occupation === OCCUPATION_FOR_CATEGORY.food,
+      });
+      // Game is worth more than a basket of berries (a deer feeds more than a bird).
+      const game = HUNTING.SCORE_FACTOR * clamp(meat / WORK.YIELD.food, 0.8, 1.6);
+      const score = scored.score * inclination * game;
+      const label = `Hunt the ${SPECIES_NAMES[quarry.species]} at ${spot.x}, ${spot.y}`;
+      options.push({
+        key: actionKey('hunt', quarry.id),
+        label,
+        score,
+        factors: { ...scored.factors, game: round(game) },
+        plan: { kind: 'hunt', label, score, category: 'food', animalId: quarry.id },
+        critical: false,
+      });
+    }
+  }
+
   const playing = stageOf(c) === 'child';
   options.push({
     key: 'idle',
@@ -608,6 +646,26 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
   // Stable order: score desc, then key.
   options.sort((a, b) => b.score - a.score || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   return options;
+}
+
+/** The nearest animal in sight and within reach that no one else is hunting (flying birds can't be hit). */
+function quarryFor(c: Citizen, ctx: TickContext): Animal | null {
+  const { state, services } = ctx;
+  const width = state.world.width;
+  let best: Animal | null = null;
+  let bestD: number = HUNTING.SEEK_RADIUS;
+  for (const a of state.wildlife.animals) {
+    if ((a.hunterId !== null && a.hunterId !== c.id) || !huntable(a)) continue;
+    const dx = Math.abs(a.x - c.x);
+    const dy = Math.abs(a.y - c.y);
+    if (dx > bestD || dy > bestD) continue;
+    const d = Math.hypot(dx, dy);
+    if (d >= bestD) continue;
+    if (!services.visibility.isVisible(Math.floor(a.y) * width + Math.floor(a.x))) continue;
+    best = a;
+    bestD = d;
+  }
+  return best;
 }
 
 const WORK_VERB: Readonly<Record<GatherCategory, string>> = {

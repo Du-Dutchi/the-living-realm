@@ -19,7 +19,7 @@ export interface V3 {
 /** Layers of a figure sprite: `gear` is painted in colour; the others are grey and tinted per citizen. */
 export type FigureLayer = 'gear' | 'skin' | 'cloth' | 'hair' | 'hat';
 
-export type ToolKind = 'axe' | 'pick' | 'hoe' | 'hammer' | 'book' | 'bowl' | 'basket';
+export type ToolKind = 'axe' | 'pick' | 'hoe' | 'hammer' | 'book' | 'bowl' | 'basket' | 'spear';
 
 export interface Rig {
   readonly hipL: V3;
@@ -162,6 +162,24 @@ export function rigFor(pose: Pose, frame: number): Rig {
         r.elbowL = v(-4, 3.6, 24.5);
         r.tool = { kind: pose === 'chop' ? 'axe' : 'pick', from: v(0.1, 6.8, 20.5), to: v(0.1, 15, pose === 'chop' ? 7 : 3) };
         lean(r, 0.32);
+      }
+      break;
+    case 'hunt':
+      // A throwing spear: drawn back over the shoulder, then cast forward.
+      if (frame === 0) {
+        r.handR = v(4.6, -3.5, 36);
+        r.elbowR = v(7, -1.5, 30.5);
+        r.handL = v(-3.2, 7, 29);
+        r.elbowL = v(-5, 3.5, 25.5);
+        r.tool = { kind: 'spear', from: v(4.6, -11, 34.5), to: v(4.6, 9, 38.5) };
+        lean(r, -0.1);
+      } else {
+        r.handR = v(2.4, 8.5, 31);
+        r.elbowR = v(5.2, 4.6, 29);
+        r.handL = v(-4.6, -1.5, 19.5);
+        r.elbowL = v(-5.6, -0.5, 24.5);
+        r.tool = { kind: 'spear', from: v(2.4, 2, 31), to: v(2.4, 21, 30) };
+        lean(r, 0.22);
       }
       break;
     case 'farm':

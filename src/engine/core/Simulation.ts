@@ -35,6 +35,7 @@ import {
   type TileVisibility,
 } from '../exploration';
 import { chronicle } from '../chronicle';
+import { createWildlifeState, emptyWildlifeState, WildlifeSystem } from '../wildlife';
 import { TileChangeLog } from './changes';
 import {
   FootpathSystem,
@@ -282,6 +283,7 @@ export class Simulation {
       progress: createProgressState(options.age ?? 1),
       hazards: createHazardState(seed, options.difficulty ?? 'standard'),
       wellbeing: createWellbeingState(),
+      wildlife: emptyWildlifeState(),
       roadworks: createRoadWorksState(),
       mapRevision: 0,
       nextEntityId: 1,
@@ -313,6 +315,8 @@ export class Simulation {
     hall.access = findAccessTile(hall, (x, y) => isWalkable(world, x, y), occupancy, world.width);
     this.state.buildings.push(hall);
     capital.storageBuildingId = hall.id;
+    // Herds and flocks roam the land, clear of the founders.
+    Object.assign(this.state.wildlife, createWildlifeState(this.state, seed));
     // The founders surveyed the land around the site before settling.
     const known = surveyAround(this.state, this.services, startSite.location.x, startSite.location.y, EXPLORATION.FOUNDING_SURVEY_RADIUS, 0);
 
@@ -360,6 +364,7 @@ export class Simulation {
       new CitizenAISystem(),
       new CitizenActionSystem(),
       new ExplorationSystem(),
+      new WildlifeSystem(),
       new FootpathSystem(),
       new ClimateSystem(),
       new PopulationSystem(),

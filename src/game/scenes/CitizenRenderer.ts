@@ -8,7 +8,7 @@ import { renderStats } from '../renderStats';
 import type { DeepReadonly, WorldView } from '../view/WorldView';
 import { CITIZEN_H, CITIZEN_W, FRAME_ORDER, createCitizenSheets, frameName } from '../tiles/citizens';
 import { ICON_SIZE, createActivityIconsCanvas } from '../tiles/tileset';
-import { HAIRS, POSE_ANIMATION, SKINS, TUNICS, appearanceOf, poseFor, poseFrame, type Pose } from '../visual/rules';
+import { HAIRS, POSE_ANIMATION, SKINS, TUNICS, appearanceOf, isIndoors, poseFor, poseFrame, type Pose } from '../visual/rules';
 
 const GOOD_COLOURS: Record<string, number> = { food: 0xc0394a, wood: 0x8a5a2a, stone: 0xb5b0a8, firewood: 0x9a6a34, tools: 0x6e6660 };
 /** Activity bubbles appear at this zoom and closer (and always for the observed citizen). */
@@ -153,12 +153,19 @@ export class CitizenRenderer {
     const iconsByZoom = zoom * (this.isoView ? 2.75 : 1) >= ICON_ZOOM;
 
     const mapWidth = this.simulation.state.world.width;
+    // The doors of finished buildings: someone eating, sleeping or working inside is out of sight.
+    const doors = new Set<number>();
+    for (const b of this.simulation.state.buildings) {
+      if (b.access && (b.stage === 'complete' || b.stage === 'operating')) doors.add(b.access.y * mapWidth + b.access.x);
+    }
     for (const c of this.simulation.state.citizens) {
       alive.add(c.id);
       const { x: px, y: py } = this.projection.tileToWorld(c.x, c.y);
       // Out of view, or in the fog (which hides what goes on in it), unless the player follows this citizen.
       const outOfView = px < x0 || px > x1 || py < y0 || py > y1 || this.simulation.getTileVisibility(Math.floor(c.y) * mapWidth + Math.floor(c.x)) !== 'visible';
-      if (outOfView && c.id !== selectedId) {
+      const moving = Math.abs(c.x - c.prevX) + Math.abs(c.y - c.prevY) > 1e-4;
+      const inside = isIndoors({ activity: c.activity, phase: c.action.phase }, moving, doors.has(Math.floor(c.y) * mapWidth + Math.floor(c.x)));
+      if ((outOfView && c.id !== selectedId) || inside) {
         const off = this.sprites.get(c.id);
         if (off?.visible) this.hide(off);
         continue;
@@ -168,7 +175,6 @@ export class CitizenRenderer {
       if (sprite.occupation !== c.occupation) this.dress(c, sprite);
       sprite.visible = true;
       const carrying = c.inventory.good !== null && c.inventory.amount > 0;
-      const moving = Math.abs(c.x - c.prevX) + Math.abs(c.y - c.prevY) > 1e-4;
       const pose = poseFor({ activity: c.activity, phase: c.action.phase, carrying, sick: c.sickTicks > 0 }, moving);
       const showIcon = iconsByZoom || c.id === selectedId;
       if (sprite.iso) this.poseIso(c, sprite, sprite.iso, pose, moving, carrying, alpha, now, detail, showIcon);

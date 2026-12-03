@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cropStage, DUSK_TINT, lightingAt, NIGHT_DARKNESS, NIGHT_TINT, POSE_ANIMATION, POSES, poseFor, poseFrame, tierForBuilding, visualWeather } from './rules';
+import { cropStage, DUSK_TINT, isIndoors, lightingAt, NIGHT_DARKNESS, NIGHT_TINT, POSE_ANIMATION, POSES, poseFor, poseFrame, tierForBuilding, visualWeather } from './rules';
 
 describe('daylight', () => {
   it('is bright at noon and dark at midnight, with amber twilight', () => {
@@ -103,5 +103,26 @@ describe('crops and architecture', () => {
     expect(tierForBuilding(null, ages, 3)).toBe(1);
     // A game begun in the Commercial Age: earlier ages count as reached at the start.
     expect(tierForBuilding(100, [0], 3)).toBe(1);
+  });
+});
+
+describe('indoors and hunting', () => {
+  it('hides people eating, sleeping, storing goods or working a craft at a finished building’s door', () => {
+    for (const phase of ['eating', 'resting', 'warming', 'socialising', 'depositing']) expect(isIndoors({ activity: 'idle', phase }, false, true)).toBe(true);
+    expect(isIndoors({ activity: 'crafting', phase: 'working' }, false, true)).toBe(true);
+    expect(isIndoors({ activity: 'studying', phase: 'working' }, false, true)).toBe(true);
+  });
+
+  it('keeps people in view out of doors, on the way, or away from a door', () => {
+    expect(isIndoors({ activity: 'farming', phase: 'working' }, false, true)).toBe(false);
+    expect(isIndoors({ activity: 'chopping_wood', phase: 'working' }, false, true)).toBe(false);
+    expect(isIndoors({ activity: 'eating', phase: 'eating' }, true, true)).toBe(false);
+    expect(isIndoors({ activity: 'eating', phase: 'eating' }, false, false)).toBe(false);
+  });
+
+  it('a hunter takes aim with a spear and stalks on foot', () => {
+    expect(POSES).toContain('hunt');
+    expect(poseFor({ activity: 'hunting', phase: 'working', carrying: false, sick: false }, false)).toBe('hunt');
+    expect(poseFor({ activity: 'hunting', phase: 'to_target', carrying: false, sick: false }, true)).toBe('walk');
   });
 });
