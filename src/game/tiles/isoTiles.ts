@@ -3,9 +3,11 @@
  * code, laid out exactly like the classic tileset (same indices, columns,
  * margin and spacing) so the map layers and their syncing work unchanged.
  *
- * PLACEHOLDER ART. These exist so the dimetric view can be built and
- * tested; graphics Phase 03 replaces them with blended, natural terrain.
- * They are original (see ASSETS.md) and are not upscaled pixel art.
+ * Phase 03 adds transitions: after the shared layout come fringe tiles
+ * (each terrain's ground fading in from one diamond edge, and shorelines
+ * with wet banks and foam), chosen per edge by `transitions.ts`, and soft
+ * low-frequency patches so repeated tiles do not read as a grid.
+ * Original, painted in code (see ASSETS.md); not upscaled pixel art.
  */
 import { ResourceType, Terrain, ALL_TERRAINS } from '../../engine';
 import { AUTUMN_LEAVES, terrainColours } from '../palette';
@@ -23,6 +25,7 @@ import {
   terrainTileIndex,
   tileHash,
 } from './tileset';
+import { CORNERS, EDGE_DIRS, FRINGE_SOURCES, SHORE_KIND, TRANSITION_BASE, TRANSITION_TILES, TRANSITION_VARIANTS, cornerTileIndex, transitionTileIndex } from './transitions';
 
 export const ISO_W = 128;
 export const ISO_H = 64;
@@ -61,7 +64,10 @@ function inside(r: () => number, ox: number, oy: number, margin = 0.08): [number
 
 function shade(hex: string, f: number): string {
   const n = parseInt(hex.slice(1, 7), 16);
-  const c = (v: number): string => Math.max(0, Math.min(255, Math.round(v * f))).toString(16).padStart(2, '0');
+  const c = (v: number): string =>
+    Math.max(0, Math.min(255, Math.round(v * f)))
+      .toString(16)
+      .padStart(2, '0');
   return `#${c((n >> 16) & 255)}${c((n >> 8) & 255)}${c(n & 255)}`;
 }
 
@@ -119,15 +125,38 @@ function tree(ctx: Ctx, x: number, y: number, size: number, leaf: string, season
 
 const SWAY = [0, 1, 0, -1] as const;
 
-function paintTerrain(ctx: Ctx, ox: number, oy: number, terrain: Terrain, hash: number, season: number, frame: number): void {
+/** Soft light and dark patches larger than the detail, so neighbouring tiles of one terrain do not read as a grid. */
+function patches(ctx: Ctx, r: () => number, ox: number, oy: number, base: string, strength: number): void {
+  for (let k = 0; k < 4; k++) {
+    const [x, y] = inside(r, ox, oy, 0.1);
+    const rad = 18 + r() * 26;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    const tone = shade(base, k % 2 === 0 ? 1 + strength : 1 - strength);
+    g.addColorStop(0, tone);
+    g.addColorStop(1, `${tone}00`);
+    ctx.fillStyle = g;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(1, 0.5);
+    ctx.translate(-x, -y);
+    ctx.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+    ctx.restore();
+  }
+}
+
+/** `groundOnly` paints the ground without trees, peaks or mounds (for transition fringes). */
+function paintTerrain(ctx: Ctx, ox: number, oy: number, terrain: Terrain, hash: number, season: number, frame: number, groundOnly = false): void {
   const c = terrainColours(terrain, season);
   const r = rng(hash);
   ctx.save();
-  diamond(ctx, ox, oy, 1);
+  // Inflated by 4 px (inside the frame) so neighbours overlap: when zoomed out, filtering never reaches a transparent edge.
+  diamond(ctx, ox, oy, 4);
   ctx.fillStyle = c.base;
   ctx.fill();
   ctx.clip();
   const winter = season === 3;
+  const water = terrain === Terrain.DeepWater || terrain === Terrain.ShallowWater || terrain === Terrain.Lake || terrain === Terrain.River;
+  patches(ctx, r, ox, oy, c.base, water ? 0.05 : 0.09);
   switch (terrain) {
     case Terrain.DeepWater:
     case Terrain.ShallowWater:
@@ -178,6 +207,7 @@ function paintTerrain(ctx: Ctx, ox: number, oy: number, terrain: Terrain, hash: 
     case Terrain.Forest:
     case Terrain.DenseForest: {
       speckles(ctx, r, ox, oy, winter ? '#c4ced6' : c.detail, 24, 4);
+      if (groundOnly) break;
       ctx.restore();
       ctx.save();
       diamond(ctx, ox, oy, 1);
@@ -194,6 +224,7 @@ function paintTerrain(ctx: Ctx, ox: number, oy: number, terrain: Terrain, hash: 
     }
     case Terrain.Hills: {
       speckles(ctx, r, ox, oy, c.detail, 20, 3);
+      if (groundOnly) break;
       for (let k = 0; k < 3; k++) {
         const [x, y] = inside(r, ox, oy, 0.25);
         ctx.fillStyle = c.accent;
@@ -209,6 +240,7 @@ function paintTerrain(ctx: Ctx, ox: number, oy: number, terrain: Terrain, hash: 
     }
     case Terrain.Mountain: {
       speckles(ctx, r, ox, oy, c.detail, 18, 4);
+      if (groundOnly) break;
       const peaks: Array<[number, number]> = [inside(r, ox, oy, 0.3), inside(r, ox, oy, 0.3)];
       peaks.sort((a, b) => a[1] - b[1]);
       for (const [x, y] of peaks) {
@@ -282,7 +314,7 @@ function paintOverlay(ctx: Ctx, ox: number, oy: number, resource: number, hash: 
 function paintPath(ctx: Ctx, ox: number, oy: number, level: number, hash: number): void {
   const r = rng(hash);
   ctx.save();
-  diamond(ctx, ox, oy, level === 1 ? 0 : 1);
+  diamond(ctx, ox, oy, level === 1 ? 0 : 3);
   ctx.clip();
   if (level === 1) {
     ctx.globalAlpha = 0.5;
@@ -305,7 +337,7 @@ function paintPath(ctx: Ctx, ox: number, oy: number, level: number, hash: number
 
 function paintBridge(ctx: Ctx, ox: number, oy: number): void {
   ctx.save();
-  diamond(ctx, ox, oy, 1);
+  diamond(ctx, ox, oy, 3);
   ctx.clip();
   ctx.fillStyle = '#7a5532';
   ctx.fillRect(ox, oy, ISO_W, ISO_H);
@@ -328,9 +360,155 @@ function paintBridge(ctx: Ctx, ox: number, oy: number): void {
   ctx.stroke();
 }
 
-/** The dimetric tileset for a season and animation frame (same layout as the classic one). */
+/** Edge midpoints of the diamond (NE, SE, SW, NW), in tile-local pixels. */
+const EDGE_MID: ReadonlyArray<readonly [number, number]> = [
+  [ISO_W * 0.75, ISO_H * 0.25],
+  [ISO_W * 0.75, ISO_H * 0.75],
+  [ISO_W * 0.25, ISO_H * 0.75],
+  [ISO_W * 0.25, ISO_H * 0.25],
+];
+/** The diamond's corners N, E, S, W (the corner fringes' centres). */
+const CORNER_PT: ReadonlyArray<readonly [number, number]> = [
+  [ISO_W / 2, 0],
+  [ISO_W, ISO_H / 2],
+  [ISO_W / 2, ISO_H],
+  [0, ISO_H / 2],
+];
+/** Each edge's end corners (N, E, S, W order around the diamond). */
+const EDGE_ENDS: ReadonlyArray<readonly [readonly [number, number], readonly [number, number]]> = [
+  [
+    [ISO_W / 2, 0],
+    [ISO_W, ISO_H / 2],
+  ],
+  [
+    [ISO_W, ISO_H / 2],
+    [ISO_W / 2, ISO_H],
+  ],
+  [
+    [ISO_W / 2, ISO_H],
+    [0, ISO_H / 2],
+  ],
+  [
+    [0, ISO_H / 2],
+    [ISO_W / 2, 0],
+  ],
+];
+
+let scratch: [HTMLCanvasElement, HTMLCanvasElement] | null = null;
+function scratchCanvases(): [HTMLCanvasElement, HTMLCanvasElement] {
+  if (!scratch) {
+    const make = (): HTMLCanvasElement => {
+      const c = document.createElement('canvas');
+      c.width = ISO_W;
+      c.height = ISO_H;
+      return c;
+    };
+    scratch = [make(), make()];
+  }
+  return scratch;
+}
+
+/**
+ * A fringe: `kind`'s ground (or a shoreline) fading in from edge `dir`,
+ * with an irregular boundary, clipped to the diamond. Adjacent tiles along
+ * one boundary use the same depth, so fringes continue across tile corners.
+ */
+function paintFringe(ctx: Ctx, ox: number, oy: number, kind: number, dir: number, variant: number, season: number, frame: number, corner = false): void {
+  const [maskCanvas, groundCanvas] = scratchCanvases();
+  const m = maskCanvas.getContext('2d');
+  const g = groundCanvas.getContext('2d');
+  if (!m || !g) return;
+  const shore = kind === SHORE_KIND;
+  const source = FRINGE_SOURCES[kind] ?? Terrain.Grassland;
+  const depth = shore ? 0.17 : source === Terrain.ShallowWater ? 0.45 : source === Terrain.Forest || source === Terrain.Mountain ? 0.3 : 0.38;
+  const r = rng(tileHash(kind * 97 + dir * 13 + (corner ? 501 : 5), variant * 31 + 17));
+  const [mx, my] = EDGE_MID[dir] as readonly [number, number];
+  const [cx, cy] = EDGE_MID[(dir + 2) % 4] as readonly [number, number];
+  const tx = mx + (cx - mx) * depth;
+  const ty = my + (cy - my) * depth;
+
+  const [[ax, ay], [bx, by]] = EDGE_ENDS[dir] as readonly [readonly [number, number], readonly [number, number]];
+  m.clearRect(0, 0, ISO_W, ISO_H);
+  m.save();
+  diamond(m, 0, 0, 1);
+  m.clip();
+  if (corner) {
+    // Mask: a rounded patch from the corner (an ellipse on the ground), so outer corners do not stay hard steps.
+    const [px, py] = CORNER_PT[dir] as readonly [number, number];
+    const rad = depth * ISO_W * 1.15;
+    m.save();
+    m.translate(px, py);
+    m.scale(1, 0.5);
+    const rg = m.createRadialGradient(0, 0, 0, 0, 0, rad);
+    rg.addColorStop(0, 'rgba(0,0,0,1)');
+    rg.addColorStop(0.6, 'rgba(0,0,0,0.75)');
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    m.fillStyle = rg;
+    m.fillRect(-rad, -rad, rad * 2, rad * 2);
+    m.restore();
+  } else {
+    // Mask: a gradient from the edge inwards, roughened with blobs along the edge.
+    const grad = m.createLinearGradient(mx, my, tx, ty);
+    grad.addColorStop(0, 'rgba(0,0,0,1)');
+    grad.addColorStop(0.55, 'rgba(0,0,0,0.8)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    m.fillStyle = grad;
+    m.fillRect(0, 0, ISO_W, ISO_H);
+    m.fillStyle = 'rgba(0,0,0,0.75)';
+    for (let k = 0; k < 7; k++) {
+      const t = 0.08 + r() * 0.84;
+      const reach = (0.3 + r() * 0.45) * depth;
+      const px = ax + (bx - ax) * t + (cx - mx) * reach;
+      const py = ay + (by - ay) * t + (cy - my) * reach;
+      const rad = 4 + r() * 8;
+      m.beginPath();
+      m.ellipse(px, py, rad, rad * 0.55, 0, 0, Math.PI * 2);
+      m.fill();
+    }
+  }
+  m.restore();
+
+  // Ground to show through the mask.
+  g.clearRect(0, 0, ISO_W, ISO_H);
+  if (shore) {
+    // A narrow wet bank: dark mud with pebbles, not a bright outline.
+    g.fillStyle = season === 3 ? '#c8ced0' : '#6f6248';
+    g.fillRect(0, 0, ISO_W, ISO_H);
+    speckles(g, r, 0, 0, season === 3 ? '#e6ecef' : '#5a4e38', 30, 1.6);
+    speckles(g, r, 0, 0, season === 3 ? '#aab4b8' : '#8a7a58', 24, 1.3);
+  } else {
+    paintTerrain(g, 0, 0, source, tileHash(source * 31 + 7, variant * 17 + 3), season, frame, true);
+  }
+  m.globalCompositeOperation = 'source-in';
+  m.drawImage(groundCanvas, 0, 0);
+  m.globalCompositeOperation = 'source-over';
+
+  if (shore && !corner) {
+    // Foam where the bank meets the water, moving with the water frames.
+    m.save();
+    diamond(m, 0, 0, 1);
+    m.clip();
+    m.strokeStyle = season === 3 ? 'rgba(240,248,255,0.45)' : 'rgba(226,238,236,0.38)';
+    m.lineWidth = 1.6;
+    const off = depth * (1.05 + 0.08 * Math.sin((frame / 4) * Math.PI * 2));
+    m.beginPath();
+    for (let k = 0; k <= 16; k++) {
+      const t = k / 16;
+      const wobble = Math.sin(t * Math.PI * 6 + frame * 1.6 + variant * 2) * 1.6;
+      const px = ax + (bx - ax) * t + (cx - mx) * off + wobble * 0.5;
+      const py = ay + (by - ay) * t + (cy - my) * off + wobble * 0.3;
+      if (k === 0) m.moveTo(px, py);
+      else m.lineTo(px, py);
+    }
+    m.stroke();
+    m.restore();
+  }
+  ctx.drawImage(maskCanvas, ox, oy);
+}
+
+/** The dimetric tileset for a season and animation frame (same layout as the classic one, then the transitions). */
 export function createIsoTilesetCanvas(season = 1, frame = 0): HTMLCanvasElement {
-  const total = FOG_MEMORY_INDEX + 1;
+  const total = TRANSITION_BASE + TRANSITION_TILES;
   const rows = Math.ceil(total / COLUMNS);
   const sx = ISO_W + TILE_SPACING;
   const sy = ISO_H + TILE_SPACING;
@@ -356,11 +534,12 @@ export function createIsoTilesetCanvas(season = 1, frame = 0): HTMLCanvasElement
     }
   }
   const [fx, fy] = origin(FOG_TILE_INDEX);
-  diamond(ctx, fx, fy, 1);
+  diamond(ctx, fx, fy, 3);
   ctx.fillStyle = '#0d0f16';
   ctx.fill();
   const [mx, my] = origin(FOG_MEMORY_INDEX);
-  diamond(ctx, mx, my, 1);
+  // Edge-exact: remembered fog is translucent, so overlapping neighbours would draw a darker grid.
+  diamond(ctx, mx, my, 0);
   ctx.fillStyle = 'rgba(10, 12, 24, 0.5)';
   ctx.fill();
   for (let level = 1; level <= PATH_LEVELS; level++) {
@@ -371,6 +550,20 @@ export function createIsoTilesetCanvas(season = 1, frame = 0): HTMLCanvasElement
   }
   const [bx, by] = origin(BRIDGE_TILE_INDEX);
   paintBridge(ctx, bx, by);
+  for (let kind = 0; kind <= SHORE_KIND; kind++) {
+    for (let dir = 0; dir < EDGE_DIRS.length; dir++) {
+      for (let v = 0; v < TRANSITION_VARIANTS; v++) {
+        const [ox, oy] = origin(transitionTileIndex(kind, dir, v));
+        paintFringe(ctx, ox, oy, kind, dir, v, season, frame);
+      }
+    }
+    for (let corner = 0; corner < CORNERS.length; corner++) {
+      for (let v = 0; v < TRANSITION_VARIANTS; v++) {
+        const [ox, oy] = origin(cornerTileIndex(kind, corner, v));
+        paintFringe(ctx, ox, oy, kind, corner, v, season, frame, true);
+      }
+    }
+  }
   return canvas;
 }
 
@@ -390,5 +583,3 @@ export function createIsoSuitabilityCanvas(colours: ReadonlyArray<readonly [numb
   });
   return canvas;
 }
-
-

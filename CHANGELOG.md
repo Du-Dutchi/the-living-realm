@@ -4,6 +4,16 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Graphics overhaul — Phase 03: Terrain and water (tag `graphics-p03`)
+- **Terrain transitions** in the isometric view:
+  - each terrain's ground fades in across the edges of lower-ranked neighbours (water < sand < soil < grass < hills < forest < rock), with irregular, seeded boundaries;
+  - outer corners get rounded patches, so diagonal coastlines are not hard steps.
+- **Shorelines:** narrow wet-mud banks with animated foam where water meets land, kept narrow so banks follow the logical water tiles; shallow water blends into deep water.
+- **Less repetition:** soft low-frequency light and dark patches in every terrain tile.
+- **Fixes:** no seams when zoomed out. Tiles overlap by 4 px inside their frames, there is a ground-coloured underlay, and remembered fog is edge-exact so it draws no grid.
+- **Rules:** `src/game/tiles/transitions.ts` holds the pure, tested transition rules. Fringes share four edge layers (a corner only appears where both edges at that corner are empty) and update incrementally when terrain changes (forest cleared, sight regained).
+- **Unchanged:** the simulation, the classic view, saves and the digests.
+
 ### Graphics overhaul — Phase 02: Isometric projection (tag `graphics-p02`)
 - **Added:** `DimetricProjection` (2:1, 128 × 64 tiles) with tests for the formula, round trips, diamond picking, footprints, the view diamond and depth.
 - **Added:** a new renderer `iso` (`?renderer=iso`, or Settings → Map view → "Isometric (in development)"). It is drawn by the same scene through the projection:

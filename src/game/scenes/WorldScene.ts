@@ -12,6 +12,7 @@ import { COLOURS } from '../palette';
 import { SUITABILITY } from '../../engine/config/balance';
 import { SUITABILITY_BANDS, SUITABILITY_UNKNOWN, suitabilityColour } from '../suitabilityColours';
 import { createIsoSuitabilityCanvas, createIsoTilesetCanvas } from '../tiles/isoTiles';
+import { EDGE_DIRS, fringeAt } from '../tiles/transitions';
 import {
   FOG_MEMORY_INDEX,
   FOG_TILE_INDEX,
@@ -80,6 +81,8 @@ export class WorldScene extends Phaser.Scene {
   private overlayLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   private pathLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   private fogLayer: Phaser.Tilemaps.TilemapLayer | null = null;
+  /** Dimetric only: one layer per diamond edge (NE, SE, SW, NW) of terrain fringes and shorelines. */
+  private edgeLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   /**
    * The map as the settlement remembers it. Terrain, resources and paths are
    * only refreshed while a tile is in sight, so explored land out of sight
@@ -124,6 +127,12 @@ export class WorldScene extends Phaser.Scene {
 
   create(): void {
     this.createTileset();
+    if (this.iso) {
+      // Ground-coloured underlay: whatever sub-pixel gaps remain between diamonds when zoomed far out show ground, not the void.
+      const { world } = this.simulation.state;
+      const corners = this.projection.footprintCorners(0, 0, world.width, world.height);
+      this.add.graphics().setDepth(-1).fillStyle(0x3e4a2c, 1).fillPoints(corners as unknown as Phaser.Math.Vector2[], true);
+    }
     this.createMapLayers();
     this.buildings = new BuildingRenderer(this, this.simulation, this.projection);
     this.buildings.update();
@@ -319,6 +328,18 @@ export class WorldScene extends Phaser.Scene {
       fogData.push(fogRow);
     }
     this.terrainLayer = this.makeLayer(terrainData, 0);
+    if (this.iso) {
+      const terrain = world.terrain;
+      this.edgeLayers = EDGE_DIRS.map((_, dir) => {
+        const data: number[][] = [];
+        for (let y = 0; y < world.height; y++) {
+          const row: number[] = [];
+          for (let x = 0; x < world.width; x++) row.push(this.edgeIndexAt(terrain, x, y, dir));
+          data.push(row);
+        }
+        return this.makeLayer(data, 0.1 + dir * 0.05);
+      });
+    }
     this.pathLayer = this.makeLayer(pathData, 0.5);
     this.overlayLayer = this.makeLayer(overlayData, 1);
     this.fogLayer = this.makeLayer(fogData, 30);
@@ -371,6 +392,28 @@ export class WorldScene extends Phaser.Scene {
     return layer.setDepth(depth);
   }
 
+  /** The fringe tile (or −1) along edge `dir` of tile (x, y), from the terrain as shown. */
+  private edgeIndexAt(terrain: ArrayLike<number>, x: number, y: number, dir: number): number {
+    const { width, height } = this.simulation.state.world;
+    const at = (tx: number, ty: number): number => (tx < 0 || ty < 0 || tx >= width || ty >= height ? -1 : (terrain[ty * width + tx] as number));
+    return fringeAt(at, x, y, dir, tileHash(x, y) >>> 5);
+  }
+
+  /** Re-picks the fringes of a tile whose terrain changed and of the eight around it (edges and corners face it). */
+  private refreshEdges(x: number, y: number): void {
+    const shown = this.shownTerrain;
+    if (!shown || this.edgeLayers.length === 0) return;
+    const { width, height } = this.simulation.state.world;
+    const put = (tx: number, ty: number, dir: number): void => {
+      if (tx < 0 || ty < 0 || tx >= width || ty >= height) return;
+      const layer = this.edgeLayers[dir];
+      const index = this.edgeIndexAt(shown, tx, ty, dir);
+      if (index < 0) layer?.removeTileAt(tx, ty);
+      else layer?.putTileAt(index, tx, ty);
+    };
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (let dir = 0; dir < EDGE_DIRS.length; dir++) put(x + dx, y + dy, dir);
+  }
+
   private terrainIndexAt(i: number, x: number, y: number): number {
     return terrainTileIndex(this.simulation.state.world.terrain[i] ?? 0, tileHash(x, y));
   }
@@ -417,6 +460,7 @@ export class WorldScene extends Phaser.Scene {
     if (world.terrain[i] !== shownTerrain[i]) {
       shownTerrain[i] = world.terrain[i] as number;
       this.terrainLayer?.putTileAt(this.terrainIndexAt(i, x, y), x, y);
+      this.refreshEdges(x, y);
     }
     if (world.resource[i] !== shownResource[i]) {
       shownResource[i] = world.resource[i] as number;
