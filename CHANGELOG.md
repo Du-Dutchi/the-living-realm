@@ -4,6 +4,25 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Graphics overhaul — Phase 07: Environmental detail (tag `graphics-p07`)
+- **Trees, stumps, bushes, boulders and ground cover** stand on the dimetric map at close zoom:
+  - mixed broadleaf and conifer forests with undergrowth;
+  - berry bushes, boulder fields and iron rock on deposits;
+  - reeds by water, and grass tufts, flowers and stones by terrain.
+
+  Their places are fixed per tile, so the landscape is the same every visit. They sort with buildings and citizens, so people walk among the trees.
+- **Depletion is visible:**
+  - felled trees become stumps where they stood, and a cleared forest keeps its stumps;
+  - picked berry bushes stand bare;
+  - quarried deposits shrink to rubble.
+- **Seasons:** blossom in spring, autumn colours, and bare or snow-laden trees in winter.
+- **Level of detail:**
+  - Close up (zoom 0.34 and above), forest tiles show a bare forest floor under the tree props, and the flat resource markers give way to props.
+  - Far out, the painted forest tiles return and the props are released.
+  - Only tiles in view carry props, which are pooled.
+- **Farms come in two layouts:** grain fields, stooked after the harvest, and vegetable beds of cabbages and leeks. Both follow the crop calendar.
+- **Unchanged:** decorations never touch the simulation; the digests and saves are unchanged.
+
 ### Graphics overhaul — Phase 06: Citizen graphics (tag `graphics-p06`)
 - **New isometric citizens.** Original procedural figures posed from a 3D rig (`src/game/art/iso/rig.ts`) and painted at 1.5× (`art/iso/figures.ts`):
   - **8 facings:** 5 painted, 3 mirrored.

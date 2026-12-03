@@ -12,4 +12,8 @@ export const renderStats = {
   figurePaintMs: 0,
   /** Dimetric figure sheets made so far. */
   figureSheets: 0,
+  /** Dimetric props (trees, stumps, rocks, ground cover) placed in view. */
+  props: 0,
+  /** Milliseconds the last prop refresh took. */
+  propMs: 0,
 };

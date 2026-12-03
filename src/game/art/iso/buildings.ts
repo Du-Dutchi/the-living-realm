@@ -397,7 +397,8 @@ function cottage(p: Painter, variant: number): void {
   if (p.stage === 'complete') barrel(p, 1.85, 1.6);
 }
 
-function farm(p: Painter, crop: CropStage): void {
+/** Variant 0: grain in long furrows, stooked after harvest. Variant 1: vegetable beds (cabbages and leeks). */
+function farm(p: Painter, crop: CropStage, variant = 0): void {
   const { ctx, at, r } = p;
   const w = 4;
   const h = 3;
@@ -406,7 +407,9 @@ function farm(p: Painter, crop: CropStage): void {
   const colour: Partial<Record<CropStage, string>> = { sprouts: '#8fd06a', green: '#5f9e32', golden: '#d8b440', stubble: '#b8a060' };
   const c = colour[crop];
   const tall = crop === 'green' || crop === 'golden' ? 1 : crop === 'sprouts' ? 0.4 : 0.3;
-  for (let y = 0.25; y < h - 0.1; y += 0.22) {
+  if (variant === 1) {
+    vegetableBeds(p, crop, w, h, soil);
+  } else for (let y = 0.25; y < h - 0.1; y += 0.22) {
     const a = at(0.2, y);
     const b = at(1.0 > y ? w - 1.2 : w - 0.2, y);
     line(ctx, { x: a.x, y: a.y + 1 * RES }, { x: b.x, y: b.y + 1 * RES }, crop === 'snow' ? '#c8d0d6' : shade(soil, 0.72), 1.8);
@@ -427,6 +430,17 @@ function farm(p: Painter, crop: CropStage): void {
         ctx.fillRect(q.x - 1 * RES, q.y - hgt - 1.5 * RES, 2 * RES, 2 * RES);
       }
     }
+  }
+  // After the grain harvest, sheaves stand in stooks across the stubble.
+  if (variant === 0 && crop === 'stubble' && p.stage === 'complete') {
+    for (const [sx, sy] of [
+      [1.6, 0.7],
+      [2.6, 0.9],
+      [3.3, 1.6],
+      [1.9, 1.9],
+      [2.9, 2.4],
+      [1.3, 2.6],
+    ] as const) stook(p, sx + (r() - 0.5) * 0.15, sy + (r() - 0.5) * 0.15);
   }
   fence(p, [
     [0.05, h - 0.05],
@@ -655,6 +669,76 @@ function scriptorium(p: Painter, w: number, h: number): void {
 }
 
 /** Paints a building type. */
+/** A stook: sheaves leaning together, lit on the left. */
+function stook(p: Painter, x: number, y: number): void {
+  const { ctx, at } = p;
+  const base = at(x, y);
+  const top = at(x, y, 11);
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath();
+  ctx.ellipse(base.x + 5 * RES, base.y, 7 * RES, 2.4 * RES, 0, 0, Math.PI * 2);
+  ctx.fill();
+  for (const [dx, lit] of [
+    [-3.2, 1.15],
+    [3.2, 0.78],
+    [0, 1],
+  ] as const) {
+    ctx.fillStyle = shade('#d8b450', lit);
+    ctx.beginPath();
+    ctx.moveTo(top.x, top.y);
+    ctx.lineTo(base.x + (dx - 2.4) * RES, base.y + 1 * RES);
+    ctx.lineTo(base.x + (dx + 2.4) * RES, base.y + 1 * RES);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.strokeStyle = '#8a6a2a';
+  ctx.lineWidth = 0.8 * RES;
+  ctx.beginPath();
+  ctx.moveTo(base.x - 3 * RES, base.y - 5 * RES);
+  ctx.lineTo(base.x + 3 * RES, base.y - 5 * RES);
+  ctx.stroke();
+}
+
+/** Raised beds of cabbages and leeks: sprouts first, full heads at the turn of summer, half cleared after harvest. */
+function vegetableBeds(p: Painter, crop: CropStage, w: number, h: number, soil: string): void {
+  const { ctx, at, r } = p;
+  const size: Partial<Record<CropStage, number>> = { sprouts: 0.35, green: 0.75, golden: 1, stubble: 0.8 };
+  const grow = size[crop] ?? 0;
+  for (let bed = 0; bed < 5; bed++) {
+    const y0 = 0.3 + bed * 0.52;
+    const y1 = y0 + 0.36;
+    if (y1 > h - 0.1) break;
+    const x0 = bed < 2 ? 1.15 : 0.25;
+    poly(ctx, [at(x0, y0), at(w - 0.25, y0), at(w - 0.25, y1), at(x0, y1)], crop === 'snow' ? '#d8e0e4' : shade(soil, 0.85), shade(soil, 0.6), 0.6);
+    if (grow === 0) continue;
+    const leeks = bed % 2 === 1;
+    for (let x = x0 + 0.15; x < w - 0.3; x += 0.2) {
+      if (crop === 'stubble' && r() < 0.55) continue; // harvested
+      const q = at(x + (r() - 0.5) * 0.04, (y0 + y1) / 2);
+      if (leeks) {
+        ctx.strokeStyle = shade('#7aa85a', 0.85 + r() * 0.3);
+        ctx.lineWidth = 1.1 * RES;
+        for (let k = -1; k <= 1; k++) {
+          ctx.beginPath();
+          ctx.moveTo(q.x, q.y);
+          ctx.lineTo(q.x + k * 1.6 * RES, q.y - 6 * grow * RES);
+          ctx.stroke();
+        }
+      } else {
+        const rad = 2.6 * grow * RES;
+        ctx.fillStyle = shade('#5f9a4a', 0.7);
+        ctx.beginPath();
+        ctx.ellipse(q.x + 0.4 * RES, q.y - rad * 0.4, rad * 1.1, rad * 0.75, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = shade('#8ac06a', 0.95 + r() * 0.2);
+        ctx.beginPath();
+        ctx.ellipse(q.x - 0.2 * RES, q.y - rad * 0.6, rad * 0.75, rad * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+}
+
 export function paintBuildingType(p: Painter, type: BuildingType, w: number, h: number, variant: number, crop: CropStage): void {
   switch (type) {
     case BuildingType.CommunalHall:
@@ -662,7 +746,7 @@ export function paintBuildingType(p: Painter, type: BuildingType, w: number, h: 
     case BuildingType.House:
       return cottage(p, variant);
     case BuildingType.Farm:
-      return farm(p, crop);
+      return farm(p, crop, variant);
     case BuildingType.LumberCamp:
       return lumberCamp(p);
     case BuildingType.Quarry:

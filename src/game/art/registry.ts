@@ -65,7 +65,7 @@ function entry(building: BuildingType, name: string, rise: number, variants = 1,
 export const BUILDING_ASSETS: readonly BuildingAsset[] = [
   entry(BuildingType.CommunalHall, 'Communal hall', 150, 1, 'Long hall with porch; thatch → tile → slate and stone with the age.'),
   entry(BuildingType.House, 'Cottage', 100, 3, 'Three variants: gabled, gabled with lean-to and log pile, hipped with garden.'),
-  entry(BuildingType.Farm, 'Farm', 70, 1, 'Fields follow the crop calendar (bare, sprouts, green, golden, stubble, snow); small barn.'),
+  entry(BuildingType.Farm, 'Farm', 70, 2, 'Grain fields (stooked after harvest) or vegetable beds, both following the crop calendar (bare, ploughed, sprouts, green, golden, stubble, snow); small barn.'),
   entry(BuildingType.LumberCamp, 'Lumber camp', 70),
   entry(BuildingType.Quarry, 'Quarry', 90),
   entry(BuildingType.Warehouse, 'Warehouse', 100),

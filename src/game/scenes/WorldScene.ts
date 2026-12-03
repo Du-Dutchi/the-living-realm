@@ -11,7 +11,7 @@ import type { CameraBridge, ViewQuad } from '../CameraBridge';
 import { COLOURS } from '../palette';
 import { SUITABILITY } from '../../engine/config/balance';
 import { SUITABILITY_BANDS, SUITABILITY_UNKNOWN, suitabilityColour } from '../suitabilityColours';
-import { createIsoSuitabilityCanvas, createIsoTilesetCanvas } from '../tiles/isoTiles';
+import { createIsoSuitabilityCanvas, createIsoTilesetCanvas, forestGroundIndex } from '../tiles/isoTiles';
 import { EDGE_DIRS, fringeAt } from '../tiles/transitions';
 import {
   FOG_MEMORY_INDEX,
@@ -28,6 +28,7 @@ import {
 import { BuildingRenderer } from './BuildingRenderer';
 import { CitizenRenderer } from './CitizenRenderer';
 import { EnvironmentRenderer } from './EnvironmentRenderer';
+import { PropRenderer } from './PropRenderer';
 import { renderStats } from '../renderStats';
 
 type PanKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
@@ -67,6 +68,9 @@ export class WorldScene extends Phaser.Scene {
   private tintAlpha = 0;
   private buildings: BuildingRenderer | null = null;
   private environment: EnvironmentRenderer | null = null;
+  /** Dimetric trees, stumps, rocks and ground cover at close zoom. */
+  private props: PropRenderer | null = null;
+  private propsDirty = false;
   /** Tileset frames per season, painted on first use; the live tileset is a canvas texture they are copied into. */
   private readonly tileFrames = new Map<number, HTMLCanvasElement[]>();
   private tileTexture: Phaser.Textures.CanvasTexture | null = null;
@@ -134,6 +138,15 @@ export class WorldScene extends Phaser.Scene {
       this.add.graphics().setDepth(-1).fillStyle(0x3e4a2c, 1).fillPoints(corners as unknown as Phaser.Math.Vector2[], true);
     }
     this.createMapLayers();
+    if (this.iso) {
+      this.props = new PropRenderer(
+        this,
+        this.simulation,
+        this.projection,
+        () => (this.shownTerrain && this.shownResource && this.shownFog && this.shownPaths ? { terrain: this.shownTerrain, resource: this.shownResource, fog: this.shownFog, paths: this.shownPaths } : null),
+        (near) => this.onPropsNear(near),
+      );
+    }
     this.buildings = new BuildingRenderer(this, this.simulation, this.projection);
     this.buildings.update();
     const { world } = this.simulation.state;
@@ -156,6 +169,7 @@ export class WorldScene extends Phaser.Scene {
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.unsubscribers.forEach((off) => off());
+      this.props?.destroy();
       useGameStore.getState().setHoveredTile(null);
     });
   }
@@ -184,6 +198,8 @@ export class WorldScene extends Phaser.Scene {
       this.syncSettlementLabels();
     }
     this.buildings?.update(deltaMs);
+    this.props?.update(deltaMs, this.propsDirty);
+    this.propsDirty = false;
     this.drawCarts();
     this.updateRouteOverlay(deltaMs);
     this.updateSeasonTint(deltaMs);
@@ -415,7 +431,32 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private terrainIndexAt(i: number, x: number, y: number): number {
-    return terrainTileIndex(this.simulation.state.world.terrain[i] ?? 0, tileHash(x, y));
+    return this.terrainTile(this.simulation.state.world.terrain[i] ?? 0, x, y);
+  }
+
+  /** A terrain's tile; at close dimetric zoom, forests show a bare floor because tree props stand on it. */
+  private terrainTile(terrain: number, x: number, y: number): number {
+    if (this.props?.near) {
+      const floor = forestGroundIndex(terrain, tileHash(x, y));
+      if (floor >= 0) return floor;
+    }
+    return terrainTileIndex(terrain, tileHash(x, y));
+  }
+
+  /** Props came or went with the zoom: swap forest tiles between painted trees and bare floors, and resource overlays for props. */
+  private onPropsNear(near: boolean): void {
+    this.overlayLayer?.setVisible(!near);
+    const shown = this.shownTerrain;
+    const layer = this.terrainLayer;
+    if (!shown || !layer) return;
+    const { width } = this.simulation.state.world;
+    for (let i = 0; i < shown.length; i++) {
+      const t = shown[i] as number;
+      if (t !== Terrain.Forest && t !== Terrain.DenseForest) continue;
+      const x = i % width;
+      const y = (i - x) / width;
+      layer.putTileAt(this.terrainTile(t, x, y), x, y);
+    }
   }
 
   private overlayIndexAt(i: number, x: number, y: number): number {
@@ -433,9 +474,11 @@ export class WorldScene extends Phaser.Scene {
     if (changes.overflow) {
       const total = this.simulation.state.world.width * this.simulation.state.world.height;
       for (let i = 0; i < total; i++) this.refreshTile(i);
+      this.propsDirty = true;
       return;
     }
     for (const i of changes.indices) this.refreshTile(i);
+    if (changes.indices.length > 0) this.propsDirty = true;
   }
 
   private refreshTile(i: number): void {

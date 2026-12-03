@@ -506,9 +506,39 @@ function paintFringe(ctx: Ctx, ox: number, oy: number, kind: number, dir: number
   ctx.drawImage(maskCanvas, ox, oy);
 }
 
-/** The dimetric tileset for a season and animation frame (same layout as the classic one, then the transitions). */
+/** Forest floors without painted trees, for close zoom where tree props stand instead (after the transitions). */
+export const FOREST_GROUND_BASE = TRANSITION_BASE + TRANSITION_TILES;
+const FOREST_FLOORS = [Terrain.Forest, Terrain.DenseForest] as const;
+
+/** The bare-floor tile for a forest terrain, or −1 for any other terrain. */
+export function forestGroundIndex(terrain: number, hash: number): number {
+  const k = FOREST_FLOORS.indexOf(terrain as (typeof FOREST_FLOORS)[number]);
+  return k < 0 ? -1 : FOREST_GROUND_BASE + k * VARIANTS + (hash % VARIANTS);
+}
+
+/** Leaf litter, moss and the dappled shade of a canopy on a bare forest floor. */
+function forestFloor(ctx: Ctx, ox: number, oy: number, terrain: Terrain, hash: number, season: number): void {
+  const r = rng(hash);
+  const c = terrainColours(terrain, season);
+  ctx.save();
+  diamond(ctx, ox, oy, 4);
+  ctx.clip();
+  const shadeCount = terrain === Terrain.DenseForest ? 6 : 4;
+  for (let k = 0; k < shadeCount; k++) {
+    const [x, y] = inside(r, ox, oy, 0.1);
+    ctx.fillStyle = 'rgba(10, 20, 8, 0.16)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, 14 + r() * 12, 6 + r() * 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  speckles(ctx, r, ox, oy, season === 3 ? '#e4ecf0' : season === 2 ? '#b8743a' : shade(c.detail, 0.8), 30, 2.2);
+  speckles(ctx, r, ox, oy, season === 3 ? '#c8d2d8' : '#6a5a32', 14, 1.6);
+  ctx.restore();
+}
+
+/** The dimetric tileset for a season and animation frame (same layout as the classic one, then the transitions, then forest floors). */
 export function createIsoTilesetCanvas(season = 1, frame = 0): HTMLCanvasElement {
-  const total = TRANSITION_BASE + TRANSITION_TILES;
+  const total = FOREST_GROUND_BASE + FOREST_FLOORS.length * VARIANTS;
   const rows = Math.ceil(total / COLUMNS);
   const sx = ISO_W + TILE_SPACING;
   const sy = ISO_H + TILE_SPACING;
@@ -564,6 +594,13 @@ export function createIsoTilesetCanvas(season = 1, frame = 0): HTMLCanvasElement
       }
     }
   }
+  FOREST_FLOORS.forEach((terrain, k) => {
+    for (let v = 0; v < VARIANTS; v++) {
+      const [ox, oy] = origin(FOREST_GROUND_BASE + k * VARIANTS + v);
+      paintTerrain(ctx, ox, oy, terrain, tileHash(terrain * 31 + 7, v * 17 + 3), season, frame, true);
+      forestFloor(ctx, ox, oy, terrain, tileHash(terrain * 13 + 5, v * 29 + 1), season);
+    }
+  });
   return canvas;
 }
 
