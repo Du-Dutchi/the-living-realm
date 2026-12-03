@@ -13,6 +13,7 @@
  * until a hauler picks them up, but nothing else may use them: `availableGood`
  * is the stockpile minus every reservation.
  */
+import { hazardEffects } from '../hazards/effects';
 import { modifiers } from '../progress';
 import { BUILDING_DEFS, BuildingStage, acceptsGood, isOperational, storageCapacity, sumOver, type Building } from '../buildings';
 import { HOUSING, PRODUCTION, TIME } from '../config/balance';
@@ -293,7 +294,8 @@ export function farmYield(state: SimulationState, farm: Building, tick: number):
   if (production?.kind !== 'farm') return 0;
   const season = PRODUCTION.FARM_SEASON[tickToCalendar(tick).seasonIndex] ?? 1;
   const known = 1 + modifiers(state).farmYield;
-  return Math.max(1, Math.round(production.yield * (PRODUCTION.FARM_FERTILITY_BASE + footprintFertility(state, farm)) * season * known));
+  const hazard = hazardEffects(state, farm.settlementId).farmYield;
+  return Math.max(hazard < 1 ? 0 : 1, Math.round(production.yield * (PRODUCTION.FARM_FERTILITY_BASE + footprintFertility(state, farm)) * season * known * hazard));
 }
 
 /** Can a workshop start a batch (inputs available and unreserved)? */

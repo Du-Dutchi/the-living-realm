@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { Simulation, type CharterId, type ExpansionEvaluation, type PolicyId, type PresetId, type ProclaimResult, type SimSpeed } from '../engine';
+import { Simulation, type CharterId, type DifficultyId, type EmergencyId, type EmergencyResult, type ExpansionEvaluation, type PolicyId, type PresetId, type ProclaimResult, type SimSpeed } from '../engine';
 import { useGameStore } from '../state/gameStore';
 import { CameraBridge } from '../game/CameraBridge';
 import { SimulationDriver } from './SimulationDriver';
@@ -23,6 +23,10 @@ export interface GameSession {
   clearSettlementPolicies(settlementId: number): void;
   /** Approve an expedition to found a settlement near (x, y); null id if a requirement is unmet. */
   approveExpansion(x: number, y: number): { evaluation: ExpansionEvaluation; settlementId: number | null };
+  /** Order or revoke a temporary emergency measure in a settlement. */
+  enactEmergency(settlementId: number, id: EmergencyId): EmergencyResult;
+  revokeEmergency(settlementId: number, id: EmergencyId): EmergencyResult;
+  setDifficulty(d: DifficultyId): void;
   /** Proclaim the next historical age with one of its two charters. */
   proclaimAge(charterId: CharterId): ProclaimResult;
   /** Look at a settlement: panels show its figures and the camera goes there. */
@@ -76,6 +80,20 @@ export function createGameSession(seed: number | string): GameSession {
       const result = simulation.approveExpansion(x, y);
       driver.publishNow();
       return result;
+    },
+    enactEmergency: (sid, id) => {
+      const result = simulation.enactEmergency(sid, id);
+      driver.publishNow();
+      return result;
+    },
+    revokeEmergency: (sid, id) => {
+      const result = simulation.revokeEmergency(sid, id);
+      driver.publishNow();
+      return result;
+    },
+    setDifficulty: (d) => {
+      simulation.setDifficulty(d);
+      driver.publishNow();
     },
     proclaimAge: (charterId) => {
       const result = simulation.proclaimAge(charterId);

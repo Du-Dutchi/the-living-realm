@@ -40,6 +40,7 @@ export type ChronicleCategory =
   | 'expansion'
   | 'trade'
   | 'knowledge'
+  | 'hazard'
   | 'history';
 
 export interface ChronicleEntry {
@@ -104,6 +105,7 @@ const CAUSE_TEXT: Readonly<Record<DeathCause, string>> = {
   illness: 'died of illness',
   exhaustion: 'died of exhaustion',
   'old age': 'died peacefully of old age',
+  disaster: 'was killed in a disaster',
 };
 
 /** Records a simulation event in the chronicle (called by the Simulation for each event). */

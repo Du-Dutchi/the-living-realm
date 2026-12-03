@@ -53,7 +53,7 @@ describe('regional trade', () => {
   beforeAll(() => {
     // Two settlements with markets and a route between them.
     // Markets and coin need the Commercial Age's technologies: start in the Kingdom Age.
-    sim = new Simulation({ seed: 'highmoor', age: 4 });
+    sim = new Simulation({ seed: 'highmoor', age: 4, difficulty: 'peaceful' });
     sim.runTicks(80 * DAY);
     const r = sim.approveExpansion(212, 156);
     expect(r.settlementId).not.toBeNull();

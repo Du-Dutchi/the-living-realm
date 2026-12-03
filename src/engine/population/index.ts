@@ -18,6 +18,7 @@
  * Deaths from unmet needs happen in the NeedsSystem; all removals go through
  * `removeCitizen` so tasks, cargo, households and counters stay consistent.
  */
+import { hazardEffects } from '../hazards/effects';
 import { generateChild, generateNewcomer, randomFamilyName, ageAt } from '../citizens/generate';
 import type { Citizen, DeathCause } from '../citizens/types';
 import { bySeason } from '../climate';
@@ -238,7 +239,7 @@ export class PopulationSystem implements SimSystem {
     const severity = (EMIGRATION.STABILITY_THRESHOLD - stability) / EMIGRATION.STABILITY_THRESHOLD;
     for (const h of [...state.households]) {
       if (h.settlementId !== sid) continue;
-      if (rng.next() >= EMIGRATION.CHANCE_PER_DAY * severity) continue;
+      if (rng.next() >= EMIGRATION.CHANCE_PER_DAY * severity * hazardEffects(state, sid).emigration) continue;
       for (const c of householdMembers(state, h)) removeCitizen(ctx, c, { left: true });
     }
   }

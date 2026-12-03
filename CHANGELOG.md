@@ -4,6 +4,27 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.12.0] — 2026-12-03 — Phase 12: Hazards and emergency governance
+
+### Added
+- **Eighteen hazards**, assessed daily for every settlement from its conditions, each with named causes:
+  - Environment: drought, flood, wildfire, severe winter, crop failure and resource depletion.
+  - People: disease, famine, overcrowding, poor sanitation, unemployment and poverty.
+  - Politics: civil unrest, tax resistance, banditry, trade disruption, corruption and regional dissatisfaction.
+- **Warnings before events.** A risk at 35 % is a warning; nothing strikes until it has stayed there for the difficulty's warning period, and in season. The advisors warn with the causes, and serious warnings go in the chronicle.
+- **Cascades.** Active events raise the risk of others (drought → fire and crop failure → famine → unrest and banditry; flood → disease, sanitation and trade disruption), and their effects reach harvests, stores, buildings, health, happiness, work, taxes, trade and migration.
+- **Disasters and conditions.** Disasters run their course; conditions end once their causes are dealt with.
+- **Yearly weather** (dry, wet or cold years), rolled each spring and announced by the almanac.
+- **Seven emergency measures** (food rationing, disaster recovery, medical response, emergency construction, evacuation, trade assistance, increased security), temporary and per settlement, each with daily costs and trade-offs. They lapse when unaffordable and have a cooldown.
+- **Difficulty:** Peaceful, Gentle, Standard and Harsh set frequency, severity, warning time, event length, respite and the most events at once. Choose it in the Hazards panel or with `SimulationOptions.difficulty`.
+- **Hazards panel (Z):** events under way with their effects and remedies, emergency measures with their prices, risks with their causes and countdown, combined effects, past events and difficulty.
+- Advisors raise a concern per hazard (warning or under way) and can order the recommended measure in one click.
+- Death cause *disaster*; chronicle category *Hazard*.
+
+### Changed
+- Farm, wild food and gathering yields, work and building speed, illness and recovery, hunger, cold, firewood, taxes, market demand for food and firewood, emigration and mood now include hazard and emergency effects (new mood lines: *Hard times* and *Emergency measures*).
+- The expansion and trade tests run on Peaceful so that hazards do not disturb what they measure.
+
 ## [0.11.0] — 2026-12-03 — Phase 11: Historical ages and technology
 
 ### Added

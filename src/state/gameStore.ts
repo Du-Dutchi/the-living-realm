@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { PolicyId, SimSnapshot, TilePoint } from '../engine';
 
 /** The management panels, in dock order. */
-export const PANEL_IDS = ['government', 'settlement', 'settlements', 'population', 'resources', 'economy', 'technology', 'map', 'chronicle'] as const;
+export const PANEL_IDS = ['government', 'settlement', 'settlements', 'population', 'resources', 'economy', 'technology', 'hazards', 'map', 'chronicle'] as const;
 export type PanelId = (typeof PANEL_IDS)[number];
 
 /**

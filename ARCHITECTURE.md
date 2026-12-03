@@ -288,6 +288,42 @@ Queries added: `getStatusReport`, `getProgressReport`, `getAdvice`, `getChronicl
 
 **Queries.** `Simulation.getTradeReport`, `getRouteOverlay`, `getRoadWorks` and `disruptTradeRoute`.
 
+## Hazards (Phase 12)
+
+**Data.** `config/hazards.ts` holds the hazard definitions (category, disaster or condition, length, chance, seasons, remedies, advice), the emergency measures (effects, upkeep, mitigation, requirements), the difficulties and the `HAZARD` constants.
+
+**State.** `state.hazards` (`HazardState`, in `hazards/effects.ts`) holds:
+- the difficulty, the generator state, risk readings per settlement and hazard (level, factors, when the warning began);
+- active events, history, cooldowns and respite, and emergency orders;
+- woodland and quarry baselines, the smoothed idle share and productivity, and the year's weather;
+- the derived combined effects per settlement.
+
+**Own random stream.** Hazards draw from a generator seeded from the world seed and saved in `rngState`, never from the shared gameplay generator. Changing difficulty therefore changes nothing but hazards, and Peaceful runs exactly as before Phase 12 apart from the effects of measures the player orders.
+
+**`HazardSystem`** (after `ProgressSystem`) samples the idle share every 25 ticks. Daily at tick 95 it:
+1. rolls the year's weather;
+2. expires or charges emergency measures;
+3. applies Disaster recovery;
+4. applies ongoing harm, then ends events (disasters by time, conditions when their risk falls below 0.7 × WARN);
+5. reassesses every risk (`hazardInputs` → `RISK_RULES` → minus mitigation) and records warnings;
+6. rolls for events whose warning period has passed;
+7. rebuilds the combined effects.
+
+`begin` applies an event's onset (damage, losses, injuries, theft, closed routes) and records it in the chronicle.
+
+**Effects.** `hazardEffects(state, settlementId)` (`hazards/effects.ts`, no engine imports, so any module can read it) returns multipliers and additions. They are read by:
+- `farmYield`;
+- gathering, work durations and building (`citizens/actions.ts`);
+- the needs loop: illness, recovery, hunger, cold, water and two mood lines;
+- `dailyFuelNeed`;
+- `collectTaxes`;
+- `readMarket` (food and firewood demand);
+- emigration.
+
+**Advisors.** One rule per hazard (`hazard-<id>`) reports an event under way or a risk at warning level, with an optional `emergency` that the council card can order.
+
+**Queries and commands.** `Simulation.getHazardReport`, `enactEmergency`, `revokeEmergency`, `setDifficulty` and `triggerHazard` (scenarios and tests), exposed through `GameSession`. UI: `HazardsPanel` (dock key Z).
+
 ## Civilisation progress (Phase 11)
 
 **Data.** `config/progress.ts` holds the ages (requirements, unlock lists, settlement caps, charters), 35 technologies (category, cost, prerequisites, benefit text and what they grant: `effects`, `features`, `buildings`, `roadLevel`, or a `planned` reason) and the charters. `progress/index.ts` re-exports it and owns all logic.

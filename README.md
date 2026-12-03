@@ -2,7 +2,7 @@
 
 A browser-based, single-player, 16-bit medieval civilisation simulator. **Govern, don't command.**
 
-> Working title. Phase 11 (historical ages and technology) — see [ROADMAP.md](ROADMAP.md).
+> Working title. Phase 12 (hazards and emergency governance) — see [ROADMAP.md](ROADMAP.md).
 
 ## Run it locally
 
@@ -27,7 +27,7 @@ Open http://localhost:5173. Add `?seed=anything` (e.g. `?seed=riverlands`) to ge
 | X, or *Trade* on the minimap | Trade overlay: routes, goods carried each way, volume and closures |
 | Click a citizen | Observe them: needs, task and reasoning (observation only) |
 | ◀ ▶ in the inspector / F | Cycle citizens / centre on them |
-| G · O · P · R · E · T · M · C (or the dock on the left) | Panels: Government, Settlement, Population, Resources, Economy, Technology, World map, Chronicle |
+| G · O · P · R · E · T · Z · M · C (or the dock on the left) | Panels: Government, Settlement, Population, Resources, Economy, Technology, Hazards, World map, Chronicle |
 | Esc | Close the open panel, then the citizen inspector |
 | Hover any figure in the status bar or a panel | A tooltip explains what it means and what drives it |
 | Council (top right) | Advisors' concerns: why, and what to do; *Review* jumps to the policy, *Dismiss* silences it for a few days |

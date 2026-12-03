@@ -1530,3 +1530,116 @@ span.policy__local {
   margin: 0 0 6px;
   font-size: 13px;
 }
+
+/* ══ Hazards (Phase 12) ═════════════════════════════════════════════════ */
+.hazard-event {
+  padding: 5px 6px;
+  border-left: 3px solid var(--warn);
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.hazard-event.is-severe {
+  border-left-color: var(--bad);
+}
+
+.hazard-event__remedies {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  align-items: center;
+}
+
+.emergency {
+  padding: 4px 0;
+}
+
+.emergency.is-active {
+  border-left: 3px solid var(--good);
+  padding-left: 6px;
+}
+
+.emergency__head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.emergency__head strong {
+  flex: 1;
+}
+
+.risks {
+  margin: 4px 0;
+  padding: 0;
+  list-style: none;
+}
+
+.risks summary {
+  display: grid;
+  grid-template-columns: 120px 1fr 36px;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  padding: 2px 0;
+  list-style: none;
+}
+
+.risks summary::-webkit-details-marker {
+  display: none;
+}
+
+.risks__bar {
+  position: relative;
+  height: 6px;
+  background: var(--wood-dark);
+  border: 1px solid var(--wood-light);
+}
+
+.risks__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--good);
+}
+
+.risks__mark {
+  position: absolute;
+  left: 35%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--ink-dim);
+}
+
+.risk--warn .risks__fill {
+  background: var(--warn);
+}
+
+.risk--high .risks__fill {
+  background: var(--bad);
+}
+
+.risk--warn .risks__name,
+.risk--high .risks__name {
+  font-weight: bold;
+}
+
+.risks__value {
+  text-align: right;
+}
+
+.risks__factors {
+  margin: 2px 0;
+  padding-left: 14px;
+}
+
+.difficulty {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.difficulty p {
+  width: 100%;
+  margin: 2px 0 0;
+}

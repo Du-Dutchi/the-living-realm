@@ -41,6 +41,7 @@ import { settlementCapacity } from '../economy';
 import { pathCostFactor } from '../infrastructure';
 import { Feature, labourWeight, policyOf, policyRate, PolicyId } from '../policies';
 import { featureUnlocked, modifiers } from '../progress';
+import { hazardEffects } from '../hazards/effects';
 import { ALL_GOODS, emptyStockpile, GOOD_NAMES, type Good } from '../resources';
 import { takeGoods, type Settlement } from '../settlements';
 import { stageOf } from '../wellbeing/metrics';
@@ -323,7 +324,7 @@ function collectTaxes(state: SimulationState, s: Settlement): void {
   if (!y) return;
   let value = 0;
   for (const g of ALL_GOODS) value += y.produced[g] * TRADE.BASE_PRICE[g];
-  const tax = r2(value * TAX.MONETISED_SHARE * taxRate(state, s.id));
+  const tax = r2(value * TAX.MONETISED_SHARE * taxRate(state, s.id) * hazardEffects(state, s.id).taxIncome);
   s.treasury = r2(s.treasury + tax);
   s.book.total.taxes = r2(s.book.total.taxes + tax);
   const markets = state.buildings.filter((b) => b.settlementId === s.id && b.type === BuildingType.Market && isOperational(b)).length;

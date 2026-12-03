@@ -115,9 +115,16 @@ Phases are ordered; scope inside each will be refined as we go.
 - [ ] Public services: hospitals, schools, universities, culture
 - [ ] Diplomacy with other realms
 
-## Phase 12 — The wider realm
+## Phase 12 — Hazards and emergency governance ✅ (v0.12.0)
+- [x] Eighteen environmental, population and political hazards with risks from conditions
+- [x] Warnings before events; cascading consequences; yearly weather
+- [x] Seven temporary emergency measures with costs and trade-offs
+- [x] Difficulty settings; advisor warnings; chronicle entries; Hazards panel
+
+## Phase 12.5 — The wider realm
 - [ ] Merchants and settlers revealing land on their travels; danger on expeditions
-- [ ] Events: weather, fire, disease, bandits, merchants; security as a need
+- [ ] Map visuals for floods, fires and bandit camps; travelling merchants as events
+- [ ] Security as a citizen need; guards as an occupation rather than a labour share
 
 ## Phase 13 — Persistence, polish and scale
 - [ ] IndexedDB save/load with versioned migrations; autosave

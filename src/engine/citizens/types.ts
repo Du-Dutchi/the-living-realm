@@ -281,7 +281,7 @@ export type LifeStage = 'child' | 'adult' | 'elder';
 export const LIFE_STAGE_LABELS: Readonly<Record<LifeStage, string>> = { child: 'Child', adult: 'Adult', elder: 'Elder' };
 
 /** Why someone died. */
-export type DeathCause = 'starvation' | 'dehydration' | 'cold' | 'illness' | 'exhaustion' | 'old age';
+export type DeathCause = 'starvation' | 'dehydration' | 'cold' | 'illness' | 'exhaustion' | 'old age' | 'disaster';
 
 export interface Citizen {
   readonly id: number;

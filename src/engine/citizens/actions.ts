@@ -5,6 +5,7 @@
  *
  * Every step onto a new tile is recorded as foot traffic (footpaths).
  */
+import { hazardEffects } from '../hazards/effects';
 import { BUILDING_DEFS, BuildingStage, fullyDelivered, outstanding, type Building } from '../buildings';
 import { AI, CLIMATE, CONSTRUCTION, EXPANSION, EXPLORATION, NEEDS, POPULATION, TIME, TRADE, WELLBEING, WORK } from '../config/balance';
 import { chronicle } from '../chronicle';
@@ -293,6 +294,12 @@ function lifeSpeed(c: Citizen): number {
   return stage === 'child' ? POPULATION.CHILD_SPEED : stage === 'elder' ? POPULATION.ELDER_SPEED : 1;
 }
 
+/** Building under hazards and emergency measures: work rate (strikes, evacuation) × building speed (emergency construction). */
+function hazardBuild(state: SimulationState, settlementId: number): number {
+  const e = hazardEffects(state, settlementId);
+  return Math.max(0.2, e.workRate) * e.buildSpeed;
+}
+
 /** Work speed: elders and the sick are slower. */
 export function workSpeed(c: Citizen): number {
   return (stageOf(c) === 'elder' ? POPULATION.ELDER_WORK_SPEED : 1) * (c.sickTicks > 0 ? WELLBEING.SICK_WORK_SPEED : 1);
@@ -300,7 +307,7 @@ export function workSpeed(c: Citizen): number {
 
 /** Skill, tools, age and health turn a nominal duration into this citizen's duration. */
 function skilledDuration(c: Citizen, state: SimulationState, ticks: number, skill: number): number {
-  return Math.max(1, Math.round(ticks / ((0.6 + 0.8 * skill) * toolSpeed(state, c.settlementId) * workSpeed(c))));
+  return Math.max(1, Math.round(ticks / ((0.6 + 0.8 * skill) * toolSpeed(state, c.settlementId) * workSpeed(c) * Math.max(0.2, hazardEffects(state, c.settlementId).workRate))));
 }
 
 function workDuration(c: Citizen, state: SimulationState, category: GatherCategory): number {
@@ -951,7 +958,7 @@ function buildTick(c: Citizen, ctx: TickContext): void {
     return;
   }
   practise(c, a.category, CONSTRUCTION.BUILD_SKILL_GAIN_PER_TICK * skillGainFactor(state));
-  const rate = CONSTRUCTION.BUILD_RATE * (0.6 + 0.8 * c.skills.building) * toolSpeed(state, c.settlementId) * (1 + modifiers(state).buildSpeed);
+  const rate = CONSTRUCTION.BUILD_RATE * (0.6 + 0.8 * c.skills.building) * toolSpeed(state, c.settlementId) * (1 + modifiers(state).buildSpeed) * hazardBuild(state, c.settlementId);
   job.work = Math.min(job.workRequired, job.work + rate);
   c.stats.built += rate;
   if (job.work >= job.workRequired) {
@@ -982,7 +989,7 @@ function roadworkTick(c: Citizen, ctx: TickContext): void {
     return;
   }
   practise(c, a.category, CONSTRUCTION.BUILD_SKILL_GAIN_PER_TICK * skillGainFactor(state));
-  const rate = CONSTRUCTION.BUILD_RATE * (0.6 + 0.8 * c.skills.building) * toolSpeed(state, c.settlementId) * (1 + modifiers(state).buildSpeed);
+  const rate = CONSTRUCTION.BUILD_RATE * (0.6 + 0.8 * c.skills.building) * toolSpeed(state, c.settlementId) * (1 + modifiers(state).buildSpeed) * hazardBuild(state, c.settlementId);
   c.stats.built += rate;
   if (!contributeRoadWork(state, ctx.services, task.projectId, rate, tick)) {
     removeTask(state.board, a.taskId);
@@ -1151,7 +1158,8 @@ function finishGathering(c: Citizen, ctx: TickContext): void {
   const room = c.inventory.capacity - (c.inventory.good === category ? c.inventory.amount : 0);
   const season = category === 'food' ? bySeason(CLIMATE.WILD_FOOD_YIELD, ctx.tick) : 1;
   const m = modifiers(state);
-  const known = Math.max(0.2, 1 + (category === 'food' ? m.forageYield : m.gatherYield));
+  const hz = hazardEffects(state, c.settlementId);
+  const known = Math.max(0.2, 1 + (category === 'food' ? m.forageYield : m.gatherYield)) * (category === 'food' ? hz.forageYield : hz.gatherYield);
   const taken = harvestTile(state, task.tileIndex, Math.max(1, Math.min(Math.round(WORK.YIELD[category] * bonus * season * known), room)));
   if (taken > 0) {
     if (c.inventory.good !== category) c.inventory.amount = 0;

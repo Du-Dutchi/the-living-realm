@@ -99,7 +99,7 @@ export function createMetricsState(): MetricsState {
       deaths: 0,
       arrivals: 0,
       departures: 0,
-      deathsByCause: { starvation: 0, dehydration: 0, cold: 0, illness: 0, exhaustion: 0, 'old age': 0 },
+      deathsByCause: { starvation: 0, dehydration: 0, cold: 0, illness: 0, exhaustion: 0, 'old age': 0, disaster: 0 },
     },
   };
 }

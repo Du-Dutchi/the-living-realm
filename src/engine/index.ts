@@ -88,3 +88,21 @@ export type { Settlement } from './settlements';
 export { EXPANSION, MIGRATION } from './config/balance';
 export type { ColonyView, ExpansionEvaluation, ExpansionRequirement, SettlementSummary } from './expansion';
 export type { SettlementBrief } from './core/types';
+export {
+  DIFFICULTIES,
+  DIFFICULTY_IDS,
+  EMERGENCY_DEFS,
+  EMERGENCY_IDS,
+  HAZARD,
+  HAZARD_DEFS,
+  HAZARD_IDS,
+  type DifficultyId,
+  type EmergencyId,
+  type EmergencyResult,
+  type EmergencyView,
+  type HazardCategory,
+  type HazardEventView,
+  type HazardId,
+  type HazardReport,
+  type HazardRiskView,
+} from './hazards';

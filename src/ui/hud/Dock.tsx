@@ -9,6 +9,7 @@ import { ResourcesPanel } from '../panels/ResourcesPanel';
 import { SettlementPanel } from '../panels/SettlementPanel';
 import { SettlementsPanel } from '../panels/SettlementsPanel';
 import { TechnologyPanel } from '../panels/TechnologyPanel';
+import { HazardsPanel } from '../panels/HazardsPanel';
 import { WorldMapPanel } from '../panels/WorldMapPanel';
 
 export interface PanelMeta {
@@ -27,6 +28,7 @@ export const PANELS: Readonly<Record<PanelId, PanelMeta>> = {
   resources: { title: 'Resources', subtitle: 'Stores, supply and use', icon: 'resources', key: 'R', render: () => <ResourcesPanel /> },
   economy: { title: 'Economy', subtitle: 'Labour, production and trade', icon: 'economy', key: 'E', render: () => <EconomyPanel /> },
   technology: { title: 'Technology', subtitle: 'Ages, knowledge and research', icon: 'technology', key: 'T', render: () => <TechnologyPanel /> },
+  hazards: { title: 'Hazards', subtitle: 'Risks, events and emergency measures', icon: 'hazard', key: 'Z', render: () => <HazardsPanel /> },
   map: { title: 'World map', subtitle: 'The known realm', icon: 'map', key: 'M', render: () => <WorldMapPanel /> },
   chronicle: { title: 'Chronicle', subtitle: 'The history of the settlement', icon: 'chronicle', key: 'C', render: () => <ChroniclePanel /> },
 };

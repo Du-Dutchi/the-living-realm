@@ -11,6 +11,7 @@
  * well above target (× keep, lower under a high Trade policy) is surplus a
  * merchant may cart away; stock well below it is a shortage worth buying.
  */
+import { hazardEffects } from '../hazards/effects';
 import { BuildingType, isOperational } from '../buildings';
 import { bySeason, dailyFuelNeed } from '../climate';
 import { FOOD, FUEL, PRODUCTION, TIME, TRADE, WORK } from '../config/balance';
@@ -69,6 +70,12 @@ function ema(prev: number, value: number): number {
 /** Re-reads a settlement's market: targets, prices, surpluses, shortages and smoothed flows. */
 export function readMarket(state: SimulationState, s: Settlement, tick: number, previous?: MarketReading): MarketReading {
   const target = desiredStock(state, s, tick);
+  // Trade assistance: the settlement pays for more food and firewood than usual.
+  const assist = hazardEffects(state, s.id).importDemand;
+  if (assist !== 1) {
+    target.food = Math.round(target.food * assist);
+    target.firewood = Math.round(target.firewood * assist);
+  }
   const keep = keepFactor(labourWeight(policyOf(state, s.id), 'trade'));
   const price = {} as Record<Good, number>;
   const surplus = emptyStockpile();

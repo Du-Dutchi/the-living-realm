@@ -663,7 +663,85 @@ Technology costs: Age I 30–40, Age II 60–90, Age III 110–150, Age IV 250�
 - **Research pace in Age I:** about 1–6 knowledge a day; all five Age I technologies that exist are known by day 40–55. After that the scholars mostly stand down (`STUDY_DEMAND_IDLE`) and knowledge accrues slowly for the next age's requirement.
 - **Age II:** knowledge rises to about 9–15 a day once Writing brings a scriptorium. The workshop opens around day 30 when a game starts in Age III (it opened earlier before scholars shared the labour). Age III needs 55 people, which at day 120 is still some way off (31–34 people).
 
+## Hazards (`config/hazards.ts`)
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `WARN` | 0.35 | Risk at which the advisors warn and the warning clock starts |
+| `CHRONICLE_WARN` | 0.55 | Risk at which the chronicle records the warning |
+| `BASE_CHANCE` | 0.10 | Daily chance at full risk, × the hazard's `chance` × difficulty frequency × (0.2 + 0.8 × how far the risk is above WARN) |
+| Severity | (0.2 + 0.8 × risk) × difficulty severity × 0.85–1.15 | Clamped 0.15–1 |
+| `RESOLVE_FACTOR`, `MIN_DAYS` | 0.7, 2 | Conditions end once the risk falls below 0.7 × WARN, after at least 2 days |
+| `COOLDOWN_DAYS` | 12 × recovery | Before the same hazard can strike the same settlement again |
+| `RADIUS` | 18 tiles | Woods, quarries and rivers counted around a settlement |
+| `ZONE_DAMAGE` | 6 × severity | Daily health lost in a flood or fire zone without evacuation |
+| `RECOVERY_REPAIR` | 10 | Condition regained per day under Disaster recovery |
+| Idle share | sampled every 25 ticks, smoothing 0.02 | Unemployment risk = (idle − 0.15) × 1.6 |
+| Weather | dry 0–0.25, wet 0–0.20, cold 0–0.15 | Rolled each spring; added to drought, wildfire (× 0.6), flood and severe winter risk |
+
+### Difficulty
+
+| | Peaceful | Gentle | Standard | Harsh |
+|---|---|---|---|---|
+| Frequency | 0 | 0.5 | 1 | 1.7 |
+| Severity | — | 0.7 | 1 | 1.3 |
+| Warning days | — | 6 | 4 | 2 |
+| Recovery (÷ length, × cooldown) | — | 1.4 | 1 | 0.75 |
+| Grace at start (days) | — | 40 | 25 | 12 |
+| Respite after an event (days) | — | 10 | 5 | 2 |
+| Most events at once per settlement | 0 | 2 | 3 | 4 |
+
+### Event effects (at severity s)
+
+| Hazard | Onset | While it lasts |
+|---|---|---|
+| Drought | — | farms −50 % s, wild food −40 % s, water 30 % s short |
+| Flood | buildings near the river −50 s condition; 20 % s of food and 10 % s of timber lost; people by the river −25 s health; fords closed 3–6 days | farms −30 % s, water 15 % s short |
+| Wildfire | timber burnt in radius 2–5; buildings nearby −70 s condition; people nearby −35 s health | happiness −4 s |
+| Severe winter | — | 7 s °C colder, firewood +60 % s, wild food −60 % s |
+| Crop failure | — | farms −60 % s |
+| Resource depletion | — | timber and stone −30 % s |
+| Disease | 10–30 % of people fall ill | illness ×(1 + 3 s), happiness −3 s |
+| Famine | — | happiness −10 s, leaving ×(1 + s), work −10 % s |
+| Overcrowding | — | happiness −8 s, illness ×(1 + s), leaving ×(1 + 0.5 s) |
+| Poor sanitation | — | water 20 % s short, illness ×(1 + s), happiness −3 s |
+| Unemployment / poverty | — | happiness −6 s / −5 s (poverty: illness +20 % s) |
+| Civil unrest | one building wrecked (−40 s) | work −35 % s, taxes −50 % s, happiness −4 s (halved under security) |
+| Tax resistance | — | taxes −60 % s, happiness −6 s |
+| Banditry | 10–25 % of food, tools and gold stolen; a route closed 3–6 days | happiness −4 s |
+| Trade disruption | busiest route closed 4–8 days | — |
+| Corruption | — | 3 % s of the treasury lost a day, taxes −30 % s |
+| Regional dissatisfaction | — | happiness −8 s, taxes −50 % s, leaving ×(1 + 0.5 s) |
+
+### Emergency measures
+
+| Measure | Days | Effects | Daily price |
+|---|---|---|---|
+| Food rationing | 10 | food eaten −20 %; famine risk −0.15 | happiness −6, work −7 % |
+| Disaster recovery | 10 | +10 condition a day, building +30 %, disasters pass 50 % faster | 3 timber, 1 stone, 3 gold; work −5 % |
+| Medical response | 10 | illness ×0.5, recovery ×2; disease risk −0.25 | 1 food and 1 firewood per 10 people, 2 gold; work −5 % |
+| Emergency construction | 10 | building +50 %; overcrowding and unemployment risk −0.15 | happiness −4, 2 timber, 2 gold |
+| Evacuation | 5 | flood and fire injuries ×0.15, no zone damage | work −40 %, happiness −5 |
+| Trade assistance (needs a market) | 10 | food and firewood wanted ×1.5 | 4 gold, plus the higher prices |
+| Increased security | 10 | banditry −0.35, unrest −0.25, corruption −0.25 risk; unrest and bandit harm halved | work −7 %, happiness −3, 3 gold, 1 food per 10 people |
+
+All measures have a 3-day cooldown after they end. Gold is charged only once Currency is known.
+
+## Observed behaviour — Phase 12
+
+- **Standard, 200 days, no player input** (greenvale, highmoor, riverlands): 5, 7 and 4 events, mostly floods and severe winters plus one spell of unemployment. One death from old age; none from disasters.
+- **Harsh, 200 days:** 6, 16 and 7 events. Highmoor shows the intended chain: a dry year brings drought, then wildfire, then crop failure. Deaths: 1 starvation and 1–2 from old age.
+- **Recovery vs decline** (seed hazard-a, Harsh, day 30: an outbreak at severity 0.8 plus stores cut to half a day, then 35 days):
+  - **Rationing, medical response and Food production at 100:** 15 → 19 people, no deaths, stability 92, every event over.
+  - **Food production at 0:** 15 → 12 people (3 deaths from cold), stability 69, with drought, famine and wildfire still under way.
+- **Tuning history:**
+  - The metrics' employment share sits near 0.98 and never signalled unemployment, so the idle share is now sampled from the workforce.
+  - Daily productivity was too noisy for poverty and is now smoothed.
+  - Severity was dominated by the seasonal baseline (0.4 + 0.6 × risk), so it became 0.2 + 0.8 × risk.
+  - Yearly weather was added because, without it, a well-run settlement saw almost only floods and winters.
+
 ## Change log
+- 2026-12-03 — Phase 12 (hazards): `config/hazards.ts` added (18 hazards, 7 emergency measures, 4 difficulties, `HAZARD`); death cause `disaster`; chronicle category `hazard`.
 - 2026-12-03 — Phase 11 (ages and technology): `config/progress.ts` rewritten (5 ages, 35 technologies, 8 charters, `RESEARCH`); Research policy (default 50) and `research` labour category; Scriptorium; communal hall gains a study production. Age II population requirement 25 → 22 after soaks. Granary, workshop, market, coin and taxes, bridges and road grades above dirt are now gated by technology.
 - 2026-12-03 — Phase 10 (economy): `TRADE`, `TAX` and `ROADS` added; `FOOTPATHS.COST_FACTOR` gains improved road (0.55) and paved 0.5 → 0.45; `EXPANSION.COIN_SHARE`; `PLANNING.SEARCH_GROWTH_*`. Policies: Commerce → Trade (available), Industry and Taxation added.
 - 2026-12-03 — Phase 9 (expansion): `EXPANSION` and `MIGRATION` added.

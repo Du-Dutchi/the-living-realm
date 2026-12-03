@@ -193,6 +193,37 @@ The realm begins knowing only what the founders surveyed: a few dozen tiles arou
 - **Many settlements, one government.** Realm policies apply everywhere; any settlement may set its own value for a policy (a quarry town that puts gathering first, say). The player compares settlements in the Settlements panel and steps between them with [ and ]; every other panel describes the settlement in view.
 - **Specialisation and migration.** What a settlement becomes follows from its land: fertile valleys farm, forest towns fell timber, settlements near outcrops quarry. Households move, on foot, to settlements with clearly better work, housing, food and quality of life, which gradually balances the realm without any micromanagement.
 
+## Hazards and emergency governance (Phase 12)
+
+Things go wrong because of how the realm lives, and the council always sees them coming.
+
+| Environment | People | Politics |
+|---|---|---|
+| Drought, flood, wildfire, severe winter, crop failure, resource depletion | Disease, famine, overcrowding, poor sanitation, unemployment, poverty | Civil unrest, tax resistance (excessive taxation), banditry, trade disruption, corruption, regional dissatisfaction |
+
+- **Risk comes from conditions.** Each settlement's risk of every hazard is reassessed daily from named causes the player can see and change. Felled woods raise the risk of drought and floods. A river on the doorstep and buildings on low ground raise flood risk. Dry summers and droughts make wildfires likely. Too little firewood and too few houses make a hard winter dangerous. Crowding, too few wells, hunger and floodwater spread disease. Low stores bring famine. Heavy taxes on unhappy people bring unrest. Long unpaved routes, idleness and poverty bring bandits. A realm larger than it can govern, distant towns and fat treasuries invite corruption. A settlement much worse off than the capital grows dissatisfied. Each year's weather (a dry, wet or cold year) is rolled in spring and announced by the almanac in the chronicle.
+- **Warning, then danger, never a bolt from the blue.** At 35 % a risk is a warning: the advisor responsible says so, with the causes and what to do, and the chronicle records serious ones. A hazard can strike only after its risk has stayed at warning level for the difficulty's warning period (6 days Gentle, 4 Standard, 2 Harsh), and in its season. The chance then rises with the risk.
+- **Cascades.** Events feed each other's risks. Drought brings crop failure and wildfire. Flood brings disease, poor sanitation and trade disruption. Crop failure leads to famine, and famine to unrest and banditry. Unemployment brings poverty and unrest. Their effects also run through the ordinary simulation: poorer harvests empty the stores, damaged houses push people back into the hall, sickness keeps workers home, and strikes slow everything.
+- **Disasters and conditions.** Disasters (drought, flood, fire, winter, blight, outbreaks, bandit raids, cut routes) run their course. Conditions (famine, overcrowding, poor sanitation, unemployment, poverty, unrest, tax resistance, corruption, dissatisfaction, depletion) last while their causes do. Fixing the causes ends them, so good governance is the real cure.
+- **Emergency governance.** Seven temporary measures, ordered per settlement for 5–10 days. Each has a daily price, lapses if it cannot be paid, and has a short cooldown, so none can be left on for ever:
+  - **Food rationing:** less eaten, but unhappiness and weaker work.
+  - **Disaster recovery:** repairs and shorter disasters, for timber, stone, gold and labour.
+  - **Medical response:** fewer fall ill and the sick recover faster, for food, firewood, gold and labour.
+  - **Emergency construction:** faster building, for long hours, waste and gold.
+  - **Evacuation:** floods and fires hurt almost no one, but work falls by 40 %.
+  - **Trade assistance:** merchants bring more food and firewood, at premium prices and gold.
+  - **Increased security:** banditry, unrest and corruption fall, but guards leave work, people feel watched, and it costs gold and food.
+
+  The advisors recommend the fitting measure and can order it in one click.
+- **Difficulty:**
+  - **Peaceful:** risks are shown, but nothing strikes.
+  - **Gentle:** rare, milder events, long warnings, plenty of respite.
+  - **Standard.**
+  - **Harsh:** frequent, severe events, short warnings, little respite.
+
+  Difficulty sets frequency, severity, warning time, event length, the respite between events and how many can run at once in one settlement. It can be changed at any time in the Hazards panel.
+- **The Hazards panel (Z)** shows events under way with their effects and remedies, every emergency measure with its price, each risk with its causes and how soon it could strike, what is in effect now, past events and the difficulty.
+
 ## Civilisation progress (Phase 11)
 
 The realm moves through five historical ages. Each one has a focus and asks the player a different question. Progress comes from what the realm achieves, not from what it spends.
@@ -221,7 +252,11 @@ The realm moves through five historical ages. Each one has a focus and asks the 
 - **Roads grow from use.** Footpaths wear in where people walk. Where traffic and trade are heavy, the settlement upgrades them to dirt, improved and paved roads, paid from its own timber, stone and gold. It bridges fords that matter. Better roads mean faster carts, wider markets and busier roads.
 - **The player governs the economy** through policy only: Trade (how readily surpluses are sold), Industry (workshops and crafting), Infrastructure (how soon roads are improved) and Taxation (revenue against happiness). The Economy panel and the trade overlay show what is happening and why.
 
-## Current state (Phase 11)
+## Current state (Phase 12)
+
+Everything from Phase 11, plus hazards: eighteen hazards with risks from conditions and named causes, warnings before anything strikes, cascading events, yearly weather, seven emergency measures with costs, four difficulty settings, hazard advice and chronicle entries, and the Hazards panel.
+
+## Previous state (Phase 11)
 
 Everything from Phase 10, plus civilisation progress: five historical ages with measured requirements, proclamation with an exclusive charter per age, knowledge from scholars and from work, policy-driven research over 35 technologies (11 marked planned), the Research policy, the scriptorium, gating of buildings, features, road grades and settlement numbers by technology and age, the Technology panel and the technology tree.
 

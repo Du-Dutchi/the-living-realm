@@ -13,6 +13,7 @@
  *     and the panel shows only the most severe few.
  */
 import { AGES, readyForNextAge, requirementStatus, unlockedFeatures } from '../progress';
+import { EMERGENCY_DEFS, HAZARD, HAZARD_DEFS, HAZARD_IDS, emergencyBlocked, type EmergencyId, type HazardCategory, type HazardId } from '../hazards';
 import { BUILDING_DEFS } from '../buildings';
 import { dailyFuelNeed, occupiedDwellings } from '../climate';
 import { ADVISORS, CLIMATE, EXPANSION, FUEL, PRODUCTION, TASKS, TIME } from '../config/balance';
@@ -61,6 +62,8 @@ export interface Advice {
   readonly recommendation: string;
   /** Policy the recommendation points at, if any (the panel links to it). */
   readonly policy: PolicyId | null;
+  /** Emergency measure the recommendation points at, if any (the Hazards panel links to it). */
+  readonly emergency?: EmergencyId;
   /** When the concern was first raised (this time round). */
   readonly since: number;
 }
@@ -602,7 +605,88 @@ const PROGRESS_RULES: readonly Rule[] = [
   },
 ];
 
-export const ADVISOR_RULE_IDS: readonly string[] = [...RULES, ...EXPLORATION_RULES, ...EXPANSION_RULES, ...PROGRESS_RULES].map((r) => r.id);
+/** Who speaks for each hazard. */
+const HAZARD_ADVISOR: Readonly<Record<HazardId, AdvisorRole>> = {
+  drought: 'steward',
+  flood: 'master_builder',
+  wildfire: 'master_builder',
+  severe_winter: 'steward',
+  crop_failure: 'steward',
+  resource_depletion: 'master_builder',
+  disease: 'physician',
+  famine: 'steward',
+  overcrowding: 'reeve',
+  poor_sanitation: 'physician',
+  unemployment: 'reeve',
+  poverty: 'reeve',
+  civil_unrest: 'chancellor',
+  excessive_taxation: 'chancellor',
+  banditry: 'chancellor',
+  trade_disruption: 'chancellor',
+  corruption: 'chancellor',
+  regional_dissatisfaction: 'chancellor',
+};
+
+const CATEGORY_POLICY: Readonly<Partial<Record<HazardId, PolicyId>>> = {
+  famine: 'food_production',
+  crop_failure: 'food_production',
+  overcrowding: 'housing_construction',
+  excessive_taxation: 'taxation',
+  unemployment: 'resource_gathering',
+  resource_depletion: 'exploration',
+};
+
+/** First remedy that can be ordered now and is not already in force. */
+function remedyFor(i: AdvisorInputs, hazard: HazardId): EmergencyId | null {
+  for (const id of HAZARD_DEFS[hazard].remedies) if (emergencyBlocked(i.state, i.settlementId, id, i.tick) === null) return id;
+  return null;
+}
+
+/** One rule per hazard: an event under way, or a risk at warning level (with its causes). */
+const HAZARD_RULES: readonly Rule[] = HAZARD_IDS.map((hazard): Rule => ({
+  id: `hazard-${hazard}`,
+  check(i) {
+    const def = HAZARD_DEFS[hazard];
+    const h = i.state.hazards;
+    const ev = h.active.find((e) => e.settlementId === i.settlementId && e.hazard === hazard);
+    const remedy = remedyFor(i, hazard);
+    const remedyText = remedy ? ` Consider ${EMERGENCY_DEFS[remedy].name.toLowerCase()}: ${EMERGENCY_DEFS[remedy].gains.toLowerCase()}` : '';
+    const policy = CATEGORY_POLICY[hazard] ?? null;
+    if (ev) {
+      const days = Math.max(0, Math.ceil((ev.endTick - i.tick) / TIME.TICKS_PER_DAY));
+      return {
+        advisor: HAZARD_ADVISOR[hazard],
+        severity: ev.severity >= 0.6 ? 'critical' : 'warning',
+        title: `${def.name} under way`,
+        why: `${def.description} ${ev.note} Severity ${pct(ev.severity)}${def.kind === 'disaster' ? `, about ${days} more days` : ', until its causes are dealt with'}.`,
+        recommendation: `${def.advice}${remedyText}`,
+        policy,
+        ...(remedy ? { emergency: remedy } : {}),
+      };
+    }
+    const r = h.risks[i.settlementId]?.[hazard];
+    if (!r || r.level < HAZARD.WARN) return null;
+    const causes = r.factors.filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([l, v]) => `${l.toLowerCase()} (+${Math.round(v * 100)})`);
+    const urgent = r.level >= 0.55;
+    return {
+      advisor: HAZARD_ADVISOR[hazard],
+      severity: urgent ? 'warning' : 'info',
+      title: `Risk of ${def.name.toLowerCase()}: ${pct(r.level)}`,
+      why: `Causes: ${causes.join(', ')}.`,
+      recommendation: `${def.advice}${urgent ? remedyText : ''}`,
+      policy,
+      ...(urgent && remedy ? { emergency: remedy } : {}),
+    };
+  },
+}));
+
+/** Hazard category of a rule, for the UI (null = not a hazard rule). */
+export function hazardCategoryOfRule(ruleId: string): HazardCategory | null {
+  const id = ruleId.startsWith('hazard-') ? (ruleId.slice(7) as HazardId) : null;
+  return id && id in HAZARD_DEFS ? HAZARD_DEFS[id].category : null;
+}
+
+export const ADVISOR_RULE_IDS: readonly string[] = [...RULES, ...EXPLORATION_RULES, ...EXPANSION_RULES, ...PROGRESS_RULES, ...HAZARD_RULES].map((r) => r.id);
 
 const REALM_RULES: ReadonlySet<string> = new Set(['explore-site', 'explore-neglected']);
 
@@ -636,7 +720,7 @@ export function reviewAdvice(state: SimulationState, services: Pick<SimServices,
       shares: policyShares(settlement.policy.values, unlockedFeatures(state)),
       exploredShare,
     };
-    for (const rule of [...RULES, ...EXPLORATION_RULES, ...EXPANSION_RULES, ...PROGRESS_RULES]) {
+    for (const rule of [...RULES, ...EXPLORATION_RULES, ...EXPANSION_RULES, ...PROGRESS_RULES, ...HAZARD_RULES]) {
       if (REALM_RULES.has(rule.id) && settlement.id !== capitalId) continue;
       const id = adviceId(rule.id, settlement.id, capitalId);
       const was = previous.get(id);

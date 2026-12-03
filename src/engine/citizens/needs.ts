@@ -19,6 +19,7 @@
 import { HOUSING, NEEDS, WELLBEING, CLIMATE, POPULATION, TAX, TIME } from '../config/balance';
 import { policyOf, policyRate, PolicyId, Feature } from '../policies';
 import { featureUnlocked, modifiers } from '../progress';
+import { hazardEffects } from '../hazards/effects';
 import { bySeason, coldness } from '../climate';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { housingStatus, isHouse, waterCapacity } from '../economy';
@@ -77,6 +78,13 @@ export interface MoodContext {
   readonly bonus?: number;
   /** Extra happiness of living in a house of one’s own (better housing). */
   readonly homeComfort?: number;
+  /** Hazards and emergency measures (Phase 12). */
+  readonly hardship?: number;
+  readonly measures?: number;
+  readonly sickness?: number;
+  readonly sickRecovery?: number;
+  readonly extraCold?: number;
+  readonly hunger?: number;
 }
 
 const CALM: MoodContext = { waterShortage: 0, heating: 1, hallCrowded: false };
@@ -96,6 +104,8 @@ export function happinessFactors(c: Citizen, housed = false, mood: MoodContext =
     ['Water shortage', -mood.waterShortage * HOUSING.WATER_SHORTAGE_HAPPINESS],
     ['Taxes', -Math.max(0, (mood.taxRate ?? 0) - TAX.TOLERATED_RATE - (mood.taxTolerance ?? 0)) * TAX.HAPPINESS_PER_RATE],
     ['Laws and customs', mood.bonus ?? 0],
+    ['Hard times', mood.hardship ?? 0],
+    ['Emergency measures', mood.measures ?? 0],
   ];
 }
 
@@ -116,7 +126,13 @@ export function moodFor(state: SimulationState, settlementId: number, analysis: 
   const pop = state.citizens.filter((c) => c.settlementId === settlementId).length;
   const water = waterCapacity(state, settlementId, analysis as Parameters<typeof waterCapacity>[2]);
   const s = state.settlements.find((x) => x.id === settlementId);
-  return { waterShortage: pop === 0 ? 0 : Math.max(0, pop - water) / pop, heating: s?.heating ?? 1, hallCrowded, taxRate: taxRateAt(state, settlementId), ...progressMood(state) };
+  return { waterShortage: Math.min(1, (pop === 0 ? 0 : Math.max(0, pop - water) / pop) + hazardEffects(state, settlementId).water), heating: s?.heating ?? 1, hallCrowded, taxRate: taxRateAt(state, settlementId), ...progressMood(state), ...hazardMood(state, settlementId) };
+}
+
+/** The parts of the mood that come from hazards and emergency measures. */
+function hazardMood(state: SimulationState, settlementId: number): Partial<MoodContext> {
+  const e = hazardEffects(state, settlementId);
+  return { hardship: e.happinessEvents, measures: e.happinessMeasures, sickness: e.sickness, sickRecovery: e.sickRecovery, extraCold: e.cold, hunger: e.hunger };
 }
 
 /** The parts of the mood that come from technologies and charters. */
@@ -144,7 +160,7 @@ export function sicknessChance(c: Citizen, mood: MoodContext, crowded: boolean):
     (c.hunger > 60 ? r.hungry : 0) +
     (stage === 'elder' ? r.elder : 0) +
     (stage === 'child' ? r.child : 0);
-  return WELLBEING.SICK_BASE_CHANCE * risk;
+  return WELLBEING.SICK_BASE_CHANCE * risk * (mood.sickness ?? 1);
 }
 
 /** Marks citizens who have someone nearby (spatial buckets, refreshed every SOCIAL_CHECK ticks). */
@@ -182,26 +198,28 @@ export class NeedsSystem implements SimSystem {
       const pop = state.citizens.filter((c) => c.settlementId === s.id).length;
       const water = waterCapacity(state, s.id, ctx.services.analysis);
       moods.set(s.id, {
-        waterShortage: pop === 0 ? 0 : Math.max(0, pop - water) / pop,
+        waterShortage: Math.min(1, (pop === 0 ? 0 : Math.max(0, pop - water) / pop) + hazardEffects(state, s.id).water),
         heating: s.heating,
         hallCrowded: tick % TIME.TICKS_PER_DAY === 2 || tick % 50 === 0 ? housingStatus(state, s.id).hallOvercrowding > 0 : (this.crowded.get(s.id) ?? false),
         taxRate: taxRateAt(state, s.id),
         ...progressMood(state),
+        ...hazardMood(state, s.id),
       });
       this.crowded.set(s.id, moods.get(s.id)?.hallCrowded ?? false);
     }
     if (tick % SOCIAL_CHECK === 0) this.company = companyMap(state);
 
-    const cold = coldness(tick);
+    const coldNow = coldness(tick);
     const hungerRate = NEEDS.HUNGER_PER_TICK * bySeason(CLIMATE.SEASON_HUNGER, tick);
     const thirstRate = WELLBEING.THIRST_PER_TICK * bySeason(CLIMATE.SEASON_THIRST, tick);
     const dailyCheck = tick % TIME.TICKS_PER_DAY === 2;
 
     for (const c of [...state.citizens]) {
       const mood = moods.get(c.settlementId) ?? CALM;
+      const cold = coldNow + (mood.extraCold ?? 0);
       const child = stageOf(c) === 'child';
       const rate = child ? POPULATION.CHILD_NEED_RATE : 1;
-      c.hunger = clamp(c.hunger + hungerRate * rate);
+      c.hunger = clamp(c.hunger + hungerRate * rate * (mood.hunger ?? 1));
       c.thirst = clamp(c.thirst + thirstRate * rate);
       c.energy = clamp(c.energy - energyDrain(c));
 
@@ -230,7 +248,7 @@ export class NeedsSystem implements SimSystem {
 
       // Sickness.
       if (c.sickTicks > 0) {
-        c.sickTicks = Math.max(0, c.sickTicks - (c.action.phase === 'resting' ? 2 : 1));
+        c.sickTicks = Math.max(0, c.sickTicks - (c.action.phase === 'resting' ? 2 : 1) * (mood.sickRecovery ?? 1));
       } else if (dailyCheck) {
         const crowded = !home || (!isHouse(home) && mood.hallCrowded);
         if (ctx.rng.next() < sicknessChance(c, mood, crowded)) {

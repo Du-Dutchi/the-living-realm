@@ -1,8 +1,6 @@
 /**
- * Events module — NOT YET IMPLEMENTED (placeholder for Phase 5).
- *
- * Seasonal and random world events: harvest failures, fires, plague, bandits, travelling merchants, weather.
- *
- * See ARCHITECTURE.md for the module contract and ROADMAP.md for scheduling.
+ * Events module: superseded. World events (harvest failures, fires, disease,
+ * bandits, weather) are implemented by the hazards module (src/engine/hazards)
+ * since Phase 12. Kept as an empty module so older imports still resolve.
  */
 export {};

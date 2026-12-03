@@ -21,6 +21,7 @@ import { ResourceType } from '../resources';
 import { availableGood } from '../economy';
 import { consumeGoods, type Settlement } from '../settlements';
 import { modifiers } from '../progress';
+import { hazardEffects } from '../hazards/effects';
 
 const SEASON_COUNT = 4;
 
@@ -102,7 +103,7 @@ export function occupiedDwellings(state: SimulationState, settlementId: number):
 
 /** Firewood the settlement burns per day in this season. */
 export function dailyFuelNeed(state: SimulationState, settlementId: number, tick: number): number {
-  return occupiedDwellings(state, settlementId) * bySeason(FUEL.PER_HOME_PER_DAY, tick) * Math.max(0.2, 1 + modifiers(state).fuelUse);
+  return occupiedDwellings(state, settlementId) * bySeason(FUEL.PER_HOME_PER_DAY, tick) * Math.max(0.2, 1 + modifiers(state).fuelUse) * hazardEffects(state, settlementId).fuelUse;
 }
 
 export class ClimateSystem implements SimSystem {

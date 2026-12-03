@@ -74,6 +74,21 @@ import {
   type ProgressReport,
 } from '../progress';
 import { waterCapacity } from '../economy';
+import {
+  HazardSystem,
+  buildHazardReport,
+  createHazardState,
+  enactEmergency,
+  revokeEmergency,
+  setDifficulty,
+  triggerHazard,
+  type DifficultyId,
+  type EmergencyId,
+  type EmergencyResult,
+  type HazardEvent,
+  type HazardId,
+  type HazardReport,
+} from '../hazards';
 import { PopulationSystem, birthConditions, foundHouseholds, immigrationCheck } from '../population';
 import { MetricsSystem, createMetricsState, type MetricsSample, type MetricsState, type SettlementMetrics } from '../wellbeing/metrics';
 import {
@@ -120,6 +135,8 @@ export interface SimulationOptions {
   seed: number | string;
   /** Historical age to start in (1–5; default 1). Earlier ages' technologies are known. Scenarios and tests. */
   age?: number;
+  /** How often and how hard hazards strike (default 'standard'). */
+  difficulty?: DifficultyId;
 }
 
 export interface CitizenSummary {
@@ -234,6 +251,7 @@ export class Simulation {
       expansion: createExpansionState(),
       trade: createTradeState(),
       progress: createProgressState(options.age ?? 1),
+      hazards: createHazardState(seed, options.difficulty ?? 'standard'),
       roadworks: createRoadWorksState(),
       mapRevision: 0,
       nextEntityId: 1,
@@ -318,6 +336,7 @@ export class Simulation {
       new ExpansionSystem(),
       new TradeSystem(abandonAction),
       new ProgressSystem(),
+      new HazardSystem(),
       new LedgerSystem(),
       new MetricsSystem((state, id) => waterCapacity(state, id, this.services.analysis)),
       new ChronicleSystem(),
@@ -649,6 +668,29 @@ export class Simulation {
     const result = proclaimAge(this.state, charterId, this.clock.tick);
     if (result.ok) this.syncLocalPolicies();
     return result;
+  }
+
+  /** Hazard risks, events under way and emergency measures for a settlement. */
+  getHazardReport(settlementId?: number): HazardReport {
+    return buildHazardReport(this.state, this.settlementFor(settlementId)?.id ?? -1, this.clock.tick);
+  }
+
+  /** Orders a temporary emergency measure in a settlement. */
+  enactEmergency(settlementId: number, id: EmergencyId): EmergencyResult {
+    return enactEmergency(this.state, settlementId, id, this.clock.tick);
+  }
+
+  revokeEmergency(settlementId: number, id: EmergencyId): EmergencyResult {
+    return revokeEmergency(this.state, settlementId, id, this.clock.tick);
+  }
+
+  setDifficulty(d: DifficultyId): void {
+    setDifficulty(this.state, d, this.clock.tick);
+  }
+
+  /** Starts a hazard at once, skipping its warning (scenarios and tests). */
+  triggerHazard(settlementId: number, hazard: HazardId, severity: number, days?: number): HazardEvent | null {
+    return triggerHazard(this.context(this.clock.tick), settlementId, hazard, severity, days);
   }
 
   /** Everything the settlement panel shows: metrics, history, population, climate. */

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ADVISOR_INFO, POLICY_DEFS, formatCalendar, tickToCalendar, type Advice } from '../../engine';
+import { ADVISOR_INFO, EMERGENCY_DEFS, POLICY_DEFS, formatCalendar, tickToCalendar, type Advice } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
 import { useGameStore } from '../../state/gameStore';
 import { Icon } from '../icons';
@@ -31,6 +31,18 @@ function AdviceCard({ a, isNew }: { a: Advice; isNew: boolean }) {
             <strong>Advice:</strong> {a.recommendation}
           </p>
           <div className="advice__actions">
+            {a.emergency && (
+              <button
+                type="button"
+                className="btn btn--small"
+                title={EMERGENCY_DEFS[a.emergency].costs}
+                onClick={() => {
+                  if (a.emergency) session.enactEmergency(a.settlementId, a.emergency);
+                }}
+              >
+                Order {EMERGENCY_DEFS[a.emergency].name.toLowerCase()}
+              </button>
+            )}
             {policy && (
               <button type="button" className="btn btn--small" onClick={() => showPolicy(policy.id)}>
                 Review {policy.name}

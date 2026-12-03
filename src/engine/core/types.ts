@@ -1,4 +1,5 @@
 import type { ProgressState } from '../progress';
+import type { HazardState } from '../hazards/effects';
 import type { AdvisorState } from '../advisors';
 import type { Building, BuildingType } from '../buildings';
 import type { ChronicleState } from '../chronicle';
@@ -67,6 +68,8 @@ export interface SimulationState {
   readonly roadworks: RoadWorksState;
   /** Age, knowledge, research and technologies. */
   readonly progress: ProgressState;
+  /** Hazard risks, events under way, emergency measures and difficulty. */
+  readonly hazards: HazardState;
   /** Bumped whenever terrain, resources, exploration or paths change; renderers diff on it. */
   mapRevision: number;
   nextEntityId: number;

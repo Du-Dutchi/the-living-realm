@@ -12,7 +12,7 @@ const READY_DAY = 80;
 const SITE = { x: 212, y: 156 };
 
 function ready(): Simulation {
-  const sim = new Simulation({ seed: SEED, age: 3 });
+  const sim = new Simulation({ seed: SEED, age: 3, difficulty: 'peaceful' });
   sim.runTicks(READY_DAY * DAY);
   return sim;
 }
@@ -23,7 +23,7 @@ function ctxOf(sim: Simulation): TickContext {
 
 describe('founding requirements', () => {
   it('a young settlement cannot yet expand, and says why', () => {
-    const sim = new Simulation({ seed: SEED, age: 3 });
+    const sim = new Simulation({ seed: SEED, age: 3, difficulty: 'peaceful' });
     sim.runTicks(2 * DAY);
     const ev = sim.evaluateExpansion(SITE.x, SITE.y);
     expect(ev.ok).toBe(false);
@@ -45,7 +45,7 @@ describe('founding requirements', () => {
 
   it('will not found a settlement that could never gather timber and stone', () => {
     // On riverlands the promising sites lie beyond reach of any known stone.
-    const sim = new Simulation({ seed: 'riverlands', age: 3 });
+    const sim = new Simulation({ seed: 'riverlands', age: 3, difficulty: 'peaceful' });
     sim.runTicks(60 * DAY);
     const ev = sim.evaluateExpansion(52, 128);
     expect(ev.requirements.find((r) => r.id === 'local-materials')?.met).toBe(false);
@@ -131,7 +131,7 @@ describe('expeditions', () => {
 
 describe('governance hierarchy', () => {
   it('settlements inherit realm policies unless they override them', () => {
-    const sim = new Simulation({ seed: SEED, age: 3 });
+    const sim = new Simulation({ seed: SEED, age: 3, difficulty: 'peaceful' });
     const s = sim.state.settlements[0]!;
     sim.setPolicy('food_production', 90);
     expect(s.policy.values.food_production).toBe(90);
