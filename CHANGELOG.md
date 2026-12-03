@@ -4,6 +4,20 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Graphics overhaul — Phase 08: Lighting and atmosphere (tag `graphics-p08`)
+- **Nights in the dimetric view:** windows glow, chimneys smoke and the hall's campfire burns before its door. Each glow sits on a window the building art actually painted (anchors are recorded as each building is painted), whatever the building's variant, age or construction stage.
+- **Weather and seasonal particles** (rain, snow, leaves, petals) are scaled to the dimetric world.
+- **Smooth day-night grade:** twilight blends from dusky rose into night blue instead of switching at once.
+- **Soft fog edges:** the fog fades in over the land you can see, never thinning over what you cannot.
+- **The fog hides activity:** citizens and merchants' carts outside your sight are no longer drawn (they could show through remembered land before). A citizen you follow stays shown.
+- **Visual quality setting:** the sound and effects pop-over now offers High, Standard and Low.
+  - **High:** everything.
+  - **Standard:** fewer particles and no ground cover.
+  - **Low:** light only.
+
+  This replaces the "Reduced visual effects" checkbox; old preferences carry over.
+- **Unchanged:** the simulation, saves and digests.
+
 ### Graphics overhaul — Phase 07: Environmental detail (tag `graphics-p07`)
 - **Trees, stumps, bushes, boulders and ground cover** stand on the dimetric map at close zoom:
   - mixed broadleaf and conifer forests with undergrowth;

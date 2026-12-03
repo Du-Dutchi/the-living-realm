@@ -28,6 +28,14 @@ export interface Lighting {
   readonly glow: number;
 }
 
+export const DUSK_TINT = 0x5a3a52;
+export const NIGHT_TINT = 0x0c1430;
+
+function mixColour(a: number, b: number, t: number): number {
+  const ch = (shift: number): number => Math.round(((a >> shift) & 0xff) * (1 - t) + ((b >> shift) & 0xff) * t);
+  return (ch(16) << 16) | (ch(8) << 8) | ch(0);
+}
+
 /** Light at a moment of the day in a season. */
 export function lightingAt(dayProgress: number, season: number): Lighting {
   const [rise, set] = DAYLIGHT[((season % 4) + 4) % 4] ?? [0.25, 0.77];
@@ -38,9 +46,9 @@ export function lightingAt(dayProgress: number, season: number): Lighting {
   else if (t < (rise + set) / 2) night = 1 - (t - (rise - TWILIGHT)) / (2 * TWILIGHT);
   else night = (t - (set - TWILIGHT)) / (2 * TWILIGHT);
   night = Math.max(0, Math.min(1, night));
-  // Twilight glows amber; full night is blue.
-  const twilight = night > 0 && night < 1 ? 1 - Math.abs(night - 0.5) * 2 : 0;
-  const tint = twilight > 0.35 ? 0x5a3a52 : 0x0c1430;
+  // Twilight glows dusky rose and deepens smoothly into night blue.
+  const toNight = night <= 0.35 ? 0 : night >= 1 ? 1 : (night - 0.35) / 0.65;
+  const tint = mixColour(DUSK_TINT, NIGHT_TINT, toNight * toNight * (3 - 2 * toNight));
   return { darkness: night * NIGHT_DARKNESS, tint, glow: Math.max(0, Math.min(1, night * 1.25)) };
 }
 

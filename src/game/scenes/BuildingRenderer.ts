@@ -4,6 +4,7 @@ import type { Projection } from '../projection';
 import type { DeepReadonly, WorldView } from '../view/WorldView';
 import { buildingTextureKey, createBuildingCanvas, createSkeletonCanvas } from '../tiles/buildings';
 import { buildingAsset, paintBuilding, paintBuildingShadow, stageFor, variantFor, type PaintedArt, type Stage } from '../art/registry';
+import type { LightAnchors } from '../art/iso/buildings';
 import { spriteKey, type SpriteEntry } from '../art/sprites/manifest';
 import { fetchSpriteManifest, spriteManifestUrl } from '../art/sprites/loader';
 import { renderStats } from '../renderStats';
@@ -18,10 +19,11 @@ interface ArtGeometry {
   readonly scale: number;
   readonly rise: number;
   readonly alpha?: number;
+  readonly lights?: LightAnchors;
 }
 
 function geometryOf(art: PaintedArt): ArtGeometry {
-  return { anchorX: art.anchorX, anchorY: art.anchorY, width: art.canvas.width, height: art.canvas.height, scale: art.scale, rise: art.rise };
+  return { anchorX: art.anchorX, anchorY: art.anchorY, width: art.canvas.width, height: art.canvas.height, scale: art.scale, rise: art.rise, ...(art.lights ? { lights: art.lights } : {}) };
 }
 
 interface BuildingSprite {
@@ -176,6 +178,19 @@ export class BuildingRenderer {
       this.scene.textures.addCanvas(key, art.canvas);
     }
     return key;
+  }
+
+  /**
+   * Dimetric: the lit windows and chimney tops of the art a building shows now,
+   * in world px (null before it is drawn, or for art without anchors).
+   */
+  lightsOf(b: DeepReadonly<Building>): LightAnchors | null {
+    const sprite = this.sprites.get(b.id);
+    const lights = sprite ? this.isoArt.get(sprite.image.texture.key)?.lights : undefined;
+    if (!lights) return null;
+    const at = this.projection.tileToWorld(b.x, b.y);
+    const shift = (q: { x: number; y: number }) => ({ x: at.x + q.x, y: at.y + q.y });
+    return { windows: lights.windows.map(shift), chimneys: lights.chimneys.map(shift) };
   }
 
   /** Places an iso sprite so its art anchor lands on the footprint's north corner. */

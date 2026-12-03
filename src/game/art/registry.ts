@@ -16,7 +16,7 @@ import { BUILDING_DEFS, BuildingType } from '../../engine';
 import type { ArchitectureTier, CropStage } from '../visual/rules';
 import { ISO_H, ISO_W } from '../tiles/isoTiles';
 import { RES, makeAt, rng } from './iso/kit';
-import { materialsFor, paintBuildingType, type Stage, type Volume } from './iso/buildings';
+import { materialsFor, paintBuildingType, type LightAnchors, type Stage, type Volume } from './iso/buildings';
 
 export type { Stage } from './iso/buildings';
 export const STAGES: readonly Stage[] = ['frame', 'walls', 'roof', 'complete'];
@@ -134,6 +134,8 @@ export interface PaintedArt {
   readonly scale: number;
   /** Height above the ground reserved for the art (world px). */
   readonly rise: number;
+  /** Lit windows and chimney tops, in world px from the footprint's north corner. */
+  readonly lights?: LightAnchors;
 }
 
 const PAD = 16;
@@ -173,8 +175,9 @@ export function paintBuilding(type: BuildingType, look: BuildingLook): PaintedAr
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('2D canvas unavailable');
   const volumes: Volume[] = [];
+  const lights: LightAnchors = { windows: [], chimneys: [] };
   paintBuildingType(
-    { ctx, at: makeAt(anchorX, anchorY), r: rng(type.length * 7919 + look.variant * 131 + look.tier * 17 + 3), mats: materialsFor(look.tier), stage: look.stage, tier: look.tier, snow: look.crop === 'snow', volumes },
+    { ctx, at: makeAt(anchorX, anchorY), r: rng(type.length * 7919 + look.variant * 131 + look.tier * 17 + 3), mats: materialsFor(look.tier), stage: look.stage, tier: look.tier, snow: look.crop === 'snow', volumes, lights },
     type,
     w,
     h,
@@ -182,7 +185,8 @@ export function paintBuilding(type: BuildingType, look: BuildingLook): PaintedAr
     look.crop,
   );
   volumeCache.set(`${type}|${look.variant}|${look.stage}`, volumes);
-  return { canvas, anchorX, anchorY, scale: 1 / RES, rise: asset.rise };
+  const toWorld = (q: { x: number; y: number }) => ({ x: (q.x - anchorX) / RES, y: (q.y - anchorY) / RES });
+  return { canvas, anchorX, anchorY, scale: 1 / RES, rise: asset.rise, lights: { windows: lights.windows.map(toWorld), chimneys: lights.chimneys.map(toWorld) } };
 }
 
 /**

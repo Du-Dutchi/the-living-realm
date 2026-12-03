@@ -8,7 +8,7 @@ export interface Settings {
   sfxVolume: number;
   muted: boolean;
   /** 'reduced' turns off weather particles, falling leaves and smoke for slower machines (and calmer eyes). */
-  effects: 'full' | 'reduced';
+  effects: 'full' | 'standard' | 'reduced';
   /** In-game days between autosaves (0 = off). */
   autosaveDays: number;
   setAutosaveDays: (days: number) => void;
@@ -18,7 +18,7 @@ export interface Settings {
   setMusicVolume: (v: number) => void;
   setSfxVolume: (v: number) => void;
   setMuted: (m: boolean) => void;
-  setEffects: (e: 'full' | 'reduced') => void;
+  setEffects: (e: 'full' | 'standard' | 'reduced') => void;
 }
 
 const KEY = 'living-realm.settings';
@@ -37,7 +37,7 @@ function load(): Saved {
       musicVolume: unit(v.musicVolume, DEFAULTS.musicVolume),
       sfxVolume: unit(v.sfxVolume, DEFAULTS.sfxVolume),
       muted: typeof v.muted === 'boolean' ? v.muted : DEFAULTS.muted,
-      effects: v.effects === 'reduced' ? 'reduced' : 'full',
+      effects: v.effects === 'reduced' || v.effects === 'standard' ? v.effects : 'full',
       autosaveDays: (AUTOSAVE_CHOICES as readonly number[]).includes(v.autosaveDays ?? -1) ? (v.autosaveDays as number) : DEFAULTS.autosaveDays,
       renderer: v.renderer === 'none' || v.renderer === 'iso' ? v.renderer : 'ortho',
     };

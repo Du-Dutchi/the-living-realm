@@ -53,6 +53,13 @@ export interface Painter {
   /** Winter: snow lies on the roofs. */
   readonly snow: boolean;
   readonly volumes: Volume[];
+  /** Where windows and chimney tops were painted (canvas pixels), for night glow and smoke. */
+  readonly lights?: LightAnchors;
+}
+
+export interface LightAnchors {
+  readonly windows: Pt[];
+  readonly chimneys: Pt[];
 }
 
 const TIER_MATERIALS: readonly Materials[] = [
@@ -197,6 +204,11 @@ export function house(p: Painter, s: HouseSpec): void {
       const u = (w * (k + 0.5)) / n;
       if (doorHere && Math.abs(u - doorU) < 10 * RES) continue;
       window_(ctx, u, h * 0.45, 5 * RES, mats.timber, lit, s.arched);
+      if (p.lights) {
+        // The pane's centre, through the face's transform, in canvas pixels.
+        const q = ctx.getTransform().transformPoint({ x: u, y: h * 0.45 + 3 * RES });
+        p.lights.windows.push({ x: q.x, y: q.y });
+      }
     }
   };
   face(ctx, at(x0, y1, plinthH), at(x1, y1, plinthH), at(x0, y1, wall), wallFace(LIT_SW, x1 - x0, 'sw'));
@@ -292,6 +304,7 @@ export function house(p: Painter, s: HouseSpec): void {
     const top = wall + roof * 0.85 + 10;
     block(p, cx - 0.09, cy - 0.09, cx + 0.09, cy + 0.09, wall + roof * 0.4, top, mats.stone, 'stone');
     poly(ctx, [at(cx - 0.06, cy - 0.06, top), at(cx + 0.06, cy - 0.06, top), at(cx + 0.06, cy + 0.06, top), at(cx - 0.06, cy + 0.06, top)], '#1a1410');
+    p.lights?.chimneys.push(at(cx, cy, top));
   }
 }
 

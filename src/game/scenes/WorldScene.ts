@@ -11,7 +11,7 @@ import type { CameraBridge, ViewQuad } from '../CameraBridge';
 import { COLOURS } from '../palette';
 import { SUITABILITY } from '../../engine/config/balance';
 import { SUITABILITY_BANDS, SUITABILITY_UNKNOWN, suitabilityColour } from '../suitabilityColours';
-import { createIsoSuitabilityCanvas, createIsoTilesetCanvas, forestGroundIndex } from '../tiles/isoTiles';
+import { createIsoSuitabilityCanvas, createIsoTilesetCanvas, fogFringeIndex, forestGroundIndex } from '../tiles/isoTiles';
 import { EDGE_DIRS, fringeAt } from '../tiles/transitions';
 import {
   FOG_MEMORY_INDEX,
@@ -85,6 +85,8 @@ export class WorldScene extends Phaser.Scene {
   private overlayLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   private pathLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   private fogLayer: Phaser.Tilemaps.TilemapLayer | null = null;
+  /** Dimetric soft fog edges: over land not hidden, towards hidden land (0), and over land in sight, towards remembered land (1). */
+  private fogEdgeLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   /** Dimetric only: one layer per diamond edge (NE, SE, SW, NW) of terrain fringes and shorelines. */
   private edgeLayers: Phaser.Tilemaps.TilemapLayer[] = [];
   /**
@@ -160,7 +162,7 @@ export class WorldScene extends Phaser.Scene {
     this.carts = this.add.graphics().setDepth(9.5);
     this.routes = this.add.graphics().setDepth(22);
     this.syncSettlementLabels();
-    this.environment = new EnvironmentRenderer(this, this.simulation, this.projection);
+    this.environment = new EnvironmentRenderer(this, this.simulation, this.projection, this.iso ? (b) => this.buildings?.lightsOf(b) ?? null : null);
     const buildings = this.buildings;
     this.citizens = new CitizenRenderer(this, this.simulation, this.projection, this.iso ? (tx, ty) => buildings.frontDepthAt(tx, ty) : null);
     this.citizens.update(null);
@@ -198,6 +200,7 @@ export class WorldScene extends Phaser.Scene {
       this.syncSettlementLabels();
     }
     this.buildings?.update(deltaMs);
+    if (this.props) this.props.groundCover = useSettingsStore.getState().effects === 'full';
     this.props?.update(deltaMs, this.propsDirty);
     this.propsDirty = false;
     this.drawCarts();
@@ -205,7 +208,7 @@ export class WorldScene extends Phaser.Scene {
     this.updateSeasonTint(deltaMs);
     this.animateTiles(deltaMs);
     if (this.environment) {
-      this.environment.reduced = useSettingsStore.getState().effects === 'reduced';
+      this.environment.level = useSettingsStore.getState().effects;
       this.environment.update(deltaMs);
     }
     this.citizens?.update(useGameStore.getState().selectedCitizenId);
@@ -359,11 +362,67 @@ export class WorldScene extends Phaser.Scene {
     this.pathLayer = this.makeLayer(pathData, 0.5);
     this.overlayLayer = this.makeLayer(overlayData, 1);
     this.fogLayer = this.makeLayer(fogData, 30);
+    if (this.iso) {
+      this.fogEdgeLayers = ([0, 1] as const).map((kind) => {
+        const data: number[][] = [];
+        for (let y = 0; y < world.height; y++) {
+          const row: number[] = [];
+          for (let x = 0; x < world.width; x++) row.push(this.fogEdgeIndexAt(shownFog, kind, x, y));
+          data.push(row);
+        }
+        return this.makeLayer(data, kind === 0 ? 30.2 : 30.1);
+      });
+    }
     this.shownTerrain = new Uint8Array(world.terrain);
     this.shownResource = new Uint8Array(world.resource);
     this.shownFog = shownFog;
     this.shownPaths = new Uint8Array(roads.level.length);
     for (let i = 0; i < roads.level.length; i++) this.shownPaths[i] = shownRoad(roads.level[i] as number, roads.bridge[i] as number);
+  }
+
+  /** The soft fog edge for a tile from the fog as shown: which sides border land more hidden than this tile. */
+  private fogEdgeIndexAt(fog: ArrayLike<number>, kind: 0 | 1, x: number, y: number): number {
+    const { width, height } = this.simulation.state.world;
+    const own = fog[y * width + x] as number;
+    // Kind 0 falls on land that is not hidden; kind 1 on land in sight.
+    if (kind === 0 ? own === FOG_HIDDEN : own !== FOG_CLEAR) return -1;
+    const darker = kind === 0 ? FOG_HIDDEN : FOG_MEMORY;
+    let mask = 0;
+    [
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+      [0, -1],
+    ].forEach(([dx, dy], side) => {
+      const tx = x + (dx as number);
+      const ty = y + (dy as number);
+      if (tx < 0 || ty < 0 || tx >= width || ty >= height) return;
+      if (fog[ty * width + tx] === darker) mask |= 1 << side;
+    });
+    return fogFringeIndex(kind, mask);
+  }
+
+  /** Re-picks the soft fog edges of a tile whose fog changed and of its four neighbours. */
+  private refreshFogEdges(x: number, y: number): void {
+    const fog = this.shownFog;
+    if (!fog || this.fogEdgeLayers.length === 0) return;
+    const { width, height } = this.simulation.state.world;
+    for (const [dx, dy] of [
+      [0, 0],
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      const tx = x + dx;
+      const ty = y + dy;
+      if (tx < 0 || ty < 0 || tx >= width || ty >= height) continue;
+      this.fogEdgeLayers.forEach((layer, kind) => {
+        const index = this.fogEdgeIndexAt(fog, kind as 0 | 1, tx, ty);
+        if (index < 0) layer.removeTileAt(tx, ty);
+        else layer.putTileAt(index, tx, ty);
+      });
+    }
   }
 
   private fogStateAt(i: number): number {
@@ -497,6 +556,7 @@ export class WorldScene extends Phaser.Scene {
       const index = fogTileIndex(fog);
       if (index < 0) this.fogLayer?.removeTileAt(x, y);
       else this.fogLayer?.putTileAt(index, x, y);
+      this.refreshFogEdges(x, y);
     }
     // Only what is in sight now updates the remembered map.
     if (fog !== FOG_CLEAR) return;
@@ -623,6 +683,8 @@ export class WorldScene extends Phaser.Scene {
     for (const sh of trade.shipments) {
       const c = citizens.find((x) => x.id === sh.merchantId);
       if (!c) continue;
+      // The fog hides what goes on in it.
+      if (this.simulation.getTileVisibility(Math.floor(c.y) * this.simulation.state.world.width + Math.floor(c.x)) !== 'visible') continue;
       const at = this.projection.tileToWorld(c.x, c.y);
       const k = this.iso ? 2.75 : 1;
       const x = at.x;

@@ -536,9 +536,50 @@ function forestFloor(ctx: Ctx, ox: number, oy: number, terrain: Terrain, hash: n
   ctx.restore();
 }
 
-/** The dimetric tileset for a season and animation frame (same layout as the classic one, then the transitions, then forest floors). */
+/**
+ * Soft fog edges: tiles that are not hidden (kind 0) or are in sight (kind 1)
+ * darken towards each side that borders hidden land (or remembered land), so
+ * the fog fades in over the land you can see and never thins over what you
+ * cannot. Mask bits: 1 = x+1, 2 = y+1, 4 = x−1, 8 = y−1.
+ */
+export const FOG_FRINGE_BASE = FOREST_GROUND_BASE + FOREST_FLOORS.length * VARIANTS;
+
+export function fogFringeIndex(kind: 0 | 1, mask: number): number {
+  return mask <= 0 ? -1 : FOG_FRINGE_BASE + kind * 15 + ((mask - 1) % 15);
+}
+
+/** Each side's midpoint and inward normal (x+1 is the lower-right side, y+1 the lower-left). */
+const FRINGE_SIDES: ReadonlyArray<readonly [number, number, number, number]> = [
+  [96, 48, -1, -2],
+  [32, 48, 1, -2],
+  [32, 16, 1, 2],
+  [96, 16, -1, 2],
+];
+const FRINGE_DEPTH = 26;
+
+function paintFogFringe(ctx: Ctx, ox: number, oy: number, kind: 0 | 1, mask: number): void {
+  const [r, g, b, a] = kind === 0 ? [13, 15, 22, 1] : [10, 12, 24, 0.5];
+  ctx.save();
+  diamond(ctx, ox, oy, 0);
+  ctx.clip();
+  FRINGE_SIDES.forEach(([mx, my, nx, ny], side) => {
+    if (!(mask & (1 << side))) return;
+    const len = Math.hypot(nx, ny);
+    const x0 = ox + mx;
+    const y0 = oy + my;
+    const grad = ctx.createLinearGradient(x0, y0, x0 + (nx / len) * FRINGE_DEPTH, y0 + (ny / len) * FRINGE_DEPTH);
+    grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${a})`);
+    grad.addColorStop(0.45, `rgba(${r}, ${g}, ${b}, ${a * 0.45})`);
+    grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(ox - 4, oy - 4, ISO_W + 8, ISO_H + 8);
+  });
+  ctx.restore();
+}
+
+/** The dimetric tileset for a season and animation frame (same layout as the classic one, then the transitions, then forest floors and fog edges). */
 export function createIsoTilesetCanvas(season = 1, frame = 0): HTMLCanvasElement {
-  const total = FOREST_GROUND_BASE + FOREST_FLOORS.length * VARIANTS;
+  const total = FOG_FRINGE_BASE + 2 * 15;
   const rows = Math.ceil(total / COLUMNS);
   const sx = ISO_W + TILE_SPACING;
   const sy = ISO_H + TILE_SPACING;
@@ -601,6 +642,12 @@ export function createIsoTilesetCanvas(season = 1, frame = 0): HTMLCanvasElement
       forestFloor(ctx, ox, oy, terrain, tileHash(terrain * 13 + 5, v * 29 + 1), season);
     }
   });
+  for (const kind of [0, 1] as const) {
+    for (let mask = 1; mask < 16; mask++) {
+      const [ox, oy] = origin(fogFringeIndex(kind, mask));
+      paintFogFringe(ctx, ox, oy, kind, mask);
+    }
+  }
   return canvas;
 }
 

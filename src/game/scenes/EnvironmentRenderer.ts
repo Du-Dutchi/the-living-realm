@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { BUILDING_DEFS, BuildingType, Terrain, tickToCalendar } from '../../engine';
+import { BUILDING_DEFS, BuildingType, Terrain, tickToCalendar, type Building } from '../../engine';
+import type { LightAnchors } from '../art/iso/buildings';
 import { AUTUMN_LEAVES } from '../palette';
 import type { Projection } from '../projection';
-import type { WorldView } from '../view/WorldView';
+import type { DeepReadonly, WorldView } from '../view/WorldView';
 import { CHIMNEYS, PARTICLE_FRAMES, WINDOWS, createCampfireSheet, createGlowCanvas, createParticleSheet } from '../tiles/buildings';
 import { lightingAt, visualWeather, type Lighting, type VisualWeather } from '../visual/rules';
 
@@ -18,9 +19,17 @@ const MAX_WEATHER = 420;
 interface Point {
   readonly x: number;
   readonly y: number;
+  /** Dimetric fires sort among buildings and figures. */
+  readonly depth?: number;
 }
 
 const leafTints = AUTUMN_LEAVES.map((c) => parseInt(c.slice(1), 16));
+
+/** Dimetric world px per top-down world px for effects (a dimetric tile is 128 px across, a top-down one 16). */
+const ISO_FX = 4;
+
+/** Effect levels: 'full' everything; 'standard' fewer particles; 'reduced' light only, no particles. */
+export type EffectsLevel = 'full' | 'standard' | 'reduced';
 
 /**
  * Atmosphere, drawn over the map and never touching the simulation:
@@ -52,13 +61,19 @@ export class EnvironmentRenderer {
   /** What the light and weather are right now (read by the scene for the soundscape). */
   lighting: Lighting = { darkness: 0, tint: 0, glow: 0 };
   weather: VisualWeather = { kind: 'clear', intensity: 0 };
-  reduced = false;
+  level: EffectsLevel = 'full';
+  /** Scale of effects in world px (top-down 1). */
+  private readonly k: number;
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly simulation: WorldView,
     private readonly projection: Projection,
+    /** Dimetric: where a building's art puts its windows and chimneys (from the building renderer). */
+    private readonly lightsOf: ((b: DeepReadonly<Building>) => LightAnchors | null) | null = null,
   ) {
+    const k = projection.id === 'dimetric' ? ISO_FX : 1;
+    this.k = k;
     const fx = scene.textures.addCanvas('fx-particles', createParticleSheet());
     PARTICLE_FRAMES.forEach((name, k) => fx?.add(name, 0, k * 4, 0, 4, 4));
     scene.textures.addCanvas('fx-glow', createGlowCanvas());
@@ -77,11 +92,11 @@ export class EnvironmentRenderer {
       .particles(0, 0, 'fx-particles', {
         ...base,
         frame: 'smoke',
-        lifespan: 2600,
-        speedX: { min: 1, max: 5 },
-        speedY: { min: -10, max: -5 },
-        scale: { start: 0.6, end: 1.8 },
-        alpha: { start: 0.5, end: 0 },
+        lifespan: 2600 * (k > 1 ? 1.4 : 1),
+        speedX: { min: 1 * k, max: 5 * k },
+        speedY: { min: -10 * k, max: -5 * k },
+        scale: { start: 0.6 * k, end: 1.8 * k * (k > 1 ? 1.3 : 1) },
+        alpha: { start: k > 1 ? 0.38 : 0.5, end: 0 },
       })
       .setDepth(13);
     this.leaves = scene.add
@@ -89,8 +104,9 @@ export class EnvironmentRenderer {
         ...base,
         frame: 'leaf',
         lifespan: 4200,
-        speedX: { min: 5, max: 14 },
-        speedY: { min: 5, max: 11 },
+        speedX: { min: 5 * k, max: 14 * k },
+        speedY: { min: 5 * k, max: 11 * k },
+        scale: k > 1 ? 2.2 : 1,
         alpha: { start: 1, end: 0.2 },
         tint: leafTints,
       })
@@ -100,8 +116,10 @@ export class EnvironmentRenderer {
         ...base,
         frame: 'rain',
         lifespan: 520,
-        speedX: { min: 25, max: 35 },
-        speedY: { min: 170, max: 210 },
+        speedX: { min: 25 * k, max: 35 * k },
+        speedY: { min: 170 * k, max: 210 * k },
+        scaleY: k > 1 ? 3 : 1,
+        scaleX: k > 1 ? 1.6 : 1,
         alpha: { start: 0.65, end: 0.35 },
         maxAliveParticles: MAX_WEATHER,
       })
@@ -111,8 +129,9 @@ export class EnvironmentRenderer {
         ...base,
         frame: 'snow',
         lifespan: 4200,
-        speedX: { min: -7, max: 7 },
-        speedY: { min: 9, max: 17 },
+        speedX: { min: -7 * k, max: 7 * k },
+        speedY: { min: 9 * k, max: 17 * k },
+        scale: k > 1 ? 2.4 : 1,
         alpha: { start: 0.95, end: 0.3 },
         maxAliveParticles: MAX_WEATHER,
       })
@@ -146,7 +165,8 @@ export class EnvironmentRenderer {
       this.collectSources();
     }
     this.updateLights(deltaMs);
-    if (this.reduced) return;
+    if (this.level === 'reduced') return;
+    const sparse = this.level === 'standard' ? 0.5 : 1;
 
     const view = this.scene.cameras.main.worldView;
     this.sinceSmoke += deltaMs;
@@ -155,7 +175,7 @@ export class EnvironmentRenderer {
       const cold = cal.seasonIndex === 3 || cal.seasonIndex === 2 ? 1 : 0;
       for (const p of this.chimneys) {
         if (!view.contains(p.x, p.y)) continue;
-        if (Math.random() < 0.55 + 0.35 * cold + 0.2 * this.lighting.glow) this.smoke.emitParticleAt(p.x + Math.random() - 0.5, p.y, 1);
+        if (Math.random() < (0.55 + 0.35 * cold + 0.2 * this.lighting.glow) * sparse) this.smoke.emitParticleAt(p.x + (Math.random() - 0.5) * this.k, p.y, 1);
       }
     }
     this.sinceLeaves += deltaMs;
@@ -173,9 +193,9 @@ export class EnvironmentRenderer {
       this.sinceWeather = 0;
       const emitter = this.weather.kind === 'rain' ? this.rain : this.snow;
       const area = (view.width * view.height) / (this.projection.tileWidth * this.projection.tileHeight);
-      const count = Math.min(40, Math.ceil(area * 0.012 * this.weather.intensity * (this.weather.kind === 'rain' ? 1 : 0.35)));
+      const count = Math.min(40 * sparse, Math.ceil(area * 0.012 * sparse * this.weather.intensity * (this.weather.kind === 'rain' ? 1 : 0.35)));
       for (let k = 0; k < count; k++) {
-        emitter.emitParticleAt(view.x - 40 + Math.random() * (view.width + 40), view.y - 20 + Math.random() * view.height, 1);
+        emitter.emitParticleAt(view.x - 40 * this.k + Math.random() * (view.width + 40 * this.k), view.y - 20 * this.k + Math.random() * view.height, 1);
       }
     }
   }
@@ -188,21 +208,35 @@ export class EnvironmentRenderer {
     this.chimneys = [];
     this.windows = [];
     this.firePoints = [];
-    // Chimney, window and fire anchors are placed on the top-down building art; the dimetric
-    // placeholder volumes have none yet (they return with the real sprites, graphics Phase 04/08).
-    const anchored = this.projection.id === 'ortho';
-    for (const b of anchored ? buildings : []) {
+    // Top-down: anchors drawn on the 16 px art. Dimetric: anchors recorded while the building art was painted.
+    const iso = this.projection.id === 'dimetric';
+    for (const b of buildings) {
       if (b.stage !== 'operating' || b.condition <= 0 || !visible(b.x, b.y)) continue;
+      if (iso) {
+        const lights = this.lightsOf?.(b);
+        if (!lights) continue;
+        this.chimneys.push(...lights.chimneys);
+        this.windows.push(...lights.windows);
+        continue;
+      }
       const { x: ox, y: oy } = this.projection.tileToWorld(b.x, b.y);
       for (const [cx, cy] of CHIMNEYS[b.type] ?? []) this.chimneys.push({ x: ox + cx, y: oy + cy });
       for (const [wx, wy] of WINDOWS[b.type] ?? []) this.windows.push({ x: ox + wx, y: oy + wy });
     }
-    for (const s of anchored ? settlements : []) {
+    for (const s of settlements) {
       const hall = buildings.find((b) => b.id === s.storageBuildingId);
       if (!hall || hall.type !== BuildingType.CommunalHall || !visible(hall.x, hall.y)) continue;
       const def = BUILDING_DEFS[hall.type];
-      const corner = this.projection.tileToWorld(hall.x + def.width, hall.y + def.height);
-      this.firePoints.push({ x: corner.x + 6, y: corner.y - 2 });
+      if (iso) {
+        // Before the hall's door (its south-west face), a little out into the yard.
+        const tx = hall.x + def.width * 0.5;
+        const ty = hall.y + def.height + 0.6;
+        const at = this.projection.tileToWorld(tx, ty);
+        this.firePoints.push({ x: at.x, y: at.y, depth: 2 + (tx + ty) * 0.01 });
+      } else {
+        const corner = this.projection.tileToWorld(hall.x + def.width, hall.y + def.height);
+        this.firePoints.push({ x: corner.x + 6, y: corner.y - 2 });
+      }
     }
     // Woods in sight near the camera (for leaves); sampled sparsely.
     const view = this.scene.cameras.main.worldView;
@@ -214,7 +248,7 @@ export class EnvironmentRenderer {
         const t = world.terrain[y * world.width + x];
         if ((t === Terrain.Forest || t === Terrain.DenseForest) && visible(x, y)) {
           const p = this.projection.tileToWorld(x, y);
-          this.forest.push({ x: p.x + 6, y: p.y + 2 });
+          this.forest.push(iso ? { x: p.x, y: p.y - 40 } : { x: p.x + 6, y: p.y + 2 });
         }
       }
     }
@@ -236,13 +270,26 @@ export class EnvironmentRenderer {
     pool(this.glows, glow > 0.02 ? this.windows.length + this.firePoints.length : 0, () =>
       this.scene.add.image(0, 0, 'fx-glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(20.5),
     );
+    const k = this.k;
+    const iso = k > 1;
     if (glow > 0.02) {
-      this.windows.forEach((p, k) => this.glows[k]?.setVisible(true).setPosition(p.x + 1, p.y + 1).setScale(0.45).setAlpha(glow * 0.8 * flicker));
-      this.firePoints.forEach((p, k) =>
-        this.glows[this.windows.length + k]?.setVisible(true).setPosition(p.x, p.y - 4).setScale(1.6).setAlpha(glow * 0.9 * flicker),
+      // Dimetric windows are anchored at the pane's centre; a small warm pool spills from each.
+      this.windows.forEach((p, n) =>
+        this.glows[n]?.setVisible(true).setPosition(iso ? p.x : p.x + 1, iso ? p.y : p.y + 1).setScale(iso ? 0.55 : 0.45).setAlpha(glow * (iso ? 0.7 : 0.8) * flicker),
+      );
+      this.firePoints.forEach((p, n) =>
+        this.glows[this.windows.length + n]?.setVisible(true).setPosition(p.x, p.y - 4 * k).setScale(1.6 * (iso ? 3 : 1)).setAlpha(glow * 0.9 * flicker),
       );
     }
     pool(this.fires, this.firePoints.length, () => this.scene.add.image(0, 0, 'fx-campfire', 'fire-0').setDepth(8));
-    this.firePoints.forEach((p, k) => this.fires[k]?.setVisible(true).setPosition(p.x, p.y - 4).setFrame(`fire-${this.fireFrame}`));
+    this.firePoints.forEach((p, n) =>
+      this.fires[n]
+        ?.setVisible(true)
+        .setPosition(p.x, iso ? p.y : p.y - 4)
+        .setOrigin(0.5, iso ? 0.85 : 0.5)
+        .setScale(iso ? 3.2 : 1)
+        .setDepth(p.depth ?? 8)
+        .setFrame(`fire-${this.fireFrame}`),
+    );
   }
 }

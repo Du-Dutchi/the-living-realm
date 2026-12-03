@@ -30,6 +30,9 @@ const TREE_SCALE = 1.35;
  */
 const NOMINAL = { timber: 200, dense: 400, stone: 600, iron: 300, food: 80 } as const;
 
+/** Props left out below the highest quality level. */
+const GROUND_COVER: ReadonlySet<string> = new Set(['tuft', 'flowers', 'stone', 'reeds']);
+
 const FOREST = 5;
 const DENSE_FOREST = 6;
 
@@ -48,11 +51,14 @@ interface Placed {
 export class PropRenderer {
   /** True while props are shown (close zoom); WorldScene swaps forest tiles and hides resource overlays to match. */
   near = false;
+  /** Grass tufts, flowers, stones and reeds (the highest quality level only). */
+  groundCover = true;
   /** Images in use last refresh. */
   drawn = 0;
   private readonly placed = new Map<number, Placed>();
   private readonly pool: Phaser.GameObjects.Image[] = [];
   private season = -1;
+  private coverShown = true;
   private since = Number.POSITIVE_INFINITY;
   private range = '';
   /** The most each tile has held while in sight (the denominator for "remaining"). */
@@ -96,6 +102,10 @@ export class PropRenderer {
     if (!near) {
       this.drawn = 0;
       return;
+    }
+    if (this.groundCover !== this.coverShown) {
+      this.coverShown = this.groundCover;
+      dirty = true;
     }
     const season = tickToCalendar(this.sim.clock.tick).seasonIndex;
     if (season !== this.season) {
@@ -167,7 +177,8 @@ export class PropRenderer {
         }
         if (had) this.release(i, had);
         if (key === '') continue;
-        const props = propsFor(this.factsFor(i, x, y, shown), tileHash(x, y));
+        const all = propsFor(this.factsFor(i, x, y, shown), tileHash(x, y));
+        const props = this.coverShown ? all : all.filter((p) => !GROUND_COVER.has(p.kind));
         const images = props.map((p) => this.place(x, y, p));
         if (images.length > 0) this.placed.set(i, { key, images });
         drawn += images.length;
@@ -184,7 +195,7 @@ export class PropRenderer {
     if (shown.fog[i] === 2) this.remembered[i] = this.fraction(i, terrain, shown.resource[i] as number);
     const remaining = this.remembered[i] as number;
     const bucket = Math.round(remaining * 12);
-    return `${this.season}|${terrain}|${shown.resource[i]}|${bucket}|${this.wasForest[i]}|${shown.paths[i] ? 1 : 0}|${this.nearWater(x, y, shown) ? 1 : 0}`;
+    return `${this.season}|${this.coverShown ? 1 : 0}|${terrain}|${shown.resource[i]}|${bucket}|${this.wasForest[i]}|${shown.paths[i] ? 1 : 0}|${this.nearWater(x, y, shown) ? 1 : 0}`;
   }
 
   private factsFor(i: number, x: number, y: number, shown: ShownMap): Parameters<typeof propsFor>[0] {

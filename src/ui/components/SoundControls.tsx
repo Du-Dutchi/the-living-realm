@@ -68,7 +68,12 @@ export function SoundControls() {
             <input type="checkbox" checked={s.muted} onChange={(e) => s.setMuted(e.target.checked)} /> Mute all
           </label>
           <label className="sound__check">
-            <input type="checkbox" checked={s.effects === 'reduced'} onChange={(e) => s.setEffects(e.target.checked ? 'reduced' : 'full')} /> Reduced visual effects
+            Visual quality{' '}
+            <select value={s.effects} onChange={(e) => s.setEffects(e.target.value as 'full' | 'standard' | 'reduced')} aria-label="Visual quality">
+              <option value="full">High: all effects and ground detail</option>
+              <option value="standard">Standard: fewer particles, no ground cover</option>
+              <option value="reduced">Low: light only, no particles</option>
+            </select>
           </label>
           <p className="dim small">{audio.started ? `Now playing: ${playing ?? '—'}` : 'Sound starts with your first click.'}</p>
         </div>

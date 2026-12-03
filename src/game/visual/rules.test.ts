@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cropStage, lightingAt, NIGHT_DARKNESS, POSE_ANIMATION, POSES, poseFor, poseFrame, tierForBuilding, visualWeather } from './rules';
+import { cropStage, DUSK_TINT, lightingAt, NIGHT_DARKNESS, NIGHT_TINT, POSE_ANIMATION, POSES, poseFor, poseFrame, tierForBuilding, visualWeather } from './rules';
 
 describe('daylight', () => {
   it('is bright at noon and dark at midnight, with amber twilight', () => {
@@ -10,7 +10,19 @@ describe('daylight', () => {
     const dusk = lightingAt(0.82, 1);
     expect(dusk.darkness).toBeGreaterThan(0);
     expect(dusk.darkness).toBeLessThan(NIGHT_DARKNESS);
-    expect(dusk.tint).toBe(0x5a3a52);
+    // Dusk is warmer (redder) than full night.
+    expect(dusk.tint >> 16).toBeGreaterThan(NIGHT_TINT >> 16);
+    expect(lightingAt(0, 1).tint).toBe(NIGHT_TINT);
+  });
+
+  it('grades smoothly from dusk to night, with no jump in colour', () => {
+    let prev = lightingAt(0.7, 1).tint;
+    expect(prev).toBe(DUSK_TINT);
+    for (let k = 1; k <= 200; k++) {
+      const t = lightingAt(0.7 + k * 0.0015, 1).tint;
+      for (const shift of [16, 8, 0]) expect(Math.abs(((t >> shift) & 0xff) - ((prev >> shift) & 0xff))).toBeLessThanOrEqual(6);
+      prev = t;
+    }
   });
 
   it('has longer days in summer than in winter', () => {

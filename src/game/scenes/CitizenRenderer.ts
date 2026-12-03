@@ -152,10 +152,13 @@ export class CitizenRenderer {
     const detail = figureDetail(FIGURE_HEIGHT * ISO_FIGURE_SCALE * zoom);
     const iconsByZoom = zoom * (this.isoView ? 2.75 : 1) >= ICON_ZOOM;
 
+    const mapWidth = this.simulation.state.world.width;
     for (const c of this.simulation.state.citizens) {
       alive.add(c.id);
       const { x: px, y: py } = this.projection.tileToWorld(c.x, c.y);
-      if ((px < x0 || px > x1 || py < y0 || py > y1) && c.id !== selectedId) {
+      // Out of view, or in the fog (which hides what goes on in it), unless the player follows this citizen.
+      const outOfView = px < x0 || px > x1 || py < y0 || py > y1 || this.simulation.getTileVisibility(Math.floor(c.y) * mapWidth + Math.floor(c.x)) !== 'visible';
+      if (outOfView && c.id !== selectedId) {
         const off = this.sprites.get(c.id);
         if (off?.visible) this.hide(off);
         continue;
