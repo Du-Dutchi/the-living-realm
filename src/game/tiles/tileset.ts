@@ -19,16 +19,24 @@ type OverlayResource = (typeof OVERLAY_RESOURCES)[number];
 /** Opaque tile laid over unexplored land (it conceals everything). */
 export const FOG_TILE_INDEX = (TERRAIN_COUNT + OVERLAY_RESOURCES.length) * VARIANTS;
 
-/** Footpath, dirt road and paved road tiles follow the fog tile. */
-export const PATH_LEVELS = 3;
+/** Footpath, dirt road, improved road and paved road tiles follow the fog tile. */
+export const PATH_LEVELS = 4;
+
+/** Timber bridge deck over a river tile. */
+export const BRIDGE_TILE_INDEX = FOG_TILE_INDEX + 1 + PATH_LEVELS * VARIANTS;
 
 /** Semi-transparent tile over explored land that is out of sight right now. */
-export const FOG_MEMORY_INDEX = FOG_TILE_INDEX + 1 + PATH_LEVELS * VARIANTS;
+export const FOG_MEMORY_INDEX = BRIDGE_TILE_INDEX + 1;
 
-/** Tile index for a path level (1..3), or -1 for none. */
+/** Tile index for a path level (1..4), or -1 for none. */
 export function pathTileIndex(level: number, variant: number): number {
   if (level <= 0 || level > PATH_LEVELS) return -1;
   return FOG_TILE_INDEX + 1 + (level - 1) * VARIANTS + (variant % VARIANTS);
+}
+
+/** Tile for the path layer: a bridge deck wins over any road level. */
+export function roadTileIndex(level: number, bridged: boolean, variant: number): number {
+  return bridged ? BRIDGE_TILE_INDEX : pathTileIndex(level, variant);
 }
 
 export function terrainTileIndex(terrain: number, variant: number): number {
@@ -96,13 +104,27 @@ export function createTilesetCanvas(): HTMLCanvasElement {
       extrude(ctx, ox, oy);
     }
   }
+  const [bx, by] = origin(BRIDGE_TILE_INDEX);
+  paintBridge(ctx, bx, by);
+  extrude(ctx, bx, by);
   return canvas;
+}
+
+/** Planked deck with rails, laid across the river. */
+function paintBridge(ctx: Ctx, ox: number, oy: number): void {
+  const T = TILE_SIZE;
+  px(ctx, '#7a5532', ox, oy, T, T);
+  for (let row = 0; row < T; row += 3) px(ctx, '#94683d', ox, oy + row, T, 2);
+  px(ctx, '#4a3220', ox, oy, 2, T);
+  px(ctx, '#4a3220', ox + T - 2, oy, 2, T);
+  px(ctx, '#c9a676', ox + 2, oy, 1, T);
+  px(ctx, '#c9a676', ox + T - 3, oy, 1, T);
 }
 
 /**
  * Worn ground. Footpaths are patchy trodden earth that lets grass show
  * through, so a line of them reads as a track; dirt roads are solid with
- * ruts; paved roads are cobbles.
+ * ruts; improved roads are packed gravel with kerbs; paved roads are cobbles.
  */
 function paintPath(ctx: Ctx, ox: number, oy: number, level: number, hash: number): void {
   const T = TILE_SIZE;
@@ -119,6 +141,14 @@ function paintPath(ctx: Ctx, ox: number, oy: number, level: number, hash: number
     px(ctx, '#836844', ox + 4, oy, 1, T);
     px(ctx, '#836844', ox + 11, oy, 1, T);
     speckle(ctx, ox, oy, '#a88c60', hash, 6, 1);
+    return;
+  }
+  if (level === 3) {
+    px(ctx, '#a69a82', ox, oy, T, T);
+    speckle(ctx, ox, oy, '#8a7f6a', hash, 8, 1);
+    speckle(ctx, ox, oy, '#c2b79c', hash >>> 5, 6, 1);
+    px(ctx, '#7c705c', ox, oy, 1, T);
+    px(ctx, '#7c705c', ox + T - 1, oy, 1, T);
     return;
   }
   px(ctx, '#8e8a84', ox, oy, T, T);

@@ -51,6 +51,10 @@ export function useKeyboardShortcuts(session: GameSession): void {
         useGameStore.getState().toggleSuitability();
         return;
       }
+      if (e.code === 'KeyX') {
+        useGameStore.getState().toggleTrade();
+        return;
+      }
       const panel = PANEL_KEYS[e.code];
       if (panel) {
         useGameStore.getState().togglePanel(panel);

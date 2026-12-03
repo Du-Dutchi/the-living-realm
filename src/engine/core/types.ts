@@ -3,7 +3,8 @@ import type { Building, BuildingType } from '../buildings';
 import type { ChronicleState } from '../chronicle';
 import type { DiscoveryState, ExplorationState, FeatureIndex, RegionGrid, VisibilityMap } from '../exploration';
 import type { TileChangeLog } from './changes';
-import type { PathNetwork } from '../infrastructure';
+import type { PathNetwork, RoadWorksState } from '../infrastructure';
+import type { TradeState } from '../trade/types';
 import type { PlanningState } from '../planning/state';
 import type { Citizen, DeathCause } from '../citizens/types';
 import type { Household } from '../population/households';
@@ -59,6 +60,10 @@ export interface SimulationState {
   readonly planning: PlanningState;
   /** Expeditions to found new settlements, and migration bookkeeping. */
   readonly expansion: ExpansionState;
+  /** Routes, shipments on the road and market readings. */
+  readonly trade: TradeState;
+  /** Road and bridge projects. */
+  readonly roadworks: RoadWorksState;
   /** Bumped whenever terrain, resources, exploration or paths change; renderers diff on it. */
   mapRevision: number;
   nextEntityId: number;

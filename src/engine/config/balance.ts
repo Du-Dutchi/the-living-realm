@@ -284,6 +284,10 @@ export const PLANNING = {
   INTERVAL_TICKS: 100,
   /** Candidate sites are searched within this many tiles of the communal hall. */
   SEARCH_RADIUS: 22,
+  /** Beyond SEARCH_GROWTH_FROM citizens, one more tile per SEARCH_GROWTH_PER, up to SEARCH_GROWTH_MAX (towns spread outwards). */
+  SEARCH_GROWTH_FROM: 40,
+  SEARCH_GROWTH_PER: 4,
+  SEARCH_GROWTH_MAX: 12,
   /** Minimum priority (need × policy weight) worth acting on. */
   MIN_PRIORITY: 0.15,
   /**
@@ -548,8 +552,8 @@ export const METRICS = {
 /**
  * Organic paths. Every step a citizen takes adds traffic to the tile; traffic
  * decays daily. Busy tiles become footpaths, which are cheaper to walk, so
- * routes reinforce themselves. Dirt roads and paved roads are later upgrades
- * (by the Infrastructure policy), built on top of the same layer.
+ * routes reinforce themselves. Dirt, improved and paved roads are upgrades
+ * built by road gangs (ROADS), on top of the same layer.
  */
 export const FOOTPATHS = {
   UPDATE_INTERVAL_TICKS: 50,
@@ -559,8 +563,8 @@ export const FOOTPATHS = {
   FOOTPATH_AT: 10,
   /** …and below which an unused footpath grows over again. */
   FOOTPATH_FADE_BELOW: 4,
-  /** Movement cost multiplier per level: none, footpath, dirt road, paved road. */
-  COST_FACTOR: [1, 0.8, 0.65, 0.5],
+  /** Movement cost multiplier per level: none, footpath, dirt road, improved road, paved road. */
+  COST_FACTOR: [1, 0.8, 0.65, 0.55, 0.45],
 } as const;
 
 /** Civilisation chronicle. */
@@ -695,6 +699,8 @@ export const EXPANSION = {
   MIN_HEALTH: 60,
   /** Stores carried: food for the road and the first days, timber and stone for the hall and first houses. */
   SUPPLIES: { food: 70, wood: 90, stone: 30, firewood: 15, tools: 4 },
+  /** Share of the home treasury the settlers take with them. */
+  COIN_SHARE: 0.2,
   /** Days of the home settlement's own food that must remain after the expedition's share. */
   RESERVE_FOOD_DAYS: 6,
   MIN_STABILITY: 55,
@@ -758,4 +764,131 @@ export const MIGRATION = {
   /** Days of food that count as fully secure. */
   FOOD_GOOD_DAYS: 10,
   WEIGHTS: { employment: 0.3, housing: 0.25, food: 0.25, life: 0.2 },
+} as const;
+
+/**
+ * The regional economy (trade/). Goods stay in a settlement's stores until a
+ * merchant physically carts them along a route; gold is coin held in each
+ * settlement's treasury and moves only in a merchant's purse.
+ */
+export const TRADE = {
+  /** Coin in the founders' chest. New settlements start with none. */
+  STARTING_GOLD: 40,
+  /** Reference prices (gold per unit) when stock is exactly at its target. */
+  BASE_PRICE: { food: 1, wood: 1, stone: 1.5, tools: 6, firewood: 0.6 },
+  /** price = base × (target / stock) ^ ELASTICITY, clamped to [MIN, MAX] × base. */
+  PRICE_ELASTICITY: 0.6,
+  PRICE_MIN: 0.35,
+  PRICE_MAX: 3,
+  /** Stock above target × SURPLUS_KEEP is surplus (fewer kept back under a high Trade policy). */
+  SURPLUS_KEEP: 1.4,
+  /** Stock below target × SHORTAGE_BELOW is a shortage. */
+  SHORTAGE_BELOW: 0.9,
+  /** Shown as "wanted": stock up to target × BUY_UP_TO. */
+  BUY_UP_TO: 1.15,
+  /** A market never buys beyond target × MAX_STOCK_OF_TARGET, however cheap. */
+  MAX_STOCK_OF_TARGET: 2,
+  /** Work demand (0..1.2 scale, as AI demand) for a good another market would buy at a profit: production for export. */
+  EXPORT_DEMAND: 0.6,
+  /** Daily smoothing of production, consumption and import averages. */
+  EMA_DAYS: 6,
+  /** Smallest load worth sending. */
+  MIN_LOAD: 5,
+  /** Units one cart carries. */
+  CART_CAPACITY: 40,
+  /** Timber to build a cart (at the market). */
+  CART_WOOD: 12,
+  /** A cart wears out after this many round trips. */
+  CART_LIFE_TRIPS: 10,
+  /** Carts each market keeps (scaled by the Trade policy). */
+  CARTS_PER_MARKET: 2,
+  /** Ox-carts are slower than walking. */
+  CART_SPEED: 0.85,
+  /** Merchants per this many citizens (scaled by the Trade policy). */
+  CITIZENS_PER_MERCHANT: 12,
+  /** Cost of a merchant's days on the road, in gold per day (wages and fodder). */
+  DAILY_HAUL_COST: 1.2,
+  /** Least profit per unit worth the trip. */
+  MIN_UNIT_MARGIN: 0.08,
+  /** Share of each sale kept by the buying town's market as dues. */
+  MARKET_TOLL: 0.05,
+  /** Days after importing a good during which a settlement will not re-export it (no circular trade). */
+  IMPORT_LOCK_DAYS: 10,
+  /** Food rations per expected day of the round trip. */
+  RATIONS_PER_DAY: 1.3,
+  /** Routes longer than this (tiles) are not worth a merchant's while. */
+  MAX_ROUTE_TILES: 260,
+  /** Days between route surveys (roads and bridges change travel times). */
+  SURVEY_DAYS: 4,
+  /** Tick within the day trade decisions are made. */
+  TICK_OFFSET: 30,
+  /** Merchants turn home after this long on the road. */
+  MAX_TRIP_DAYS: 20,
+  /** Per unbridged river crossing, per spring day: chance the ford floods and closes the route. */
+  FLOOD_CHANCE_PER_FORD: 0.03,
+  FLOOD_DAYS: [3, 7] as readonly [number, number],
+  /** Per ford crossed: chance a cart loses part of its load to the river. */
+  FORD_LOSS_CHANCE: 0.06,
+  FORD_LOSS_SHARE: 0.25,
+  /** Share of consumption met by imports at which a settlement counts as dependent on a route. */
+  DEPENDENCY_SHARE: 0.25,
+  /** A market wants at least this many citizens. */
+  MARKET_MIN_POP: 8,
+  /** Daily upkeep of each market (gold). */
+  MARKET_UPKEEP: 0.5,
+} as const;
+
+/** Taxation: coin raised from each day's production (the Taxation policy sets the rate). */
+export const TAX = {
+  /** Rate at slider 100; the slider scales linearly. */
+  MAX_RATE: 0.4,
+  /** Share of the value of production that changes hands for coin (and so can be taxed). */
+  MONETISED_SHARE: 0.5,
+  /** Rates up to this are borne without complaint. */
+  TOLERATED_RATE: 0.12,
+  /** Happiness lost per unit of rate above the tolerated rate (0.4 → −20 at the maximum). */
+  HAPPINESS_PER_RATE: 70,
+} as const;
+
+/**
+ * Built roads and bridges (infrastructure/roadworks.ts). Busy ways, and those
+ * that carry trade, are improved in stages by road gangs, using local
+ * materials and coin from the treasury.
+ */
+export const ROADS = {
+  /** Tiles from the hall a settlement maintains. */
+  REACH: 45,
+  /** Upgrade score (traffic + trade) needed for each level, at an even Infrastructure policy. */
+  DIRT_AT: 28,
+  IMPROVED_AT: 55,
+  PAVED_AT: 95,
+  /** Trade units per day on a route count this much towards a tile's score. */
+  TRADE_WEIGHT: 2.5,
+  /** Tiles per project. */
+  SEGMENT_TILES: 12,
+  /** Labour per tile, materials per tile and coin per tile, by level reached. */
+  WORK_PER_TILE: { 2: 30, 3: 50, 4: 80 } as Readonly<Record<2 | 3 | 4, number>>,
+  STONE_PER_TILE: { 2: 0, 3: 1, 4: 3 } as Readonly<Record<2 | 3 | 4, number>>,
+  WOOD_PER_TILE: { 2: 0, 3: 1, 4: 0 } as Readonly<Record<2 | 3 | 4, number>>,
+  GOLD_PER_TILE: { 2: 0, 3: 0.5, 4: 1.5 } as Readonly<Record<2 | 3 | 4, number>>,
+  /** Stores kept back from road building. */
+  RESERVE: { wood: 30, stone: 15 },
+  /** Workers per road project. */
+  CREW: 2,
+  /** A river tile with this much foot traffic is worth bridging (lower with a high Infrastructure policy). */
+  BRIDGE_TRAFFIC_AT: 18,
+  /** Or a crossing on a trade route carrying this many units per day. */
+  BRIDGE_TRADE_AT: 4,
+  /** Widest river a bridge will span. */
+  BRIDGE_MAX_SPAN: 4,
+  BRIDGE_WOOD_PER_TILE: 18,
+  BRIDGE_STONE_PER_TILE: 6,
+  BRIDGE_GOLD_PER_TILE: 4,
+  BRIDGE_WORK_PER_TILE: 160,
+  /** Movement cost multiplier on a bridged river tile (river 4 → 1). */
+  BRIDGE_COST_FACTOR: 0.25,
+  /** Days between planning rounds. */
+  PLAN_INTERVAL_DAYS: 1,
+  /** Tick within the day road planning runs. */
+  TICK_OFFSET: 70,
 } as const;

@@ -23,6 +23,7 @@ export const Feature = {
   Military: 'military',
   Roads: 'roads',
   Exploration: 'exploration',
+  Industry: 'industry',
 } as const;
 export type Feature = (typeof Feature)[keyof typeof Feature];
 
@@ -32,16 +33,21 @@ export const IMPLEMENTED_FEATURES: ReadonlySet<Feature> = new Set<Feature>([
   Feature.ResourceGathering,
   Feature.Construction,
   Feature.Exploration,
+  Feature.Trade,
+  Feature.Roads,
+  Feature.Industry,
 ]);
 
 export const PolicyId = {
   FoodProduction: 'food_production',
   ResourceGathering: 'resource_gathering',
   HousingConstruction: 'housing_construction',
-  Commerce: 'commerce',
+  Trade: 'trade',
+  Industry: 'industry',
   Defence: 'defence',
   Infrastructure: 'infrastructure',
   Exploration: 'exploration',
+  Taxation: 'taxation',
 } as const;
 export type PolicyId = (typeof PolicyId)[keyof typeof PolicyId];
 
@@ -58,6 +64,12 @@ export interface PolicyDef {
   /** Gameplay system it needs to have any effect. */
   readonly requires: Feature;
   readonly defaultValue: number;
+  /**
+   * 'labour' (default): competes for the settlement's attention and is
+   * normalised against the others. 'rate': a level in its own right (a tax
+   * rate), outside the normalisation.
+   */
+  readonly kind?: 'labour' | 'rate';
 }
 
 export const POLICY_DEFS: readonly PolicyDef[] = [
@@ -92,13 +104,23 @@ export const POLICY_DEFS: readonly PolicyDef[] = [
     defaultValue: 50,
   },
   {
-    id: PolicyId.Commerce,
-    name: 'Commerce',
-    description: 'Markets, traders and exchange between settlements.',
-    whenHigh: 'Wealth and variety of goods, but labour drawn from production.',
-    whenLow: 'Each settlement must make everything it needs.',
+    id: PolicyId.Trade,
+    name: 'Trade',
+    description: 'Markets, merchants and carts carrying surpluses to settlements that lack them.',
+    whenHigh: 'More merchants and carts; surpluses sold sooner (less kept back); markets built early; fewer hands at home.',
+    whenLow: 'Each settlement must make everything it needs; shortages stay local.',
     age: HistoricalAge.Founding,
     requires: Feature.Trade,
+    defaultValue: 50,
+  },
+  {
+    id: PolicyId.Industry,
+    name: 'Industrial development',
+    description: 'Workshops and crafting: turning timber and stone into tools, the goods that trade best.',
+    whenHigh: 'More workshops and craftsmen; tools for every hand and for export; heavy use of timber and stone.',
+    whenLow: 'Few tools: all work is slower and the settlement must buy what it cannot make.',
+    age: HistoricalAge.Founding,
+    requires: Feature.Industry,
     defaultValue: 50,
   },
   {
@@ -114,9 +136,9 @@ export const POLICY_DEFS: readonly PolicyDef[] = [
   {
     id: PolicyId.Infrastructure,
     name: 'Infrastructure',
-    description: 'Wells today; roads, bridges and drainage later. Footpaths form on their own.',
-    whenHigh: 'Wells are dug early and kept in repair; heavy demand for stone.',
-    whenLow: 'Water runs short as the settlement grows; citizens grow unhappy.',
+    description: 'Wells, roads and bridges. Footpaths form on their own; road gangs turn busy ways and trade routes into dirt, improved and paved roads, and bridge busy fords.',
+    whenHigh: 'Wells, roads and bridges early: faster travel and trade, but heavy demand for stone, timber and coin.',
+    whenLow: 'Water runs short as the settlement grows; carts ford rivers and crawl along footpaths.',
     age: HistoricalAge.Founding,
     requires: Feature.Construction,
     defaultValue: 50,
@@ -130,6 +152,17 @@ export const POLICY_DEFS: readonly PolicyDef[] = [
     age: HistoricalAge.Founding,
     requires: Feature.Exploration,
     defaultValue: 50,
+  },
+  {
+    id: PolicyId.Taxation,
+    name: 'Taxation',
+    description: "The share of each day's production taken in coin for the treasury. A rate, not a labour priority.",
+    whenHigh: 'A full treasury for imports, roads and bridges; citizens resent heavy taxes.',
+    whenLow: 'Contented citizens, but no coin to buy what the settlement lacks or to pave its roads.',
+    age: HistoricalAge.Founding,
+    requires: Feature.Trade,
+    defaultValue: 30,
+    kind: 'rate',
   },
 ];
 
@@ -146,12 +179,14 @@ export const LABOUR_POLICY = {
   exploration: PolicyId.Exploration,
   /** Hauling materials to, and building, houses, stores, farms and camps. */
   construction: PolicyId.HousingConstruction,
-  /** Hauling to and building wells (roads and bridges later). */
+  /** Hauling to and building wells, road works and bridges. */
   infrastructure: PolicyId.Infrastructure,
   /** Working the fields. */
   farming: PolicyId.FoodProduction,
   /** Workshop crafting. */
-  crafting: PolicyId.ResourceGathering,
+  crafting: PolicyId.Industry,
+  /** Merchants carting goods between settlements. */
+  trade: PolicyId.Trade,
 } as const satisfies Record<string, PolicyId>;
 export type LabourCategory = keyof typeof LABOUR_POLICY;
 

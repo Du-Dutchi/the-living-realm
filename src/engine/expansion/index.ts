@@ -34,7 +34,7 @@ import { availableGood, emptyHouses, housingStatus } from '../economy';
 import { surveyAround } from '../exploration';
 import { createLocalPolicy } from '../policies';
 import { householdMembers } from '../population/households';
-import { ALL_GOODS, ResourceType, emptyStockpile, type Good } from '../resources';
+import { ALL_GOODS, GOOD_NAMES, ResourceType, emptyStockpile, type Good } from '../resources';
 import { consumeGoods, depositGoods, foundSettlement, generateSettlementName, type Settlement } from '../settlements';
 import { createMetricsState, dailyFoodNeed, recordArrival, recordDeparture, stageOf } from '../wellbeing/metrics';
 import { extendDrinkingSpots } from '../world/drinking';
@@ -149,7 +149,7 @@ function hallOf(state: SimulationState, s: Settlement): TilePoint | null {
 /** Households that would go, chosen as the expedition would choose them. */
 export function chooseColonists(state: SimulationState, fromId: number): Citizen[] {
   const able = (c: Citizen): boolean =>
-    c.expedition === null && c.journey === null && c.health >= EXPANSION.MIN_HEALTH && c.sickTicks === 0 && stageOf(c) !== 'elder';
+    c.expedition === null && c.journey === null && c.shipmentId === null && c.health >= EXPANSION.MIN_HEALTH && c.sickTicks === 0 && stageOf(c) !== 'elder';
   const hall = state.buildings.find((b) => b.settlementId === fromId && b.type === BuildingType.CommunalHall);
   const candidates = state.households
     .filter((h) => h.settlementId === fromId)
@@ -364,9 +364,13 @@ export function launchExpedition(
     rng,
     tick,
     { metrics: createMetricsState(), policy: createLocalPolicy(state.policies) },
-    { name: generateSettlementName(rng, taken), status: 'expedition', stockpile: emptyStockpile() },
+    { name: generateSettlementName(rng, taken), status: 'expedition', stockpile: emptyStockpile(), treasury: 0 },
   );
   state.settlements.push(colony);
+  // A share of the home treasury travels with them (coin is moved, never minted).
+  const purse = Math.floor(from.treasury * EXPANSION.COIN_SHARE);
+  from.treasury -= purse;
+  colony.treasury += purse;
   // Supplies leave the home settlement's books and enter the new one's.
   for (const g of ALL_GOODS) {
     const amount = Math.min(evaluation.supplies[g], g === 'food' || g === 'wood' || g === 'stone' ? availableGood(state, from.id, g) : from.stockpile[g]);
@@ -614,7 +618,7 @@ export function migrate(ctx: TickContext): void {
     const household = state.households
       .filter((h) => h.settlementId === from.id)
       .map((h) => ({ h, members: householdMembers(state, h) }))
-      .filter(({ members }) => members.length > 0 && members.every((c) => c.journey === null && c.expedition === null && c.sickTicks === 0))
+      .filter(({ members }) => members.length > 0 && members.every((c) => c.journey === null && c.expedition === null && c.shipmentId === null && c.sickTicks === 0))
       .filter(({ members }) => members.some((c) => stageOf(c) === 'adult'))
       // A household that has just moved stays put a while.
       .filter(({ h }) => (state.expansion.migrationCooldown[`h${h.id}`] ?? 0) <= tick)
@@ -699,9 +703,29 @@ export function specialisation(state: SimulationState, s: Settlement): string {
     { label: 'Toolmakers', v: part(made.tools) * 1.2 },
   ].sort((a, b) => b.v - a.v);
   const [first, second] = land;
-  if (!first || first.v < 0.35) return 'Mixed';
-  if (second && first.v - second.v < 0.1) return `${first.label.split(' ')[0]} and ${second.label.split(' ')[0]?.toLowerCase()}`;
-  return first.label;
+  const base =
+    !first || first.v < 0.35
+      ? 'Mixed'
+      : second && first.v - second.v < 0.1
+        ? `${first.label.split(' ')[0]} and ${second.label.split(' ')[0]?.toLowerCase()}`
+        : first.label;
+  return base + tradeNote(state, s);
+}
+
+/** ", market town exporting stone" when trade is a large part of what a settlement does. */
+function tradeNote(state: SimulationState, s: Settlement): string {
+  const m = state.trade.markets[s.id];
+  if (!m?.hasMarket) return '';
+  let exported = 0;
+  let made = 0;
+  let top: Good | null = null;
+  for (const g of ALL_GOODS) {
+    exported += m.exports[g];
+    made += m.production[g];
+    if (m.exports[g] > 0.3 && (top === null || m.exports[g] > m.exports[top])) top = g;
+  }
+  if (top === null || exported < 1 || exported < made * 0.1) return ', market town';
+  return `, market town exporting ${GOOD_NAMES[top].toLowerCase()}`;
 }
 
 export interface SettlementSummary {

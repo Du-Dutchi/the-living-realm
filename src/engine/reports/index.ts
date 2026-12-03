@@ -49,7 +49,15 @@ export interface StatusReport {
     readonly inHall: number;
   };
   readonly goods: readonly GoodStatus[];
-  readonly gold: { readonly unlocked: false; readonly requirement: string };
+  /** The settlement's coin: treasury, tax rate and yesterday's movements. */
+  readonly gold: {
+    readonly treasury: number;
+    readonly taxRate: number;
+    /** Yesterday: taxes raised, trade income (sales abroad + dues − imports) and works (roads, bridges, upkeep). */
+    readonly taxes: number | null;
+    readonly trade: number | null;
+    readonly works: number | null;
+  };
   readonly happiness: { readonly average: number; readonly base: number; readonly factors: readonly MoodFactor[] };
   readonly health: {
     readonly average: number;
@@ -133,7 +141,13 @@ export function buildStatusReport(state: SimulationState, analysis: WorldAnalysi
       inHall: people.filter((c) => !isHouse(state.buildings.find((b) => b.id === c.homeId))).length,
     },
     goods,
-    gold: { unlocked: false, requirement: 'Gold arrives with coinage and trade (Commerce) in the Age of Villages.' },
+    gold: {
+      treasury: Math.floor(s?.treasury ?? 0),
+      taxRate: Math.round((mood.taxRate ?? 0) * 100) / 100,
+      taxes: s?.book.yesterday ? r1(s.book.yesterday.taxes) : null,
+      trade: s?.book.yesterday ? r1(s.book.yesterday.exportIncome + s.book.yesterday.tolls - s.book.yesterday.importSpending) : null,
+      works: s?.book.yesterday ? r1(s.book.yesterday.works) : null,
+    },
     happiness: { average: r1(avg((c) => c.happiness)), base: HAPPINESS_BASE, factors },
     health: { average: r1(avg((c) => c.health)), sick: people.filter((c) => c.sickTicks > 0).length, causes },
     stability: {

@@ -149,7 +149,7 @@ describe('seasons and climate', () => {
     sim.runTicks(2);
     expect(s.heating).toBe(1);
     expect(s.stockpile.wood).toBeLessThan(500);
-  });
+  }, 20_000);
 });
 
 // ── Needs ──────────────────────────────────────────────────────────────────

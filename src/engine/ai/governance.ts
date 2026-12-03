@@ -32,7 +32,9 @@ export const WORKFORCE_BUCKET_LABELS: Readonly<Record<WorkforceBucket, string>> 
   food_production: 'Food production',
   resource_gathering: 'Resource gathering',
   housing_construction: 'Housing & construction',
-  commerce: 'Commerce',
+  trade: 'Trade',
+  industry: 'Industrial development',
+  taxation: 'Taxation',
   defence: 'Defence',
   infrastructure: 'Infrastructure',
   exploration: 'Exploration',
@@ -98,9 +100,12 @@ export function currentBucket(c: Citizen): WorkforceBucket {
     case 'haul':
     case 'build':
     case 'operate':
+    case 'roadwork':
       return a.category ? LABOUR_POLICY[a.category] : 'idle';
     case 'explore':
       return LABOUR_POLICY.exploration;
+    case 'trade':
+      return LABOUR_POLICY.trade;
     case 'journey':
     case 'eat':
     case 'forage_eat':
@@ -120,9 +125,12 @@ function optionBucket(o: CandidateOption): WorkforceBucket {
     case 'haul':
     case 'build':
     case 'operate':
+    case 'roadwork':
       return o.plan.category ? LABOUR_POLICY[o.plan.category] : 'idle';
     case 'explore':
       return LABOUR_POLICY.exploration;
+    case 'trade':
+      return LABOUR_POLICY.trade;
     case 'journey':
     case 'eat':
     case 'forage_eat':

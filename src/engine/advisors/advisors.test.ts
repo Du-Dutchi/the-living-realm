@@ -107,9 +107,9 @@ describe('civilisation chronicle', () => {
 describe('government advisors', () => {
   it('explain why a problem is happening, with figures, and recommend a policy', () => {
     const sim = new Simulation({ seed: SEED });
-    sim.runTicks(DAY * 4);
+    sim.runTicks(DAY * 5 - 10);
     settlement(sim).stockpile.food = 2;
-    sim.runTicks(DAY); // fresh metrics
+    sim.runTicks(10); // fresh metrics at the day's end, before foragers refill the stores
     review(sim);
     const food = sim.getAdvice().find((a) => a.id === 'food-now');
     expect(food).toBeDefined();
@@ -208,8 +208,8 @@ describe('management reports', () => {
     expect(r.population.children + r.population.adults + r.population.elders).toBe(r.population.total);
     expect(r.goods.map((g) => g.good)).toEqual(['food', 'wood', 'stone', 'tools', 'firewood']);
     expect(r.goods.find((g) => g.good === 'food')?.daysOfSupply).not.toBeNull();
-    expect(r.gold.unlocked).toBe(false);
-    expect(r.gold.requirement).toMatch(/Commerce/);
+    expect(r.gold.treasury).toBeGreaterThan(0);
+    expect(r.gold.taxes).not.toBeNull();
     expect(r.age.name).toBe('Age of Founding');
     expect(r.stability.components.reduce((n, c) => n + c.weight, 0)).toBeCloseTo(1);
     // Happiness factors explain the gap between the base and the average mood (moods drift, so roughly).

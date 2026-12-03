@@ -56,31 +56,31 @@ export const POLICY_PRESETS: readonly PolicyPreset[] = [
     id: PresetId.Survival,
     name: 'Survival',
     description: 'Everything into food and the bare essentials.',
-    values: { food_production: 90, resource_gathering: 35, housing_construction: 25, commerce: 0, defence: 20, infrastructure: 10, exploration: 15 },
+    values: { food_production: 90, resource_gathering: 35, housing_construction: 25, trade: 10, industry: 10, defence: 20, infrastructure: 10, exploration: 15, taxation: 15 },
   },
   {
     id: PresetId.Balanced,
     name: 'Balanced development',
     description: 'Even emphasis across the realm.',
-    values: { food_production: 50, resource_gathering: 50, housing_construction: 50, commerce: 50, defence: 50, infrastructure: 50, exploration: 50 },
+    values: { food_production: 50, resource_gathering: 50, housing_construction: 50, trade: 50, industry: 50, defence: 50, infrastructure: 50, exploration: 50, taxation: 30 },
   },
   {
     id: PresetId.EconomicGrowth,
     name: 'Economic growth',
     description: 'Materials, trade and roads; food kept adequate.',
-    values: { food_production: 45, resource_gathering: 75, housing_construction: 50, commerce: 80, defence: 15, infrastructure: 60, exploration: 40 },
+    values: { food_production: 45, resource_gathering: 75, housing_construction: 50, trade: 80, industry: 70, defence: 15, infrastructure: 60, exploration: 40, taxation: 35 },
   },
   {
     id: PresetId.Expansion,
     name: 'Expansion',
     description: 'Build, explore and push outwards.',
-    values: { food_production: 55, resource_gathering: 70, housing_construction: 85, commerce: 25, defence: 30, infrastructure: 70, exploration: 85 },
+    values: { food_production: 55, resource_gathering: 70, housing_construction: 85, trade: 30, industry: 35, defence: 30, infrastructure: 70, exploration: 85, taxation: 25 },
   },
   {
     id: PresetId.Security,
     name: 'Security',
     description: 'Watchmen and stores against hard times.',
-    values: { food_production: 60, resource_gathering: 40, housing_construction: 40, commerce: 15, defence: 90, infrastructure: 35, exploration: 25 },
+    values: { food_production: 60, resource_gathering: 40, housing_construction: 40, trade: 20, industry: 30, defence: 90, infrastructure: 35, exploration: 25, taxation: 40 },
   },
 ];
 
@@ -101,10 +101,14 @@ function matchPreset(values: Readonly<Record<PolicyId, number>>): PresetId | nul
 
 // ── State & commands ─────────────────────────────────────────────────────
 
+/** Labour policies in force (rate policies such as Taxation never take a share). */
 export function availabilityOf(features: ReadonlySet<Feature> = IMPLEMENTED_FEATURES): (id: PolicyId) => boolean {
-  const available = new Set(POLICY_DEFS.filter((d) => isPolicyAvailable(d, features)).map((d) => d.id));
+  const available = new Set(POLICY_DEFS.filter((d) => d.kind !== 'rate' && isPolicyAvailable(d, features)).map((d) => d.id));
   return (id) => available.has(id);
 }
+
+/** Rate policies: their multiplier is simply value / 50 (1.0 at the midpoint). */
+const RATE_POLICIES = POLICY_DEFS.filter((d) => d.kind === 'rate');
 
 /** Relative priorities (0..1) from the current slider values. */
 export function policyShares(values: Readonly<Record<PolicyId, number>>, features?: ReadonlySet<Feature>): Record<PolicyId, number> {
@@ -115,7 +119,14 @@ export function policyShares(values: Readonly<Record<PolicyId, number>>, feature
 export function targetMultipliers(values: Readonly<Record<PolicyId, number>>, features?: ReadonlySet<Feature>): Record<PolicyId, number> {
   const isAvailable = availabilityOf(features);
   const count = POLICY_IDS.filter(isAvailable).length;
-  return sharesToMultipliers(normalisePolicies(values, isAvailable), count);
+  const out = sharesToMultipliers(normalisePolicies(values, isAvailable), count);
+  for (const d of RATE_POLICIES) out[d.id] = isPolicyAvailable(d, features) ? clampPolicyValue(values[d.id]) / 50 : 0;
+  return out;
+}
+
+/** A rate policy as a fraction 0..1 of its maximum (eased like every policy). */
+export function policyRate(state: PolicyState, id: PolicyId): number {
+  return Math.max(0, Math.min(1, state.effective[id] / 2));
 }
 
 export function createPolicyState(): PolicyState {
@@ -211,8 +222,10 @@ export interface PolicyEntryView {
   /** Why it's unavailable, if it is. */
   readonly unavailableReason: string | null;
   readonly value: number;
-  /** Normalised relative priority, 0..1. */
+  /** Normalised relative priority, 0..1 (0 for a rate policy). */
   readonly share: number;
+  /** 'rate' policies are a level (e.g. a tax rate), not a share of attention. */
+  readonly kind: 'labour' | 'rate';
   /** Multiplier the AI is using right now (eases towards target). */
   readonly effective: number;
   readonly target: number;
@@ -226,6 +239,7 @@ const FEATURE_NAMES: Readonly<Record<Feature, string>> = {
   military: 'militia',
   roads: 'roads',
   exploration: 'exploration',
+  industry: 'industry',
 };
 
 export function describePolicyEntries(state: PolicyState, defs: readonly PolicyDef[] = POLICY_DEFS): PolicyEntryView[] {
@@ -243,6 +257,7 @@ export function describePolicyEntries(state: PolicyState, defs: readonly PolicyD
       unavailableReason: available ? null : `Requires ${FEATURE_NAMES[d.requires]} — not yet in the game`,
       value: state.values[d.id],
       share: shares[d.id],
+      kind: d.kind ?? 'labour',
       effective: Math.round(state.effective[d.id] * 100) / 100,
       target: Math.round(targets[d.id] * 100) / 100,
     };

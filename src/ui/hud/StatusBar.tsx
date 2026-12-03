@@ -205,12 +205,21 @@ export function StatusBar() {
         <Chip
           icon="gold"
           label="Gold"
-          value="—"
-          state="locked"
+          value={`${r.gold.treasury}`}
+          sub={r.gold.taxes !== null ? `${signed((r.gold.taxes ?? 0) + (r.gold.trade ?? 0) - (r.gold.works ?? 0))}/d` : undefined}
+          state={r.gold.treasury < 5 ? 'warn' : undefined}
           tip={() => (
             <>
-              <TipTitle>Gold (locked)</TipTitle>
-              <p className="tooltip__text">{r.gold.requirement}</p>
+              <TipTitle>Gold in the treasury</TipTitle>
+              <p className="tooltip__text">
+                Coin held in this settlement's chest. Taxes ({Math.round(r.gold.taxRate * 100)}% of production) fill it; buying imports, roads and bridges
+                empty it. Coin only travels in a merchant's purse.
+              </p>
+              {r.gold.taxes !== null && (
+                <p className="tooltip__text">
+                  Yesterday: taxes {signed(r.gold.taxes)}, trade {signed(r.gold.trade ?? 0)}, works {signed(-(r.gold.works ?? 0))}.
+                </p>
+              )}
             </>
           )}
         />

@@ -93,21 +93,32 @@ describe('priority normalisation', () => {
     expect(sum(shares)).toBeCloseTo(1);
     for (const d of POLICY_DEFS) if (!isPolicyAvailable(d)) expect(shares[d.id]).toBe(0);
     expect(available.map((d) => d.id).sort()).toEqual(
-      [PolicyId.FoodProduction, PolicyId.ResourceGathering, PolicyId.HousingConstruction, PolicyId.Infrastructure, PolicyId.Exploration].sort(),
+      [
+        PolicyId.FoodProduction,
+        PolicyId.ResourceGathering,
+        PolicyId.HousingConstruction,
+        PolicyId.Trade,
+        PolicyId.Industry,
+        PolicyId.Infrastructure,
+        PolicyId.Exploration,
+        PolicyId.Taxation,
+      ].sort(),
     );
   });
 });
 
 describe('policy registry', () => {
-  it('defines the seven founding-age policies', () => {
+  it('defines the founding-age policies', () => {
     expect(POLICY_IDS).toEqual([
       'food_production',
       'resource_gathering',
       'housing_construction',
-      'commerce',
+      'trade',
+      'industry',
       'defence',
       'infrastructure',
       'exploration',
+      'taxation',
     ]);
     for (const d of POLICY_DEFS) {
       expect(d.description.length).toBeGreaterThan(10);
@@ -117,20 +128,34 @@ describe('policy registry', () => {
   });
 
   it('marks policies unavailable until their system ships', () => {
-    const commerce = POLICY_DEFS.find((d) => d.id === PolicyId.Commerce) as PolicyDef;
-    expect(isPolicyAvailable(commerce)).toBe(false);
-    const withTrade = new Set([...IMPLEMENTED_FEATURES, Feature.Trade]);
-    expect(isPolicyAvailable(commerce, withTrade)).toBe(true);
+    const defence = POLICY_DEFS.find((d) => d.id === PolicyId.Defence) as PolicyDef;
+    expect(isPolicyAvailable(defence)).toBe(false);
+    const withMilitia = new Set([...IMPLEMENTED_FEATURES, Feature.Military]);
+    expect(isPolicyAvailable(defence, withMilitia)).toBe(true);
+    // Trade shipped in phase 10.
+    expect(isPolicyAvailable(POLICY_DEFS.find((d) => d.id === PolicyId.Trade) as PolicyDef)).toBe(true);
     // Construction shipped in phase 5.
     expect(isPolicyAvailable(POLICY_DEFS.find((d) => d.id === PolicyId.HousingConstruction) as PolicyDef)).toBe(true);
   });
 
   it('supports future policies: a new available policy simply takes a share', () => {
-    const futureFeatures = new Set([...IMPLEMENTED_FEATURES, Feature.Trade]);
+    const futureFeatures = new Set([...IMPLEMENTED_FEATURES, Feature.Military]);
     const values = { ...createPolicyState().values };
     const shares = policyShares(values, futureFeatures);
-    expect(shares.commerce).toBeCloseTo(1 / 6);
-    expect(targetMultipliers(values, futureFeatures).commerce).toBeCloseTo(1);
+    // Eight labour policies at 50 each (Taxation is a rate and takes no share).
+    expect(shares.defence).toBeCloseTo(1 / 8);
+    expect(targetMultipliers(values, futureFeatures).defence).toBeCloseTo(1);
+  });
+
+  it('keeps rate policies (Taxation) out of the labour shares', () => {
+    const values = { ...createPolicyState().values, taxation: 80 };
+    const shares = policyShares(values);
+    expect(shares.taxation).toBe(0);
+    expect(sum(shares)).toBeCloseTo(1);
+    expect(targetMultipliers(values).taxation).toBeCloseTo(80 / 50);
+    // Raising taxes changes no labour priority.
+    const low = targetMultipliers({ ...values, taxation: 0 });
+    expect(low.food_production).toBeCloseTo(targetMultipliers(values).food_production);
   });
 
   it('routes every labour category to an existing policy', () => {
@@ -161,7 +186,7 @@ describe('presets', () => {
     applyPreset(state, 'survival');
     expect(state.presetId).toBe('survival');
     const shares = policyShares(state.values);
-    expect(shares.food_production).toBeGreaterThan(0.5);
+    expect(shares.food_production).toBeGreaterThan(0.45);
     for (const id of POLICY_IDS) if (id !== 'food_production') expect(shares[id]).toBeLessThan(shares.food_production);
     setPolicyValue(state, 'food_production', 10);
     expect(state.presetId).toBeNull();

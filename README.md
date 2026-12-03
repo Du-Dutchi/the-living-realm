@@ -2,7 +2,7 @@
 
 A browser-based, single-player, 16-bit medieval civilisation simulator. **Govern, don't command.**
 
-> Working title. Phase 9 (settlement expansion) — see [ROADMAP.md](ROADMAP.md).
+> Working title. Phase 10 (a connected regional economy) — see [ROADMAP.md](ROADMAP.md).
 
 ## Run it locally
 
@@ -24,6 +24,7 @@ Open http://localhost:5173. Add `?seed=anything` (e.g. `?seed=riverlands`) to ge
 | H / Home, or ⌂ Home button | Return to the settlement |
 | Hover a tile | Inspect its terrain, fertility, resources, buildings and footpaths (unexplored land shows nothing; land out of sight shows when it was last seen) |
 | V, or *Sites* on the minimap | Settlement suitability overlay over known land |
+| X, or *Trade* on the minimap | Trade overlay: routes, goods carried each way, volume and closures |
 | Click a citizen | Observe them: needs, task and reasoning (observation only) |
 | ◀ ▶ in the inspector / F | Cycle citizens / centre on them |
 | G · O · P · R · E · T · M · C (or the dock on the left) | Panels: Government, Settlement, Population, Resources, Economy, Technology, World map, Chronicle |

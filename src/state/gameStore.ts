@@ -27,6 +27,8 @@ export interface GameStore {
   councilOpen: boolean;
   /** Whether the settlement suitability overlay is drawn over the map. */
   suitabilityOverlay: boolean;
+  /** Whether trade routes and the goods on them are drawn over the map. */
+  tradeOverlay: boolean;
   /** Settlement whose figures the panels show (null = the capital). */
   viewedSettlementId: number | null;
   /** Waiting for the player to click where a new settlement should go. */
@@ -44,6 +46,7 @@ export interface GameStore {
   showPolicy: (id: PolicyId) => void;
   toggleCouncil: () => void;
   toggleSuitability: () => void;
+  toggleTrade: () => void;
   setViewedSettlement: (id: number | null) => void;
   /** Starts (or cancels) choosing a place for a new settlement; the suitability overlay comes on to help. */
   setDesignating: (on: boolean) => void;
@@ -59,6 +62,7 @@ export const useGameStore = create<GameStore>()((set) => ({
   focusPolicy: null,
   councilOpen: true,
   suitabilityOverlay: false,
+  tradeOverlay: false,
   viewedSettlementId: null,
   designating: false,
   proposal: null,
@@ -71,6 +75,7 @@ export const useGameStore = create<GameStore>()((set) => ({
   showPolicy: (focusPolicy) => set({ activePanel: 'government', focusPolicy }),
   toggleCouncil: () => set((s) => ({ councilOpen: !s.councilOpen })),
   toggleSuitability: () => set((s) => ({ suitabilityOverlay: !s.suitabilityOverlay })),
+  toggleTrade: () => set((s) => ({ tradeOverlay: !s.tradeOverlay })),
   setViewedSettlement: (viewedSettlementId) => set({ viewedSettlementId }),
   setDesignating: (designating) => set((s) => ({ designating, proposal: designating ? null : s.proposal, suitabilityOverlay: designating || s.suitabilityOverlay })),
   setProposal: (proposal) => set({ proposal, designating: false }),

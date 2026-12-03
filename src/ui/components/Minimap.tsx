@@ -5,7 +5,7 @@ import { useGameStore } from '../../state/gameStore';
 import { useGameSession } from '../../app/GameSession';
 import { COLOURS, RESOURCE_MINIMAP_COLOURS, TERRAIN_COLOURS } from '../../game/palette';
 import type { Simulation } from '../../engine';
-import { SuitabilityToggle } from './SuitabilityToggle';
+import { SuitabilityToggle, TradeToggle } from './SuitabilityToggle';
 
 const CORNER_SIZE = 192;
 
@@ -153,6 +153,7 @@ export function Minimap({ size = CORNER_SIZE, embedded = false }: { size?: numbe
         <div className="minimap__header">
           <span>Realm</span>
           <SuitabilityToggle compact />
+          <TradeToggle compact />
           <button type="button" className="btn btn--small" onClick={() => session.camera.returnHome()} title="Return to settlement (H)">
             ⌂ Home
           </button>

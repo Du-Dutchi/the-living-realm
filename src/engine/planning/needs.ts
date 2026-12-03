@@ -7,7 +7,8 @@
  */
 import { BUILDING_DEFS, BuildingType, sumOver, type Building } from '../buildings';
 import { bySeason } from '../climate';
-import { FOOD, IMMIGRATION, NEEDS, PLANNING, TIME, WORK } from '../config/balance';
+import { FOOD, IMMIGRATION, NEEDS, PLANNING, TIME, TRADE, WORK } from '../config/balance';
+import { labourWeight, policyOf } from '../policies';
 import type { SimulationState, WorldAnalysis } from '../core/types';
 import { emptyHouses, housingStatus, isFamilyHousehold, isHouse, pendingMaterialNeeds, toolCoverage, waterCapacity } from '../economy';
 import type { Good } from '../resources';
@@ -115,10 +116,19 @@ export function assessNeeds(state: SimulationState, settlementId: number, analys
   baseNeed(BuildingType.LumberCamp, 'wood', WORK.WOOD_TARGET, 'Timber');
   baseNeed(BuildingType.Quarry, 'stone', WORK.STONE_TARGET, 'Stone');
 
-  // Tools: one workshop per 30 citizens once the settlement is established.
+  // Tools: one workshop per 30 citizens once the settlement is established;
+  // Industrial development wants more of them, and tools to spare for trade.
   const workshops = count(BuildingType.Workshop);
-  if (pop >= 10 && workshops < Math.max(1, Math.floor(pop / 30)) && toolCoverage(state, settlementId) < 0.5) {
-    needs.push({ type: BuildingType.Workshop, urgency: 0.35, reason: 'Few tools: a workshop would speed up all work' });
+  const industry = clamp(labourWeight(policyOf(state, settlementId), 'crafting'), 0, 2);
+  const wantedShops = Math.max(1, Math.floor((pop * Math.max(0.5, industry)) / 30));
+  if (industry > 0.05 && pop >= 10 && workshops < wantedShops && toolCoverage(state, settlementId) < clamp(0.5 * industry, 0.3, 0.9)) {
+    needs.push({ type: BuildingType.Workshop, urgency: 0.35, reason: workshops === 0 ? 'Few tools: a workshop would speed up all work' : 'Industrial development: more workshops, tools to spare' });
+  }
+
+  // Markets: once there is another settlement to trade with.
+  const partners = state.settlements.filter((x) => x.id !== settlementId).length;
+  if (partners > 0 && pop >= TRADE.MARKET_MIN_POP && count(BuildingType.Market) === 0) {
+    needs.push({ type: BuildingType.Market, urgency: 0.45, reason: `A market and carts to trade with ${partners === 1 ? 'the other settlement' : `${partners} other settlements`}` });
   }
 
   return needs.filter((n) => BUILDING_DEFS[n.type].plannable && n.urgency > 0);

@@ -4,6 +4,55 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.10.0] — 2026-12-03 — Phase 10: A connected regional economy
+
+### Added
+- **Gold and treasuries.** Each settlement has its own treasury (40 gold at founding; a new settlement takes 20 % of its parent's). Coin never jumps between settlements: it moves only in a merchant's purse.
+- **Taxation policy** (a rate, 0–100 → 0–40 % of each day's production, half of it counted as coin). It takes no share of labour. Taxes above 12 % lower happiness (a *Taxes* mood factor).
+- **Local markets** (`trade/market.ts`). Once a day each settlement re-reads its market:
+  - a target stock per good (days of food and fuel by season, timber and stone for planned work, a tool per person);
+  - a price, `base × (target / stock)^0.6`, clamped to 0.35–3 × base;
+  - its surplus, shortages and smoothed production, consumption, imports and exports.
+- **Market building** (3×2, 30 timber and 10 stone). The planner builds one in a settlement of 8+ people once another settlement exists. The planner's search radius now grows with population beyond 40 people so large towns still find room.
+- **Merchants, carts and trade routes** (`trade/index.ts`):
+  - A route is surveyed between every pair of market towns (the real walking path, re-surveyed every 4 days), with its length, fords, bridges, efficiency and days by cart.
+  - Carts are built from 12 timber; they wear out after 10 trips.
+  - Each day a market town with a free cart and a fit adult sends the most profitable load. The margin is the buyer's price after a 5 % market toll, minus the seller's price and the cost of the trip.
+  - The goods leave the seller's stores and travel on the cart, driven by a citizen who walks the route. On the road the merchant eats, drinks, camps and risks fords.
+  - At the buyer's market the merchant sells as much as the buyer's storage room and coin allow, then buys a return load with the purse. Back home the coin and goods go into store.
+- **Anti-exploit rules:**
+  - goods are counted in exactly one place (a store or a cart), and coin likewise (a treasury or a purse);
+  - a good imported in the last 10 days may not be re-exported;
+  - the same good never travels both ways on a route at once;
+  - goods already on the way count against the buyer's need and coin;
+  - a buyer only takes what keeps its own price above the delivered cost, and never beyond twice its target.
+- **Disruption.** Spring floods close routes with unbridged fords for 3–7 days; a cart crossing a ford can lose a quarter of its load. When a route closes, the chronicle names the settlements that depend on it (25 %+ of a good's use imported), and carts on the road turn back. A merchant who dies loses the cart's load and purse. `Simulation.disruptTradeRoute` closes a route on demand.
+- **Roads and bridges** (`infrastructure/roadworks.ts`):
+  - Footpaths wear in as before. Busy ways are now upgraded to dirt road, improved road and paved road, scored by foot traffic plus 2.5 × trade flow, with thresholds lowered by a high Infrastructure policy.
+  - Each project pays local timber, stone and gold up front; citizens then build it tile by tile (`roadwork` tasks).
+  - Travel cost per tile: footpath 0.8, dirt road 0.65, improved road 0.55, paved road 0.45.
+  - Bridges (up to 4 river tiles, at the narrowest crossing) are built where traffic or trade crosses a ford. A bridged river tile costs 0.25 of a ford.
+- **Policies:** Commerce is now **Trade** and is available. **Industry** (new) drives crafting and workshops. **Taxation** (new) is a rate. The Infrastructure policy now drives road building. Presets updated.
+- **Economy panel** (E):
+  - treasury, tax rate, yesterday's books, trade volume and specialisation;
+  - a supply-and-demand table per good (stock and target, price, made, used, imports, exports), with surpluses and shortages marked;
+  - trade routes (length, days by cart, efficiency, fords and bridges, trips, gold traded, goods each way, closure and reopening, dependent settlements), merchants on the road and realm totals;
+  - road and bridge works, with tiles at each road level.
+- **Trade overlay** (X, or *Trade* on the minimap): routes drawn by volume (grey idle, gold busy, red closed), labelled with the goods carried each way, units per day and efficiency. Merchants' carts are drawn on the map at all times.
+- **Map tiles** for improved roads and bridges; a market sprite; the tile inspector reports bridges.
+- Gold in the status bar (treasury and net per day) and the Resources panel; specialisation notes *market town exporting …*.
+- **Chronicle:** a new *Trade* category (routes opening and closing, losses at fords, merchants lost), and bridges completed.
+- 9 tests: prices and the buying rule, goods and coin conserved through dispatch, sale and return, re-export and two-way bans, a closed route stopping trade and warning dependent settlements, road upgrades being faster, and taxes.
+
+### Changed
+- `PathLevel` has five levels (none, footpath, dirt road, improved road, paved road) and the path network has a bridge layer.
+- AI work demand includes export pull: a market town with buyers works a little harder at what it can sell.
+- `StatusReport.gold` is now treasury, tax rate and yesterday's taxes, trade and works.
+- Expedition and migration filters skip citizens who are out with a cart.
+
+### Fixed
+- The road planner said a project "waits for 0 stone" when only gold was missing.
+
 ## [0.9.0] — 2026-12-03 — Phase 9: Settlement expansion
 
 ### Added

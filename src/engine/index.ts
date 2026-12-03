@@ -19,7 +19,16 @@ export {
   type Building,
   type BuildingDef,
 } from './buildings';
-export { PathLevel, PATH_LEVEL_NAMES } from './infrastructure';
+export { PathLevel, PATH_LEVEL_NAMES, type RoadWorksView } from './infrastructure';
+export type {
+  GoodEconomy,
+  GoodStatus as TradeGoodStatus,
+  RouteOverlay,
+  RouteView,
+  ShipmentView,
+  TradeReport,
+} from './trade';
+export { FOOTPATHS, TRADE, TAX, ROADS } from './config/balance';
 export type { DevelopmentNeed } from './planning';
 export type { MetricsSample, SettlementMetrics } from './wellbeing/metrics';
 export { ADVISOR_INFO, type Advice, type AdviceSeverity, type AdvisorRole } from './advisors';

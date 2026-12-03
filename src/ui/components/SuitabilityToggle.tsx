@@ -18,6 +18,23 @@ export function SuitabilityToggle({ compact = false }: { compact?: boolean }) {
   );
 }
 
+/** Button that shows or hides the trade-route overlay (X). */
+export function TradeToggle({ compact = false }: { compact?: boolean }) {
+  const on = useGameStore((s) => s.tradeOverlay);
+  const toggle = useGameStore((s) => s.toggleTrade);
+  return (
+    <button
+      type="button"
+      className={`btn btn--small ${on ? 'is-active' : ''}`}
+      onClick={toggle}
+      aria-pressed={on}
+      title="Trade overlay: routes between settlements, the goods on them and how busy they are (X)"
+    >
+      {compact ? 'Trade' : on ? 'Hide trade routes' : 'Show trade routes'}
+    </button>
+  );
+}
+
 /** Colour key for the overlay. */
 export function SuitabilityLegend() {
   return (

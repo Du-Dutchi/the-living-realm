@@ -72,9 +72,9 @@ function plan(sim: Simulation, type: BuildingType): Building {
 // ── Catalogue ──────────────────────────────────────────────────────────────
 
 describe('building catalogue', () => {
-  it('defines the nine founding-age buildings', () => {
+  it('defines the ten founding-age buildings', () => {
     expect([...ALL_BUILDING_TYPES].sort()).toEqual(
-      ['communal_hall', 'farm', 'granary', 'house', 'lumber_camp', 'quarry', 'warehouse', 'well', 'workshop'].sort(),
+      ['communal_hall', 'farm', 'granary', 'house', 'lumber_camp', 'market', 'quarry', 'warehouse', 'well', 'workshop'].sort(),
     );
   });
 
@@ -97,7 +97,7 @@ describe('building catalogue', () => {
       if (d.production && d.production.kind !== 'gather_base') expect(d.workers).toBeGreaterThan(0);
     }
     expect(BUILDING_DEFS.communal_hall.plannable).toBe(false);
-    expect(ALL_BUILDING_TYPES.filter((t) => BUILDING_DEFS[t].plannable)).toHaveLength(8);
+    expect(ALL_BUILDING_TYPES.filter((t) => BUILDING_DEFS[t].plannable)).toHaveLength(9);
   });
 });
 
@@ -297,7 +297,9 @@ describe('construction process', () => {
     const residents = sim.state.citizens.filter((c) => c.homeId === house.id);
     expect(residents.length).toBeGreaterThan(0);
     expect(residents.length).toBeLessThanOrEqual(BUILDING_DEFS.house.housing);
-    expect(housingStatus(sim.state, s.id).housed).toBe(residents.length);
+    // Everyone counted as housed lives in a house (another may have been finished meanwhile).
+    const inHouses = sim.state.citizens.filter((c) => sim.state.buildings.some((b) => b.id === c.homeId && b.type === BuildingType.House && b.stage === BuildingStage.Operating));
+    expect(housingStatus(sim.state, s.id).housed).toBe(inHouses.length);
   });
 
   it('never lets reservations exceed what is in storage', () => {
@@ -422,8 +424,8 @@ describe('organic footpaths', () => {
     const pf = new Pathfinder({
       width,
       height,
-      minCost: 0.5,
-      cost: (i) => FOOTPATHS.COST_FACTOR[roads.level[i] as 0 | 1 | 2 | 3] ?? 1,
+      minCost: 0.45,
+      cost: (i) => FOOTPATHS.COST_FACTOR[roads.level[i] as 0 | 1 | 2 | 3 | 4] ?? 1,
     });
     const path = pf.findPath(width * 1 + 0, width * 1 + 8) ?? [];
     expect(path.some((t) => t < width)).toBe(true); // used the top row

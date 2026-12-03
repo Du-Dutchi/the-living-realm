@@ -185,6 +185,30 @@ function paintWorkshop(ctx: Ctx): void {
   px(ctx, '#6e6660', 25, 23, 6, 1);
 }
 
+/** Market square: three stalls under striped awnings, crates and a cart. */
+function paintMarket(ctx: Ctx, w: number): void {
+  px(ctx, '#a6987c', 1, 14, w - 2, 17); // trodden square
+  for (let i = 0; i < 18; i++) px(ctx, '#8e8268', 2 + ((i * 7) % (w - 4)), 15 + ((i * 5) % 15), 1, 1);
+  const awnings = ['#c0433a', '#3a6fb0', '#c9a43a'];
+  for (let k = 0; k < 3; k++) {
+    const x = 2 + k * 15;
+    px(ctx, SHADOW, x + 1, 10, 13, 10);
+    px(ctx, TIMBER, x, 6, 1, 14); // posts
+    px(ctx, TIMBER, x + 12, 6, 1, 14);
+    for (let col = 0; col < 13; col++) px(ctx, col % 4 < 2 ? (awnings[k] as string) : '#efe4c8', x + col, 3, 1, 5);
+    px(ctx, '#5a3a22', x, 8, 13, 1);
+    px(ctx, '#8a6a46', x + 1, 15, 11, 3); // counter
+    px(ctx, k === 0 ? '#e8d070' : k === 1 ? '#8e8a84' : '#7a5a3a', x + 2, 13, 4, 2); // wares
+    px(ctx, k === 2 ? '#e8d070' : '#9a6a34', x + 7, 13, 3, 2);
+  }
+  // Crates and a barrow.
+  px(ctx, '#9a6a34', 4, 24, 5, 4);
+  px(ctx, '#7a5228', 4, 24, 5, 1);
+  px(ctx, '#6b4a2b', w - 14, 23, 10, 4);
+  px(ctx, '#2a1a0e', w - 13, 27, 2, 2);
+  px(ctx, '#2a1a0e', w - 7, 27, 2, 2);
+}
+
 /** Paints the finished building for a type, sized to its footprint. */
 export function createBuildingCanvas(type: BuildingType): HTMLCanvasElement {
   const def = BUILDING_DEFS[type];
@@ -223,6 +247,9 @@ export function createBuildingCanvas(type: BuildingType): HTMLCanvasElement {
       break;
     case BuildingType.Workshop:
       paintWorkshop(ctx);
+      break;
+    case BuildingType.Market:
+      paintMarket(ctx, w);
       break;
   }
   return canvas;

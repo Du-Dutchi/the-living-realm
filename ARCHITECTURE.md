@@ -272,6 +272,22 @@ Queries added: `getStatusReport`, `getProgressReport`, `getAdvice`, `getChronicl
 
 **UI.** `viewedSettlementId` (store) selects the settlement the snapshot and the reports describe; the driver passes it to `getSnapshot`. `designating` and `proposal` drive the site-picking click in `WorldScene` and the `ExpansionDialog`. `WorldScene` keeps a label per settlement and draws expedition and proposal markers, synced every 0.5 s.
 
+## Regional economy (Phase 10)
+
+**State.** `state.trade` (`TradeState`) holds routes, shipments, each settlement's `MarketReading` and lifetime totals. `state.roadworks` holds road and bridge projects. `Settlement` adds `treasury`, `carts`, `cartTrips`, `lastImportTick` per good, and `book` (daily trade books: imports, exports, export income, import spending, tolls, taxes, works; closed by `LedgerSystem` like the goods ledger).
+
+**Conservation.** A shipment owns its `cargo`, `bought` goods and `purse`; `dispatch` takes goods out of stores with `takeGoods`, `arriveAtMarket` moves goods into the buyer's stores and coin from the buyer's treasury into the purse (minus the toll, which the buyer keeps), and `completeShipment` puts what is left into the home stores and treasury. Losses (merchant death, fords) remove goods from the world explicitly and are counted.
+
+**`TradeSystem`** (after `ExpansionSystem`): at the day boundary it folds each route's deliveries into its smoothed daily flow; at `TRADE.TICK_OFFSET` it re-reads markets (`readMarket`), collects taxes and market upkeep, builds carts, surveys and opens routes (`maintainRoutes`, `PathService.findNow`), rolls spring floods, and dispatches at most one cart per settlement per day (`bestOffer` → `dispatch`). Merchants are citizens with `shipmentId` set; the AI skips them and `stepTrade` in `citizens/actions.ts` drives the trip (eating, drinking, camping, fords, turning back on closure or after `MAX_TRIP_DAYS`).
+
+**Buying rule.** `buyableUnits(reading, stock, good, deliveredCost)` inverts the price curve: a market takes units until its own price would fall to the delivered cost (or stock reaches 2 × target). This one rule bounds every trade and makes arbitrage self-limiting.
+
+**Roads.** `PathNetwork` has `level` (0–4) and a `bridge` layer; `pathCostFactor` reads both, so pathfinding gains from roads without special cases. `RoadWorksSystem` (after `ConstructionSystem`, daily at `ROADS.TICK_OFFSET`) scores tiles by traffic plus `tradeFlowByTile`, grows a segment along the busiest connected tiles (`growSegment`), or picks a bridge (`bridgeCandidate`, narrowest crossing near traffic), pays materials and gold, and posts `roadwork` tasks. `contributeRoadWork` raises a tile's level (or lays a bridge, invalidating the path cache) and records the tile change for renderers.
+
+**Rendering.** The path layer shows the road level or a bridge deck (`roadTileIndex`). `WorldScene` draws carts under merchants every frame and, when the trade overlay is on, route polylines and labels from `getRouteOverlay()`, refreshed each second.
+
+**Queries.** `Simulation.getTradeReport`, `getRouteOverlay`, `getRoadWorks` and `disruptTradeRoute`.
+
 ## Key decisions
 
 1. **Headless engine enforced by the compiler.** `tsconfig.engine.json` compiles `src/engine` with only the ES library — any DOM/Node/Phaser reference fails `npm run typecheck`. This keeps the path to a Web Worker open.

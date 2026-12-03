@@ -16,7 +16,8 @@
  *
  * Deaths go through population's `removeCitizen`.
  */
-import { HOUSING, NEEDS, WELLBEING, CLIMATE, POPULATION, TIME } from '../config/balance';
+import { HOUSING, NEEDS, WELLBEING, CLIMATE, POPULATION, TAX, TIME } from '../config/balance';
+import { policyOf, policyRate, PolicyId } from '../policies';
 import { bySeason, coldness } from '../climate';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { housingStatus, isHouse, waterCapacity } from '../economy';
@@ -66,6 +67,8 @@ export interface MoodContext {
   readonly heating: number;
   /** Communal hall residents beyond its beds. */
   readonly hallCrowded: boolean;
+  /** Tax rate in force (0..TAX.MAX_RATE). */
+  readonly taxRate?: number;
 }
 
 const CALM: MoodContext = { waterShortage: 0, heating: 1, hallCrowded: false };
@@ -83,10 +86,16 @@ export function happinessFactors(c: Citizen, housed = false, mood: MoodContext =
     ['A trade', c.occupation !== 'settler' ? 5 : 0],
     ['A home of their own', housed ? HOUSING.HOUSE_HAPPINESS : 0],
     ['Water shortage', -mood.waterShortage * HOUSING.WATER_SHORTAGE_HAPPINESS],
+    ['Taxes', -Math.max(0, (mood.taxRate ?? 0) - TAX.TOLERATED_RATE) * TAX.HAPPINESS_PER_RATE],
   ];
 }
 
 export const HAPPINESS_BASE = 70;
+
+/** Tax rate in force at a settlement (as trade/taxRate; kept here to avoid an import cycle). */
+function taxRateAt(state: SimulationState, settlementId: number): number {
+  return policyRate(policyOf(state, settlementId), PolicyId.Taxation) * TAX.MAX_RATE;
+}
 
 export function happinessTarget(c: Citizen, housed = false, mood: MoodContext = CALM): number {
   return clamp(happinessFactors(c, housed, mood).reduce((n, [, v]) => n + v, HAPPINESS_BASE));
@@ -97,7 +106,7 @@ export function moodFor(state: SimulationState, settlementId: number, analysis: 
   const pop = state.citizens.filter((c) => c.settlementId === settlementId).length;
   const water = waterCapacity(state, settlementId, analysis as Parameters<typeof waterCapacity>[2]);
   const s = state.settlements.find((x) => x.id === settlementId);
-  return { waterShortage: pop === 0 ? 0 : Math.max(0, pop - water) / pop, heating: s?.heating ?? 1, hallCrowded };
+  return { waterShortage: pop === 0 ? 0 : Math.max(0, pop - water) / pop, heating: s?.heating ?? 1, hallCrowded, taxRate: taxRateAt(state, settlementId) };
 }
 
 function shelterTarget(state: SimulationState, c: Citizen, mood: MoodContext): number {
@@ -160,6 +169,7 @@ export class NeedsSystem implements SimSystem {
         waterShortage: pop === 0 ? 0 : Math.max(0, pop - water) / pop,
         heating: s.heating,
         hallCrowded: tick % TIME.TICKS_PER_DAY === 2 || tick % 50 === 0 ? housingStatus(state, s.id).hallOvercrowding > 0 : (this.crowded.get(s.id) ?? false),
+        taxRate: taxRateAt(state, s.id),
       });
       this.crowded.set(s.id, moods.get(s.id)?.hallCrowded ?? false);
     }

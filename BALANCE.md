@@ -294,7 +294,7 @@ Need urgencies:
 | `UPDATE_INTERVAL_TICKS` | 50 |
 | `DAILY_RETENTION` | 0.85 (traffic steady state ≈ 6.7 × daily steps) |
 | `FOOTPATH_AT` / `FOOTPATH_FADE_BELOW` | 10 / 4 (hysteresis) |
-| `COST_FACTOR` | none 1, footpath 0.8, dirt road 0.65, paved 0.5 |
+| `COST_FACTOR` | none 1, footpath 0.8, dirt road 0.65, improved road 0.55, paved road 0.45 |
 
 ## Population (`POPULATION`, `IMMIGRATION`, `EMIGRATION`)
 
@@ -546,7 +546,59 @@ Tuning history:
 - A household moved to a new settlement and straight back six days later; `STAY_DAYS` 40 and `SETTLING_DAYS` 20 added. Migration towards the capital fell from 9 households to 2 on ashford.
 - Specialisation read "Timber town" almost everywhere (forest is common); land weights now fertile × 2.5, timber × 0.6, stone × 8, plus yesterday's output shares.
 
+## Trade (`TRADE`)
+
+| Constant | Value |
+|---|---|
+| `STARTING_GOLD` | 40 per new realm; a colony takes `EXPANSION.COIN_SHARE` 20 % of its parent's coin |
+| `BASE_PRICE` | food 1, timber 1, stone 1.5, tools 6, firewood 0.6 |
+| `PRICE_ELASTICITY` / `PRICE_MIN` / `PRICE_MAX` | 0.6 / 0.35 / 3 (× base) |
+| `SURPLUS_KEEP` | 1.4 × target kept before anything is surplus (less under a high Trade policy) |
+| `SHORTAGE_BELOW` / `BUY_UP_TO` / `MAX_STOCK_OF_TARGET` | 0.9 / 1.15 / 2 × target |
+| `EXPORT_DEMAND` | 0.6: share of buyers' wants added to work demand |
+| `MIN_LOAD` / `CART_CAPACITY` | 5 / 40 units |
+| `CART_WOOD` / `CART_LIFE_TRIPS` / `CARTS_PER_MARKET` | 12 timber / 10 trips / 2 |
+| `CART_SPEED` | 0.85 × walking speed |
+| `CITIZENS_PER_MERCHANT` | 12 people per merchant on the road |
+| `DAILY_HAUL_COST` / `MIN_UNIT_MARGIN` / `MARKET_TOLL` | 1.2 gold per day / 0.08 per unit / 5 % |
+| `IMPORT_LOCK_DAYS` | 10 days before an import may be re-exported |
+| `MAX_ROUTE_TILES` / `SURVEY_DAYS` / `MAX_TRIP_DAYS` | 260 / 4 / 20 |
+| `FLOOD_CHANCE_PER_FORD` / `FLOOD_DAYS` | 3 % per spring day per pair of fords / 3–7 days |
+| `FORD_LOSS_CHANCE` / `FORD_LOSS_SHARE` | 6 % / 25 % of the load |
+| `DEPENDENCY_SHARE` | 25 % of a good's use imported |
+| `MARKET_MIN_POP` / `MARKET_UPKEEP` | 8 people / 0.5 gold a day |
+
+## Taxation (`TAX`)
+
+| Constant | Value |
+|---|---|
+| `MAX_RATE` | 0.4 (Taxation 100); Taxation 50 → 20 % |
+| `MONETISED_SHARE` | 0.5 of production's value is taxable coin |
+| `TOLERATED_RATE` / `HAPPINESS_PER_RATE` | 12 % / −70 happiness per unit of rate above it |
+
+## Roads (`ROADS`)
+
+| Constant | Value |
+|---|---|
+| `REACH` | 45 tiles from the hall |
+| `DIRT_AT` / `IMPROVED_AT` / `PAVED_AT` | 28 / 55 / 95 (traffic + 2.5 × trade units/day), ÷ Infrastructure weight |
+| `SEGMENT_TILES` / `CREW` | 12 / 2 workers |
+| Work per tile | dirt 30, improved 50, paved 80 |
+| Materials per tile | improved: 1 timber, 1 stone, 0.5 gold; paved: 3 stone, 1.5 gold |
+| `RESERVE` | 30 timber and 15 stone kept back |
+| Bridges | trigger at traffic 18 or trade 4; up to 4 river tiles; per tile 18 timber, 6 stone, 4 gold, 160 work; cost factor 0.25 |
+
+## Observed behaviour — Phase 10
+
+- **Trade, highmoor** (expedition approved at day 80): both towns build markets and a 35–38-tile route opens on day 104 (about 3.4 days by cart, efficiency 0.84–0.94). Oakwick exports stone, timber and tools; the new town sends back timber, food and firewood. By day 280: 14 trips, 309 units, 378 gold, no losses. In one run the new town took 58 % of its stone over the route, and the panel listed that dependency.
+- **Roads and bridges, 150 days, one settlement:** highmoor 105 footpath / 38 dirt / 4 improved / 9 paved tiles and 2 bridges; advisor-tests 119/37/22/17 and 1; ashford-vale 63/37/22/17 and 1. Treasuries of 550–720 gold from 12 % tax; stability about 95; 230–340 µs/tick.
+- **Tuning history:**
+  - The first buying rule ("wanted" only below target, nothing when the buyer had any surplus) stalled trade after 2–3 trips, because neighbouring towns surplus and lack the same goods. It was replaced by the price-spread rule (`buyableUnits`), which multiplied trips about 5×.
+  - The capital could not place its market at 40+ people; the planner's search radius now grows from 40 people.
+  - The road planner reported "waits for 0 stone" when only gold was short.
+
 ## Change log
+- 2026-12-03 — Phase 10 (economy): `TRADE`, `TAX` and `ROADS` added; `FOOTPATHS.COST_FACTOR` gains improved road (0.55) and paved 0.5 → 0.45; `EXPANSION.COIN_SHARE`; `PLANNING.SEARCH_GROWTH_*`. Policies: Commerce → Trade (available), Industry and Taxation added.
 - 2026-12-03 — Phase 9 (expansion): `EXPANSION` and `MIGRATION` added.
 - 2026-12-03 — Phase 8 (exploration): `EXPLORATION`, `DISCOVERY` and `SUITABILITY` added; Exploration policy (multipliers now over 5 available policies); `AI.EXPLORE_*`, `VISION_RADIUS`, `SCOUT_VISION_RADIUS` and `STARTING_REVEAL_RADIUS` removed.
 - 2026-12-03 — Phase 7 (interface): `CHRONICLE` and `ADVISORS` constants added.

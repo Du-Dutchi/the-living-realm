@@ -57,6 +57,16 @@ export interface SiteContext {
   readonly buildings: readonly Building[];
   /** 1 = reachable on foot from the hall door. */
   readonly reachable: Uint8Array;
+  /** Search radius: a settlement spreads further out as it grows. */
+  readonly radius: number;
+}
+
+/** Tiles from the hall the planner searches: wider as the population grows. */
+export function searchRadius(state: SimulationState, settlementId: number): number {
+  let pop = 0;
+  for (const c of state.citizens) if (c.settlementId === settlementId) pop++;
+  const beyond = Math.max(0, pop - PLANNING.SEARCH_GROWTH_FROM);
+  return PLANNING.SEARCH_RADIUS + Math.min(PLANNING.SEARCH_GROWTH_MAX, Math.floor(beyond / PLANNING.SEARCH_GROWTH_PER));
 }
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -110,13 +120,15 @@ export function createSiteContext(state: SimulationState, analysis: WorldAnalysi
   const settlement = state.settlements.find((s) => s.id === settlementId);
   const hall = state.buildings.find((b) => b.id === settlement?.storageBuildingId);
   if (!settlement || !hall?.access) return null;
+  const radius = searchRadius(state, settlementId);
   return {
     state,
     analysis,
     settlementId,
     hallCentre: buildingCentre(hall),
     buildings: state.buildings,
-    reachable: reachableFrom(state, hall.access, PLANNING.SEARCH_RADIUS + 12),
+    reachable: reachableFrom(state, hall.access, radius + 12),
+    radius,
   };
 }
 
@@ -282,7 +294,7 @@ export function evaluateSite(ctx: SiteContext, type: BuildingType, centre: TileP
 
 /** Best site for a building type, or null if nowhere qualifies. */
 export function chooseSite(ctx: SiteContext, type: BuildingType, rng: Rng): SiteScore | null {
-  const r = PLANNING.SEARCH_RADIUS;
+  const r = ctx.radius;
   const { world } = ctx.state;
   let best: SiteScore | null = null;
   const h = ctx.hallCentre;

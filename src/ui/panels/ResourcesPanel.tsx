@@ -63,11 +63,16 @@ export function ResourcesPanel() {
         {status.goods.map((g) => (
           <Row key={g.good} g={g} />
         ))}
-        <div className="resource resource--locked">
+        <div className="resource">
           <div className="resource__head">
-            <Icon name="lock" />
+            <Icon name="gold" />
             <strong>Gold</strong>
-            <span className="dim">{status.gold.requirement}</span>
+            <span className="resource__stock">{status.gold.treasury}</span>
+            {status.gold.taxes !== null && (
+              <span className="dim small">
+                taxes +{status.gold.taxes} · trade {status.gold.trade ?? 0} · works −{status.gold.works ?? 0}
+              </span>
+            )}
           </div>
         </div>
       </section>

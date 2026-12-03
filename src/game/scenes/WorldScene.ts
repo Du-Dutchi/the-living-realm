@@ -13,7 +13,7 @@ import {
   TILE_SPACING,
   createTilesetCanvas,
   overlayTileIndex,
-  pathTileIndex,
+  roadTileIndex,
   terrainTileIndex,
   tileHash,
 } from '../tiles/tileset';
@@ -78,6 +78,12 @@ export class WorldScene extends Phaser.Scene {
   /** Settlement name labels by settlement id, and markers for expedition sites and the proposed site. */
   private readonly labels = new Map<number, Phaser.GameObjects.Text>();
   private markers: Phaser.GameObjects.Graphics | null = null;
+  /** Merchants' carts (always shown) and the trade-route overlay (X). */
+  private carts: Phaser.GameObjects.Graphics | null = null;
+  private routes: Phaser.GameObjects.Graphics | null = null;
+  private readonly routeLabels = new Map<number, Phaser.GameObjects.Text>();
+  private sinceRoutes = Number.POSITIVE_INFINITY;
+  private routesShown = false;
   private sinceLabels = Number.POSITIVE_INFINITY;
 
   constructor(
@@ -99,6 +105,8 @@ export class WorldScene extends Phaser.Scene {
       .setDepth(25);
     this.createSuitabilityOverlay();
     this.markers = this.add.graphics().setDepth(21);
+    this.carts = this.add.graphics().setDepth(9.5);
+    this.routes = this.add.graphics().setDepth(22);
     this.syncSettlementLabels();
     this.citizens = new CitizenRenderer(this, this.simulation);
     this.citizens.update(null);
@@ -135,6 +143,8 @@ export class WorldScene extends Phaser.Scene {
       this.syncSettlementLabels();
     }
     this.buildings?.update();
+    this.drawCarts();
+    this.updateRouteOverlay(deltaMs);
     this.updateSeasonTint(deltaMs);
     this.citizens?.update(useGameStore.getState().selectedCitizenId);
   }
@@ -158,7 +168,7 @@ export class WorldScene extends Phaser.Scene {
       for (let x = 0; x < world.width; x++) {
         const i = y * world.width + x;
         terrainRow.push(this.terrainIndexAt(i, x, y));
-        pathRow.push(pathTileIndex(roads.level[i] ?? 0, tileHash(x, y) >>> 4));
+        pathRow.push(roadTileIndex(roads.level[i] ?? 0, roads.bridge[i] === 1, tileHash(x, y) >>> 4));
         overlayRow.push(this.overlayIndexAt(i, x, y));
         const fog = this.fogStateAt(i);
         shownFog[i] = fog;
@@ -176,7 +186,8 @@ export class WorldScene extends Phaser.Scene {
     this.shownTerrain = new Uint8Array(world.terrain);
     this.shownResource = new Uint8Array(world.resource);
     this.shownFog = shownFog;
-    this.shownPaths = new Uint8Array(roads.level);
+    this.shownPaths = new Uint8Array(roads.level.length);
+    for (let i = 0; i < roads.level.length; i++) this.shownPaths[i] = shownRoad(roads.level[i] as number, roads.bridge[i] as number);
   }
 
   private fogStateAt(i: number): number {
@@ -246,9 +257,10 @@ export class WorldScene extends Phaser.Scene {
       if (index < 0) this.overlayLayer?.removeTileAt(x, y);
       else this.overlayLayer?.putTileAt(index, x, y);
     }
-    if (roads.level[i] !== shownPaths[i]) {
-      shownPaths[i] = roads.level[i] as number;
-      const index = pathTileIndex(shownPaths[i] as number, tileHash(x, y) >>> 4);
+    const road = shownRoad(roads.level[i] as number, roads.bridge[i] as number);
+    if (road !== shownPaths[i]) {
+      shownPaths[i] = road;
+      const index = roadTileIndex(roads.level[i] as number, roads.bridge[i] === 1, tileHash(x, y) >>> 4);
       if (index < 0) this.pathLayer?.removeTileAt(x, y);
       else this.pathLayer?.putTileAt(index, x, y);
     }
@@ -302,6 +314,111 @@ export class WorldScene extends Phaser.Scene {
     }
     ctx.putImageData(img, 0, 0);
     texture.refresh();
+  }
+
+  // -- Trade ------------------------------------------------------------------
+
+  /** A small cart under every merchant on the road, loaded or empty. */
+  private drawCarts(): void {
+    const g = this.carts;
+    if (!g) return;
+    g.clear();
+    const { citizens, trade } = this.simulation.state;
+    if (trade.shipments.length === 0) return;
+    for (const sh of trade.shipments) {
+      const c = citizens.find((x) => x.id === sh.merchantId);
+      if (!c) continue;
+      const x = c.x * TILE_SIZE;
+      const y = c.y * TILE_SIZE + 3;
+      let load = 0;
+      for (const v of Object.values(sh.cargo)) load += v;
+      g.fillStyle(0x6b4a2b, 1);
+      g.fillRect(x - 6, y - 3, 12, 5);
+      g.lineStyle(1, 0x2a1a0e, 1);
+      g.strokeRect(x - 6, y - 3, 12, 5);
+      if (load > 0) {
+        g.fillStyle(sh.phase === 'outbound' ? 0xe0c070 : 0x9fd08a, 1);
+        g.fillRect(x - 5, y - 6, 10, 3);
+      }
+      g.fillStyle(0x2a1a0e, 1);
+      g.fillCircle(x - 4, y + 3, 2);
+      g.fillCircle(x + 4, y + 3, 2);
+    }
+  }
+
+  /** Trade routes drawn by volume, with the goods carried each way (toggle X). */
+  private updateRouteOverlay(deltaMs: number): void {
+    const g = this.routes;
+    if (!g) return;
+    const on = useGameStore.getState().tradeOverlay;
+    if (!on) {
+      if (this.routesShown) {
+        g.clear();
+        for (const label of this.routeLabels.values()) label.destroy();
+        this.routeLabels.clear();
+        this.routesShown = false;
+        this.sinceRoutes = Number.POSITIVE_INFINITY;
+      }
+      return;
+    }
+    this.sinceRoutes += deltaMs;
+    if (this.routesShown && this.sinceRoutes < 1000) return;
+    this.sinceRoutes = 0;
+    this.routesShown = true;
+    g.clear();
+    const { width } = this.simulation.state.world;
+    const overlay = this.simulation.getRouteOverlay();
+    const seen = new Set<number>();
+    for (const r of overlay) {
+      if (r.tiles.length < 2) continue;
+      seen.add(r.id);
+      const volume = r.dailyAB + r.dailyBA;
+      const thickness = Math.min(9, 2 + volume * 0.8);
+      const colour = !r.open ? 0xd05a4a : volume > 0.05 ? 0xf2c14e : 0xb8b0a0;
+      const alpha = r.open ? 0.85 : 0.7;
+      // Dark casing then the coloured line, so routes read over any terrain.
+      for (const [w, c, a] of [[thickness + 2, 0x1a120a, 0.6], [thickness, colour, alpha]] as const) {
+        g.lineStyle(w, c, a);
+        g.beginPath();
+        for (let k = 0; k < r.tiles.length; k++) {
+          const t = r.tiles[k] as number;
+          const px2 = ((t % width) + 0.5) * TILE_SIZE;
+          const py2 = (Math.floor(t / width) + 0.5) * TILE_SIZE;
+          if (k === 0) g.moveTo(px2, py2);
+          else g.lineTo(px2, py2);
+        }
+        g.strokePath();
+      }
+      const mid = r.tiles[Math.floor(r.tiles.length / 2)] as number;
+      const mx = ((mid % width) + 0.5) * TILE_SIZE;
+      const my = (Math.floor(mid / width) + 0.5) * TILE_SIZE;
+      const goods = (list: readonly string[]): string => (list.length > 0 ? list.slice(0, 3).join(', ') : '—');
+      const text = r.open
+        ? `${r.a.name} → ${r.b.name}: ${goods(r.goodsAB)} (${r.dailyAB.toFixed(1)}/d)\n${r.b.name} → ${r.a.name}: ${goods(r.goodsBA)} (${r.dailyBA.toFixed(1)}/d)\nEfficiency ${Math.round(r.efficiency * 100)}%`
+        : `${r.a.name} ↔ ${r.b.name}: closed${r.reason ? ` (${r.reason})` : ''}`;
+      let label = this.routeLabels.get(r.id);
+      if (!label) {
+        label = this.add
+          .text(mx, my, text, {
+            fontFamily: 'ui-monospace, Consolas, monospace',
+            fontSize: '10px',
+            color: '#f6e7c1',
+            backgroundColor: 'rgba(26,18,10,0.78)',
+            padding: { x: 4, y: 2 },
+          })
+          .setOrigin(0.5, 0.5)
+          .setResolution(2)
+          .setDepth(23);
+        this.routeLabels.set(r.id, label);
+      }
+      if (label.text !== text) label.setText(text);
+      label.setPosition(mx, my);
+    }
+    for (const [id, label] of this.routeLabels) {
+      if (seen.has(id)) continue;
+      label.destroy();
+      this.routeLabels.delete(id);
+    }
   }
 
   /** Eases a whole-map tint towards the season's: spring none, summer warm, autumn amber, winter snow. */
@@ -481,4 +598,9 @@ export class WorldScene extends Phaser.Scene {
 
 function fogTileIndex(fog: number): number {
   return fog === FOG_HIDDEN ? FOG_TILE_INDEX : fog === FOG_MEMORY ? FOG_MEMORY_INDEX : -1;
+}
+
+/** What the path layer shows at a tile: road level, or 8 for a bridge. */
+function shownRoad(level: number, bridge: number): number {
+  return bridge === 1 ? 8 : level;
 }

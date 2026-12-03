@@ -193,7 +193,20 @@ The realm begins knowing only what the founders surveyed: a few dozen tiles arou
 - **Many settlements, one government.** Realm policies apply everywhere; any settlement may set its own value for a policy (a quarry town that puts gathering first, say). The player compares settlements in the Settlements panel and steps between them with [ and ]; every other panel describes the settlement in view.
 - **Specialisation and migration.** What a settlement becomes follows from its land: fertile valleys farm, forest towns fell timber, settlements near outcrops quarry. Households move, on foot, to settlements with clearly better work, housing, food and quality of life, which gradually balances the realm without any micromanagement.
 
-## Current state (Phase 9)
+## A connected economy (Phase 10)
+
+- **Goods are somewhere.** Every unit of food, timber, stone, firewood or tools is either in a settlement's stores or on a cart. Gold is the same: a settlement's treasury, or a merchant's purse. Nothing teleports.
+- **Local prices.** Each settlement knows what it wants to hold of each good. Prices rise as stock falls below that and fall as it piles up, so a quarry town's stone is cheap and a farming village's dear.
+- **Merchants act on their own.** A market town with a cart and a free adult sends the most profitable load to a neighbour, sells it, and brings back something its home lacks. Trade continues until prices differ by no more than the cost of carting. Re-exporting imports, two-way trade in one good, and selling to a town that has plenty are all ruled out.
+- **Fragility.** A settlement that imports a large share of a good depends on the route. Spring floods close fords, carts lose loads at fords, merchants die on the road, and the chronicle warns which settlements will go short.
+- **Roads grow from use.** Footpaths wear in where people walk. Where traffic and trade are heavy, the settlement upgrades them to dirt, improved and paved roads, paid from its own timber, stone and gold. It bridges fords that matter. Better roads mean faster carts, wider markets and busier roads.
+- **The player governs the economy** through policy only: Trade (how readily surpluses are sold), Industry (workshops and crafting), Infrastructure (how soon roads are improved) and Taxation (revenue against happiness). The Economy panel and the trade overlay show what is happening and why.
+
+## Current state (Phase 10)
+
+Everything from Phase 9, plus the regional economy: treasuries and taxes, markets and prices, merchants, carts and trade routes, disruption, road upgrades and bridges, the Trade, Industry and Taxation policies, the Economy panel and the trade overlay.
+
+## Previous state (Phase 9)
 
 Everything from Phase 8, plus expansion: founding requirements, expeditions, independent settlements, per-settlement policy overrides, the Settlements panel, camera navigation between settlements, and migration.
 

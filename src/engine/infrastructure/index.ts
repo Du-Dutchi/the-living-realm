@@ -1,6 +1,5 @@
 /**
- * Infrastructure module: organic footpaths today; dirt roads, paved roads and
- * bridges later.
+ * Infrastructure module: organic footpaths, built roads and bridges.
  *
  * Every step a citizen takes adds traffic to the tile it enters. Traffic
  * decays daily (FOOTPATHS.DAILY_RETENTION). A tile whose traffic stays above
@@ -9,11 +8,12 @@
  *
  * Paths make walking cheaper (FOOTPATHS.COST_FACTOR), so A* prefers them and
  * well-used routes reinforce themselves — desire lines emerge instead of
- * being drawn. Levels above Footpath (dirt road, paved road) are never
- * created by traffic: they are upgrades a future Infrastructure system will
- * build on the same layer (`upgradePath`), and they never fade.
+ * being drawn. Levels above Footpath (dirt, improved and paved roads) are
+ * never created by traffic alone: road gangs build them on the same layer
+ * (roadworks.ts, `upgradePath`), and they never fade. Bridges are a second
+ * layer over river tiles; a bridged ford is crossed dry-shod.
  */
-import { FOOTPATHS, TIME } from '../config/balance';
+import { FOOTPATHS, ROADS, TIME } from '../config/balance';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { TERRAIN_INFO, type Terrain } from '../world/terrain';
 
@@ -21,7 +21,8 @@ export const PathLevel = {
   None: 0,
   Footpath: 1,
   DirtRoad: 2,
-  PavedRoad: 3,
+  ImprovedRoad: 3,
+  PavedRoad: 4,
 } as const;
 export type PathLevel = (typeof PathLevel)[keyof typeof PathLevel];
 
@@ -29,7 +30,8 @@ export const PATH_LEVEL_NAMES: Readonly<Record<PathLevel, string>> = {
   0: 'None',
   1: 'Footpath',
   2: 'Dirt road',
-  3: 'Paved road',
+  3: 'Improved road',
+  4: 'Paved road',
 };
 
 export interface PathNetwork {
@@ -37,10 +39,12 @@ export interface PathNetwork {
   readonly traffic: Float32Array;
   /** PathLevel per tile. */
   readonly level: Uint8Array;
+  /** 1 where a bridge spans a river tile. */
+  readonly bridge: Uint8Array;
 }
 
 export function createPathNetwork(size: number): PathNetwork {
-  return { traffic: new Float32Array(size), level: new Uint8Array(size) };
+  return { traffic: new Float32Array(size), level: new Uint8Array(size), bridge: new Uint8Array(size) };
 }
 
 /** A citizen stepped onto tile `index`. */
@@ -50,10 +54,15 @@ export function recordStep(net: PathNetwork, index: number): void {
 
 /** Movement cost multiplier for the tile (1 = no path). */
 export function pathCostFactor(net: PathNetwork, index: number): number {
+  if (net.bridge[index] === 1) return ROADS.BRIDGE_COST_FACTOR;
   return FOOTPATHS.COST_FACTOR[net.level[index] as PathLevel] ?? 1;
 }
 
-/** Cheapest possible multiplier (for an admissible A* heuristic). */
+/**
+ * Cheapest multiplier on land (for the A* heuristic). A bridge's factor is
+ * lower but applies only to rivers (cost 4), so a bridged tile still costs
+ * more than the cheapest road and the heuristic stays admissible.
+ */
 export const MIN_PATH_COST_FACTOR = Math.min(...FOOTPATHS.COST_FACTOR);
 
 /** Paths only form on open, dry, walkable land outside buildings. */
@@ -112,6 +121,17 @@ export function countPathTiles(net: PathNetwork, min: PathLevel = PathLevel.Foot
   for (const l of net.level) if (l >= min) n++;
   return n;
 }
+
+/** Tiles at each path level (index = level) and bridged tiles. */
+export function roadCensus(net: PathNetwork): { readonly levels: number[]; readonly bridges: number } {
+  const levels = [0, 0, 0, 0, 0];
+  for (const l of net.level) levels[l] = (levels[l] ?? 0) + 1;
+  let bridges = 0;
+  for (const b of net.bridge) if (b === 1) bridges++;
+  return { levels, bridges };
+}
+
+export * from './roadworks';
 
 /**
  * Periodically decays traffic and lets footpaths appear and fade. Cached

@@ -90,14 +90,20 @@ Phases are ordered; scope inside each will be refined as we go.
 - [x] Realm policies with per-settlement overrides; settlements comparison panel; camera navigation between settlements
 - [x] Migration between settlements by employment, housing, food and quality of life
 
-## Phase 10 — Economy and logistics
+## Phase 10 — A connected regional economy ✅ (v0.10.0)
+- [x] Gold per settlement, carried only by merchants; Taxation policy
+- [x] Local supply and demand: targets, prices, surpluses, shortages, production and consumption
+- [x] Markets, merchants, carts and surveyed trade routes; autonomous, profit-driven trade with anti-exploit rules
+- [x] Route disruption (floods, losses at fords) that reaches dependent settlements
+- [x] Dirt, improved and paved roads and bridges, driven by traffic, trade, policy, materials and gold
+- [x] Trade, Industry and Taxation policies; Economy panel; trade overlay
+
+## Phase 10.5 — Logistics depth
 - [ ] Per-building inventories and carting between stores (replace pooled storage)
-- [ ] Infrastructure policy builds dirt and paved roads along footpaths; bridges
-- [ ] Longer production chains (planks, flour, bread); winter fuel
-- [ ] Economy overview and treasury/taxation
+- [ ] Longer production chains (planks, flour, bread)
+- [ ] Trade with more than two goods per trip; caravans along multi-settlement routes
 
 ## Phase 11 — The wider realm
-- [ ] Inter-settlement trade and carting surplus between settlements
 - [ ] Merchants and settlers revealing land on their travels; danger on expeditions
 - [ ] Technology/knowledge
 - [ ] Events: weather, fire, disease, bandits, merchants; security as a need

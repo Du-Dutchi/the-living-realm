@@ -50,14 +50,16 @@ import {
   type DecisionRecord,
   type ScoredOption,
 } from '../citizens/types';
-import { AI, CONSTRUCTION, EXPLORATION, FOOD, FUEL, NEEDS, POPULATION, PRODUCTION, WELLBEING, WORK } from '../config/balance';
+import { AI, CONSTRUCTION, EXPLORATION, FOOD, FUEL, NEEDS, POPULATION, PRODUCTION, TRADE, WELLBEING, WORK } from '../config/balance';
+import { exportPull } from '../trade';
 import { bySeason, dailyFuelNeed } from '../climate';
 import { dailyFoodNeed, stageOf } from '../wellbeing/metrics';
 import { canCraft, nearestStore, pendingMaterialNeeds, settlementCapacity } from '../economy';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { compass } from '../exploration';
+import { PATH_LEVEL_NAMES, roadProject } from '../infrastructure';
 import { labourWeight, policyOf, type LabourCategory } from '../policies';
-import { RESOURCE_FOR_CATEGORY, ResourceType, type GatherCategory } from '../resources';
+import { RESOURCE_FOR_CATEGORY, ResourceType, type GatherCategory, type Good } from '../resources';
 import type { TilePoint } from '../world/WorldMap';
 
 /** An option plus what's needed to start it. */
@@ -141,7 +143,15 @@ function computeDemand(state: SimulationState, category: GatherCategory, settlem
   const settlement = state.settlements.find((s) => s.id === settlementId);
   const stock = settlement?.stockpile[category] ?? 0;
   if (stock >= settlementCapacity(state, settlementId)[category]) return 0;
-  return clamp(1.2 - stock / stockTarget(state, category, settlementId, tick), AI.DEMAND_FLOOR, 1.2);
+  const local = clamp(1.2 - stock / stockTarget(state, category, settlementId, tick), AI.DEMAND_FLOOR, 1.2);
+  return Math.max(local, exportDemand(state, settlementId, category, tick));
+}
+
+/** Work for export: other markets would buy the good at a profit (scaled by the Trade policy). */
+function exportDemand(state: SimulationState, settlementId: number, good: Good, tick: number): number {
+  const pull = exportPull(state, settlementId, good, tick);
+  if (pull <= 0) return 0;
+  return pull * TRADE.EXPORT_DEMAND * Math.min(1.5, labourWeight(policyOf(state, settlementId), 'trade'));
 }
 
 export function thirstScore(thirst: number): number {
@@ -192,15 +202,16 @@ export function nearestWaterPoint(state: SimulationState, analysis: { nearestDri
 
 /** Demand for tools: high when citizens lack them, 0 when stores are full. */
 export function toolDemand(state: SimulationState, settlementId: number, tick = 0): number {
-  return memo(`t:${settlementId}`, tick, () => computeToolDemand(state, settlementId));
+  return memo(`t:${settlementId}`, tick, () => computeToolDemand(state, settlementId, tick));
 }
 
-function computeToolDemand(state: SimulationState, settlementId: number): number {
+function computeToolDemand(state: SimulationState, settlementId: number, tick: number): number {
   const settlement = state.settlements.find((s) => s.id === settlementId);
   const pop = state.citizens.filter((c) => c.settlementId === settlementId).length;
   if (!settlement || pop === 0) return 0;
   if (settlement.stockpile.tools >= settlementCapacity(state, settlementId).tools) return 0;
-  return clamp(1.2 - settlement.stockpile.tools / (pop * PRODUCTION.TOOLS_PER_CITIZEN), AI.DEMAND_FLOOR, 1.2);
+  const local = clamp(1.2 - settlement.stockpile.tools / (pop * PRODUCTION.TOOLS_PER_CITIZEN), AI.DEMAND_FLOOR, 1.2);
+  return Math.max(local, exportDemand(state, settlementId, 'tools', tick));
 }
 
 /** Construction "demand": a project's planner priority (repairs: how worn the building is). */
@@ -504,6 +515,24 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
           verb = `Scout the land to the ${compass(storage, site)} (${Math.round(unknown * 100)}% unknown)`;
           break;
         }
+        case 'roadwork': {
+          const project = roadProject(state, task.projectId);
+          if (!project) continue;
+          const skillLevel = c.skills.building;
+          const tripTiles = octile(here, site);
+          inputs = {
+            ...common,
+            demand: project.kind === 'bridge' ? 0.8 : 0.55,
+            needs: staminaFactor(c, tripTiles, CONSTRUCTION.BUILD_SHIFT_TICKS),
+            skillLevel,
+            tripTiles,
+            amount: 1,
+            yieldPerTrip: 1,
+          };
+          kind = 'roadwork';
+          verb = project.kind === 'bridge' ? 'Build the bridge' : `Lay ${PATH_LEVEL_NAMES[project.level ?? 2].toLowerCase()}`;
+          break;
+        }
         case 'operate': {
           if (!building) continue;
           const production = BUILDING_DEFS[building.type].production;
@@ -598,7 +627,7 @@ function isInterruptible(c: Citizen): boolean {
 /** Runs the decision for one citizen if one is due. Exported for tests. */
 export function thinkFor(c: Citizen, ctx: TickContext): void {
   // Travellers follow the road (citizens/actions.ts stepJourney), not the AI.
-  if (c.journey) return;
+  if (c.journey || c.shipmentId !== null) return;
   let trigger: Trigger | null = null;
   if (!isActive(c.action)) trigger = 'finished';
   else if (needsCriticalAttention(c)) trigger = 'critical';

@@ -6,7 +6,7 @@
  * Every step onto a new tile is recorded as foot traffic (footpaths).
  */
 import { BUILDING_DEFS, BuildingStage, fullyDelivered, outstanding, type Building } from '../buildings';
-import { AI, CLIMATE, CONSTRUCTION, EXPANSION, EXPLORATION, NEEDS, POPULATION, TIME, WELLBEING, WORK } from '../config/balance';
+import { AI, CLIMATE, CONSTRUCTION, EXPANSION, EXPLORATION, NEEDS, POPULATION, TIME, TRADE, WELLBEING, WORK } from '../config/balance';
 import { chronicle } from '../chronicle';
 import { completeJourney, contributeHallWork } from '../expansion';
 import { bySeason } from '../climate';
@@ -16,7 +16,8 @@ import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { canCraft, farmYield, nearestStore, settlementCapacity, toolSpeed } from '../economy';
 import { EXPEDITION_MAX_TICKS, nextSurveyPoint, returnFromExpedition } from '../exploration';
 import { TERRAIN_INFO, Terrain } from '../world/terrain';
-import { pathCostFactor, recordStep } from '../infrastructure';
+import { contributeRoadWork, pathCostFactor, recordStep, roadProject } from '../infrastructure';
+import { arriveAtMarket, completeShipment, fordMishap, marketDoor, routeOpen, shipmentOf, turnBack } from '../trade';
 import type { LabourCategory } from '../policies';
 import { ALL_GOODS, RESOURCE_FOR_CATEGORY, type GatherCategory, type Good } from '../resources';
 import { consumeGoods, depositGoods, recordUse, takeGoods } from '../settlements';
@@ -107,7 +108,7 @@ export function abandonAction(c: Citizen, state: SimulationState): void {
 export function beginAction(c: Citizen, plan: ActionPlan, ctx: TickContext): boolean {
   const { state, tick } = ctx;
   const wasActive = isActive(c.action);
-  const usesTask = plan.kind === 'work' || plan.kind === 'haul' || plan.kind === 'build' || plan.kind === 'operate';
+  const usesTask = plan.kind === 'work' || plan.kind === 'haul' || plan.kind === 'build' || plan.kind === 'operate' || plan.kind === 'roadwork';
   const sameTask = usesTask && plan.taskId === c.action.taskId;
   if (!sameTask) abandonAction(c, state);
   if (wasActive && !sameTask && c.action.kind !== plan.kind) c.stats.switches++;
@@ -126,7 +127,8 @@ export function beginAction(c: Citizen, plan: ActionPlan, ctx: TickContext): boo
   switch (plan.kind) {
     case 'work':
     case 'build':
-    case 'operate': {
+    case 'operate':
+    case 'roadwork': {
       const task = getTask(state.board, plan.taskId ?? null);
       if (!task || !claimTask(state.board, task.id, c.id)) return false;
       c.action = { ...base, taskId: task.id, buildingId: task.buildingId, phase: 'to_target', targetX: task.x, targetY: task.y };
@@ -230,6 +232,7 @@ function moveTowardTarget(c: Citizen, ctx: TickContext): MoveResult {
   let budget = c.speed * ctx.dtSeconds * bySeason(CLIMATE.SEASON_MOVE, ctx.tick) * lifeSpeed(c);
   if (c.energy <= NEEDS.CRITICAL_ENERGY) budget *= NEEDS.EXHAUSTED_SPEED;
   if (c.inventory.amount > 0) budget *= NEEDS.CARRYING_SPEED;
+  if (c.shipmentId !== null) budget *= TRADE.CART_SPEED;
 
   while (budget > 0 && path.index < path.tiles.length) {
     const tile = path.tiles[path.index] as number;
@@ -359,6 +362,10 @@ export function stepAction(c: Citizen, ctx: TickContext): void {
     stepJourney(c, ctx);
     return;
   }
+  if (c.shipmentId !== null) {
+    stepTrade(c, ctx);
+    return;
+  }
   expeditionUpkeep(c, ctx);
   if (c.expedition?.camping && a.kind === 'explore') return; // resting in camp
 
@@ -390,6 +397,9 @@ export function stepAction(c: Citizen, ctx: TickContext): void {
           return;
         case 'operate':
           operateTick(c, ctx);
+          return;
+        case 'roadwork':
+          roadworkTick(c, ctx);
           return;
         case 'forage_eat':
           practise(c, 'food');
@@ -510,6 +520,17 @@ function onArrive(c: Citizen, ctx: TickContext): void {
       const job = site?.construction;
       if (!site || !job || !fullyDelivered(job)) {
         releaseTask(state.board, a.taskId, c.id);
+        a.taskId = null;
+        finish(c);
+        return;
+      }
+      startPhase(c, 'working', Activity.Constructing);
+      return;
+    }
+    case 'roadwork': {
+      const task = getTask(state.board, a.taskId);
+      if (task?.kind !== 'roadwork' || !roadProject(state, task.projectId)) {
+        removeTask(state.board, a.taskId);
         a.taskId = null;
         finish(c);
         return;
@@ -936,6 +957,135 @@ function buildTick(c: Citizen, ctx: TickContext): void {
     if (a.category) c.occupation = OCCUPATION_FOR_CATEGORY[a.category];
     finish(c);
   }
+}
+
+/** One tick with a road gang or on a bridge. */
+function roadworkTick(c: Citizen, ctx: TickContext): void {
+  const { state, tick } = ctx;
+  const a = c.action;
+  const task = getTask(state.board, a.taskId);
+  if (task?.kind !== 'roadwork') {
+    a.taskId = null;
+    finish(c);
+    return;
+  }
+  practise(c, a.category, CONSTRUCTION.BUILD_SKILL_GAIN_PER_TICK);
+  const rate = CONSTRUCTION.BUILD_RATE * (0.6 + 0.8 * c.skills.building) * toolSpeed(state, c.settlementId);
+  c.stats.built += rate;
+  if (!contributeRoadWork(state, ctx.services, task.projectId, rate, tick)) {
+    removeTask(state.board, a.taskId);
+    a.taskId = null;
+    if (a.category) c.occupation = OCCUPATION_FOR_CATEGORY[a.category];
+    finish(c);
+    return;
+  }
+  if (a.phaseTicks >= CONSTRUCTION.BUILD_SHIFT_TICKS) {
+    releaseTask(state.board, a.taskId, c.id);
+    a.taskId = null;
+    if (a.category) c.occupation = OCCUPATION_FOR_CATEGORY[a.category];
+    finish(c);
+  }
+}
+
+/**
+ * One tick on the road with a trade cart: eat from the provisions, drink at
+ * rivers or from the waterskin, camp when worn out, drive on; at the buyer's
+ * market sell (and perhaps buy), then drive home and unload. Fords may cost
+ * part of the load; a closed route or a way that cannot be found turns an
+ * outbound cart back.
+ */
+function stepTrade(c: Citizen, ctx: TickContext): void {
+  const { state, tick } = ctx;
+  const sh = shipmentOf(state, c.shipmentId);
+  if (!sh) {
+    c.shipmentId = null;
+    c.path = null;
+    finish(c);
+    return;
+  }
+  if (c.hunger >= EXPLORATION.RATION_HUNGER && sh.provisions >= 1) {
+    sh.provisions--;
+    c.hunger = Math.max(0, c.hunger - NEEDS.FOOD_SATIATION);
+    c.stats.mealsEaten++;
+  }
+  if (c.thirst >= EXPLORATION.FIELD_DRINK_THIRST) {
+    if (besideFreshWater(state, c)) {
+      c.thirst = 0;
+      sh.water = EXPANSION.WATER_PER_COLONIST;
+    } else if (sh.water > 0) {
+      sh.water--;
+      c.thirst = Math.max(0, c.thirst - 60);
+    }
+  }
+  if (sh.camping) {
+    c.energy = Math.min(100, c.energy + NEEDS.ENERGY_REST_PER_TICK * WELLBEING.ROUGH_SLEEP_REST);
+    if (c.energy >= EXPLORATION.CAMP_UNTIL) {
+      sh.camping = false;
+      c.activity = Activity.Walking;
+    }
+    return;
+  }
+  if (c.energy <= EXPLORATION.CAMP_ENERGY) {
+    sh.camping = true;
+    c.activity = Activity.Resting;
+    return;
+  }
+
+  const route = state.trade.routes.find((r) => r.id === sh.routeId);
+  const tooLong = tick - sh.startedTick > TRADE.MAX_TRIP_DAYS * TIME.TICKS_PER_DAY;
+  if (sh.phase === 'outbound' && (!route || !routeOpen(route, tick) || tooLong)) {
+    turnBack(sh, !route ? 'the route is gone' : tooLong ? 'too long on the road' : (route.closedReason ?? 'the road is closed'));
+    headHome(c, sh.homeId, ctx, `Turn the cart back to ${state.settlements.find((s) => s.id === sh.homeId)?.name ?? 'home'}`);
+    return;
+  }
+
+  const result = moveTowardTarget(c, ctx);
+  // Fords: injuries, and part of the load swept away (bridges are safe).
+  const here = tileOf(c);
+  const i = here.y * state.world.width + here.x;
+  if (i !== sh.lastTile) {
+    sh.lastTile = i;
+    if (state.world.terrain[i] === Terrain.River && state.roads.bridge[i] !== 1) {
+      if (ctx.rng.next() < EXPANSION.FORD_INJURY_CHANCE) c.health = Math.max(0, c.health - EXPANSION.INJURY);
+      const lost = fordMishap(state, sh, ctx.rng.next());
+      if (lost >= 5) {
+        chronicle(state, tick, {
+          category: 'trade',
+          severity: 'warning',
+          title: 'Goods lost at a ford',
+          detail: `${c.name} lost ${lost} units of cargo to the river on the way ${sh.phase === 'outbound' ? 'to' : 'home from'} ${state.settlements.find((s) => s.id === sh.destId)?.name ?? 'market'}. A bridge would keep carts dry.`,
+          location: here,
+        });
+      }
+    }
+  }
+  if (result === 'moving' || result === 'waiting') return;
+  if (sh.phase === 'outbound') {
+    if (result === 'unreachable') {
+      turnBack(sh, 'no way through');
+      headHome(c, sh.homeId, ctx, 'Turn the cart back home');
+      return;
+    }
+    const label = arriveAtMarket(state, sh, tick);
+    headHome(c, sh.homeId, ctx, label);
+    return;
+  }
+  // Home (or as near as the way allows, or too long on the road).
+  if (result === 'arrived' || result === 'unreachable' || tooLong) {
+    completeShipment(state, sh, tick);
+    c.shipmentId = null;
+    c.path = null;
+    c.occupation = 'merchant';
+    c.stats.trips++;
+    finish(c);
+  }
+}
+
+function headHome(c: Citizen, homeId: number, ctx: TickContext, label: string): void {
+  const door = marketDoor(ctx.state, homeId) ?? tileOf(c);
+  c.path = null;
+  c.action = { ...c.action, phase: 'to_target', targetX: door.x, targetY: door.y, label };
+  c.activity = Activity.Walking;
 }
 
 /** One tick at a farm or workshop. */

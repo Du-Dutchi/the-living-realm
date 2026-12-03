@@ -1,4 +1,4 @@
-import { POLICY_PRESETS, WORKFORCE_BUCKET_LABELS, type GovernanceReport, type Workforce, type WorkforceBucket } from '../../engine';
+import { POLICY_PRESETS, TAX, WORKFORCE_BUCKET_LABELS, type GovernanceReport, type Workforce, type WorkforceBucket } from '../../engine';
 import { useEffect, useRef, useState } from 'react';
 import { useGameSession } from '../../app/GameSession';
 import { useGameStore, viewedSettlement } from '../../state/gameStore';
@@ -7,7 +7,9 @@ export const BUCKET_COLOURS: Readonly<Record<WorkforceBucket, string>> = {
   food_production: '#c0394a',
   resource_gathering: '#a8733a',
   housing_construction: '#d4a645',
-  commerce: '#3a6ea8',
+  trade: '#3a6ea8',
+  industry: '#b0603a',
+  taxation: '#c9a227',
   defence: '#7d7d92',
   infrastructure: '#5f8a3a',
   exploration: '#8a5ac0',
@@ -19,7 +21,8 @@ export const BUCKET_ORDER: readonly WorkforceBucket[] = [
   'food_production',
   'resource_gathering',
   'housing_construction',
-  'commerce',
+  'trade',
+  'industry',
   'defence',
   'infrastructure',
   'exploration',
@@ -187,7 +190,11 @@ export function GovernmentPanel() {
                   <span className="policy__inherited dim small">inherited</span>
                 )
               )}
-              {p.available ? (
+              {p.available && p.kind === 'rate' ? (
+                <span className="policy__share" title="Tax rate on each day's production">
+                  {Math.round((valueOf(p) / 100) * TAX.MAX_RATE * 100)}% tax
+                </span>
+              ) : p.available ? (
                 <span className="policy__share" title="Normalised relative priority">
                   {Math.round(p.share * 100)}%
                 </span>
@@ -211,7 +218,7 @@ export function GovernmentPanel() {
               />
               <span className="policy__value">{valueOf(p)}</span>
             </div>
-            {p.available && (
+            {p.available && p.kind !== 'rate' && (
               <div className="policy__sharebar" aria-hidden="true">
                 <span style={{ width: `${p.share * 100}%` }} />
               </div>
@@ -223,7 +230,12 @@ export function GovernmentPanel() {
               <p className="policy__consequences">
                 <span>▲ {p.whenHigh}</span>
                 <span>▼ {p.whenLow}</span>
-                {Math.abs(p.effective - p.target) > 0.01 && (
+                {Math.abs(p.effective - p.target) > 0.01 && p.kind === 'rate' && (
+                  <span className="policy__easing">
+                    Rate {Math.round((p.effective / 2) * TAX.MAX_RATE * 100)}% → {Math.round((p.target / 2) * TAX.MAX_RATE * 100)}%
+                  </span>
+                )}
+                {Math.abs(p.effective - p.target) > 0.01 && p.kind !== 'rate' && (
                   <span className="policy__easing">
                     AI weight ×{p.effective.toFixed(2)} → ×{p.target.toFixed(2)}
                   </span>

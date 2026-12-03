@@ -64,6 +64,7 @@ export const Occupation = {
   Builder: 'builder',
   Farmer: 'farmer',
   Craftsman: 'craftsman',
+  Merchant: 'merchant',
 } as const;
 export type Occupation = (typeof Occupation)[keyof typeof Occupation];
 
@@ -76,6 +77,7 @@ export const OCCUPATION_LABELS: Readonly<Record<Occupation, string>> = {
   builder: 'Builder',
   farmer: 'Farmer',
   craftsman: 'Craftsman',
+  merchant: 'Merchant',
 };
 
 export const OCCUPATION_FOR_CATEGORY: Readonly<Record<LabourCategory, Occupation>> = {
@@ -88,6 +90,7 @@ export const OCCUPATION_FOR_CATEGORY: Readonly<Record<LabourCategory, Occupation
   infrastructure: Occupation.Builder,
   farming: Occupation.Farmer,
   crafting: Occupation.Craftsman,
+  trade: Occupation.Merchant,
 };
 
 /** 0..1 proficiency. Improves slowly with practice. */
@@ -119,6 +122,8 @@ export const SKILL_FOR_LABOUR: Readonly<Record<LabourCategory, keyof Skills>> = 
   infrastructure: 'building',
   farming: 'farming',
   crafting: 'crafting',
+  /** Merchants know the roads as scouts do. */
+  trade: 'scouting',
 };
 
 export interface Inventory {
@@ -148,6 +153,8 @@ export type ActionKind =
   | 'rest'
   | 'explore'
   | 'journey'
+  | 'trade'
+  | 'roadwork'
   | 'idle';
 
 /**
@@ -311,6 +318,8 @@ export interface Citizen {
   expedition: Expedition | null;
   /** Travelling to found or join another settlement. */
   journey: Journey | null;
+  /** The trade shipment this citizen is carting, as its merchant (see trade/). */
+  shipmentId: number | null;
 
   /** Base walking speed, tiles per second. */
   readonly speed: number;

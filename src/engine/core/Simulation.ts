@@ -36,7 +36,27 @@ import {
 } from '../exploration';
 import { chronicle } from '../chronicle';
 import { TileChangeLog } from './changes';
-import { FootpathSystem, PATH_LEVEL_NAMES, createPathNetwork, type PathLevel } from '../infrastructure';
+import {
+  FootpathSystem,
+  PATH_LEVEL_NAMES,
+  RoadWorksSystem,
+  createPathNetwork,
+  createRoadWorksState,
+  describeRoadWorks,
+  roadCensus,
+  type PathLevel,
+  type RoadWorksView,
+} from '../infrastructure';
+import {
+  TradeSystem,
+  createTradeState,
+  disruptRoute,
+  getRouteOverlay,
+  getTradeReport,
+  tradeFlowByTile,
+  type RouteOverlay,
+  type TradeReport,
+} from '../trade';
 import { PathService, createWorldGrid } from '../pathfinding';
 import { SettlementPlannerSystem, createPlanningState } from '../planning';
 import { buildDevelopmentReport, buildingStatusText, type DevelopmentReport } from '../planning/report';
@@ -201,6 +221,8 @@ export class Simulation {
       changes: new TileChangeLog(),
       planning: createPlanningState(),
       expansion: createExpansionState(),
+      trade: createTradeState(),
+      roadworks: createRoadWorksState(),
       mapRevision: 0,
       nextEntityId: 1,
     };
@@ -272,6 +294,7 @@ export class Simulation {
       new NeedsSystem(),
       new SettlementPlannerSystem(),
       new ConstructionSystem(),
+      new RoadWorksSystem(tradeFlowByTile),
       new ProductionSystem(),
       new TaskPlannerSystem(),
       new CitizenAISystem(),
@@ -281,6 +304,7 @@ export class Simulation {
       new ClimateSystem(),
       new PopulationSystem(),
       new ExpansionSystem(),
+      new TradeSystem(abandonAction),
       new LedgerSystem(),
       new MetricsSystem((state, id) => waterCapacity(state, id, this.services.analysis)),
       new ChronicleSystem(),
@@ -484,7 +508,7 @@ export class Simulation {
     return {
       ...info,
       building: b ? { id: b.id, name: BUILDING_DEFS[b.type].name, status: buildingStatusText(b) } : null,
-      path: level > 0 ? PATH_LEVEL_NAMES[level] : null,
+      path: this.state.roads.bridge[i] === 1 ? 'Bridge' : level > 0 ? PATH_LEVEL_NAMES[level] : null,
       // Foot traffic is live activity: only known while the tile is in sight.
       traffic: visibility === 'visible' ? Math.round((this.state.roads.traffic[i] as number) * 10) / 10 : 0,
       visibility,
@@ -635,6 +659,28 @@ export class Simulation {
   getGovernanceReport(settlementId?: number): GovernanceReport {
     // Projection only reads state, but evaluateOptions takes a tick context.
     return buildGovernanceReport(this.context(this.clock.tick), this.exploredFraction(), this.settlementFor(settlementId)?.id);
+  }
+
+  /** Markets, prices, routes, shipments and books for one settlement. */
+  getTradeReport(settlementId?: number): TradeReport {
+    const s = this.settlementFor(settlementId);
+    return getTradeReport(this.state, s?.id ?? 0, this.clock.tick);
+  }
+
+  /** Every known trade route, for the map overlay. */
+  getRouteOverlay(): RouteOverlay[] {
+    return getRouteOverlay(this.state, this.clock.tick);
+  }
+
+  /** Road and bridge projects underway or waiting for one settlement, and the realm's road census. */
+  getRoadWorks(settlementId?: number): RoadWorksView & { readonly census: { readonly levels: number[]; readonly bridges: number } } {
+    const s = this.settlementFor(settlementId);
+    return { ...describeRoadWorks(this.state, s?.id ?? 0), census: roadCensus(this.state.roads) };
+  }
+
+  /** Closes a trade route for some days (testing and scenario hook: a washed-out ford, a blocked pass). */
+  disruptTradeRoute(routeId: number, days: number, reason = 'the way is blocked'): boolean {
+    return disruptRoute(this.state, routeId, days, reason, this.clock.tick);
   }
 
   /** Inspector view of a citizen, or null if they no longer exist. */

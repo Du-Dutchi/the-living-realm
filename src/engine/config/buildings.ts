@@ -21,6 +21,7 @@ export const BuildingType = {
   Well: 'well',
   Granary: 'granary',
   Workshop: 'workshop',
+  Market: 'market',
 } as const;
 export type BuildingType = (typeof BuildingType)[keyof typeof BuildingType];
 export const ALL_BUILDING_TYPES = Object.values(BuildingType) as readonly BuildingType[];
@@ -301,11 +302,33 @@ export const BUILDING_DEFS: Readonly<Record<BuildingType, BuildingDef>> = {
     water: 0,
     production: { kind: 'craft', inputs: { wood: 3, stone: 1 }, output: 'tools', amount: 2, workTicks: 120 },
     terrain: { allowed: [...OPEN_GROUND], minSuitability: 50 },
-    policy: PolicyId.ResourceGathering,
+    policy: PolicyId.Industry,
     affinity: [BuildingType.Warehouse, BuildingType.CommunalHall],
     avoid: [],
     plannable: true,
     maintenance: { wood: 3, stone: 1 },
+  },
+  [BuildingType.Market]: {
+    type: BuildingType.Market,
+    name: 'Market',
+    description: 'Stalls, a weighing beam and a cart shed: where merchants load, sell and set out for other settlements.',
+    width: 3,
+    height: 2,
+    cost: { wood: 30, stone: 10 },
+    buildWork: 260,
+    builders: 3,
+    labour: 'construction',
+    workers: 0,
+    storage: {},
+    housing: 0,
+    water: 0,
+    production: null,
+    terrain: { allowed: [...OPEN_GROUND, Terrain.Hills], minSuitability: 35 },
+    policy: PolicyId.Trade,
+    affinity: [BuildingType.CommunalHall, BuildingType.Warehouse, BuildingType.Granary],
+    avoid: [BuildingType.Quarry],
+    plannable: true,
+    maintenance: { wood: 3 },
   },
 };
 

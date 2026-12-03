@@ -787,3 +787,33 @@ body,
   color: #e0a070;
 }
 
+/* Economy panel: market table and trade routes */
+.econ-table td,
+.econ-table th {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.econ-table td:first-child,
+.econ-table th:first-child {
+  text-align: left;
+}
+
+.econ--surplus td:first-child {
+  color: #7fc46a;
+}
+
+.econ--shortage,
+.econ--shortage td:first-child {
+  color: var(--danger);
+}
+
+.econ--depends {
+  color: #e8b64a;
+}
+
+.section__subtitle {
+  margin: 8px 0 2px;
+  font-size: 12px;
+  color: var(--ink-dim);
+}
