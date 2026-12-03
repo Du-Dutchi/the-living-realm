@@ -17,7 +17,8 @@ const LOOKAHEAD_S = 0.25;
 const SCHEDULE_MS = 60;
 const EVENT_MS = 100;
 /** Gain at full volume per ambient bed (kept low: ambience sits under the music). */
-const BED_GAIN = { river: 0.22, wind: 0.16, rain: 0.2, market: 0.1 } as const;
+// Rain was halved (0.2 → 0.1): it drowned out the rest of the soundscape.
+const BED_GAIN = { river: 0.22, wind: 0.16, rain: 0.1, market: 0.1 } as const;
 
 type Bed = keyof typeof BED_GAIN;
 

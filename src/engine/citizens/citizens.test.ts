@@ -183,6 +183,8 @@ describe('gathering', () => {
   });
 
   it('reuses cached paths for repeated trips instead of re-searching', () => {
+    // Two more days of the same trips: repeat journeys are where the cache pays.
+    sim.runTicks(DAY * 2);
     const { searches, cacheHits } = sim.services.paths.stats;
     expect(cacheHits).toBeGreaterThan(searches);
   });

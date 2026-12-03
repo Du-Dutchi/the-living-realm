@@ -202,9 +202,9 @@ export class BuildingRenderer {
   }
 
   /** Texture for a type in a style (and crop stage), painted the first time it is needed. */
-  private texture(type: BuildingType, tier: ArchitectureTier, crop?: CropStage): string {
-    const key = buildingTextureKey(type, tier, crop);
-    if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, createBuildingCanvas(type, tier, crop ?? 'green'));
+  private texture(type: BuildingType, tier: ArchitectureTier, crop?: CropStage, variant = 0): string {
+    const key = buildingTextureKey(type, tier, crop, variant);
+    if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, createBuildingCanvas(type, tier, crop ?? 'green', variant));
     return key;
   }
 
@@ -250,7 +250,7 @@ export class BuildingRenderer {
         if (this.iso) {
           sprite.image.setTexture(this.isoTexture(b, tier, crop));
           this.anchor(sprite.image);
-        } else sprite.image.setTexture(this.texture(b.type, tier, farm ? crop : undefined));
+        } else sprite.image.setTexture(this.texture(b.type, tier, farm ? crop : undefined, variantFor(b.type, b.id)));
         this.redraw(b, sprite);
         sprite.wantImage = sprite.image.visible;
         sprite.wantSkeleton = sprite.skeleton.visible;

@@ -75,15 +75,16 @@ describe('expeditions', () => {
   it('reserves supplies, sends willing households, raises a hall and develops on its own', () => {
     const sim = ready();
     const home = sim.state.settlements[0]!;
-    const before = { food: home.stockpile.food, wood: home.stockpile.wood, pop: sim.state.citizens.filter((c) => c.settlementId === home.id).length };
+    const carried = (g: string): number => sim.state.citizens.reduce((n, c) => n + (c.inventory.good === g ? c.inventory.amount : 0), 0);
+    const before = { food: home.stockpile.food, wood: home.stockpile.wood, pop: sim.state.citizens.filter((c) => c.settlementId === home.id).length, carriedFood: carried('food'), carriedWood: carried('wood') };
     const { evaluation, settlementId } = sim.approveExpansion(SITE.x, SITE.y);
     expect(evaluation.ok).toBe(true);
     expect(settlementId).not.toBeNull();
     const colony = sim.state.settlements.find((s) => s.id === settlementId)!;
     expect(colony.status).toBe('expedition');
     // Supplies leave the home stores (less anything the settlers were carrying, which they hand in).
-    expect(home.stockpile.food).toBeLessThan(before.food - EXPANSION.SUPPLIES.food + 20);
-    expect(home.stockpile.wood).toBeLessThan(before.wood - EXPANSION.SUPPLIES.wood + 20);
+    expect(home.stockpile.food).toBeLessThan(before.food - EXPANSION.SUPPLIES.food + before.carriedFood + 1);
+    expect(home.stockpile.wood).toBeLessThan(before.wood - EXPANSION.SUPPLIES.wood + before.carriedWood + 1);
     expect(colony.stockpile.food).toBeCloseTo(EXPANSION.SUPPLIES.food, 0);
     const settlers = sim.state.citizens.filter((c) => c.settlementId === colony.id);
     expect(settlers.length).toBeGreaterThanOrEqual(EXPANSION.MIN_COLONISTS);

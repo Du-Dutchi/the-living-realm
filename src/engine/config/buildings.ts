@@ -165,7 +165,8 @@ export const BUILDING_DEFS: Readonly<Record<BuildingType, BuildingDef>> = {
     housing: 0,
     water: 0,
     production: { kind: 'farm', workTicks: 90, yield: 7 },
-    terrain: { allowed: [Terrain.FertileSoil, Terrain.Grassland], minSuitability: 0, minFertility: 0.45 },
+    // Ordinary grassland will do (its poorer soil yields about a fifth less); only the poorest is refused.
+    terrain: { allowed: [Terrain.FertileSoil, Terrain.Grassland], minSuitability: 0, minFertility: 0.3 },
     policy: PolicyId.FoodProduction,
     affinity: [BuildingType.Farm, BuildingType.Granary, BuildingType.CommunalHall],
     avoid: [BuildingType.Quarry],

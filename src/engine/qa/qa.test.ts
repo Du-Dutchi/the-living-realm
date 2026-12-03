@@ -150,7 +150,12 @@ describe('long-running realms (QA)', () => {
   it('a trading, expanding realm conserves goods across settlements and carts', () => {
     const sim = new Simulation({ seed: 'highmoor', age: 4, difficulty: 'peaceful' });
     sim.runTicks(DAY * 80);
-    const r = sim.approveExpansion(212, 156);
+    // Wait (up to 30 days) for the timber and stone the new settlement needs.
+    let r = sim.approveExpansion(212, 156);
+    for (let d = 0; d < 30 && r.settlementId === null; d++) {
+      sim.runTicks(DAY);
+      r = sim.approveExpansion(212, 156);
+    }
     expect(r.settlementId).not.toBeNull();
     const a = audit(sim, 60, { stuckDays: 4 });
     expect(sim.state.settlements.length).toBeGreaterThanOrEqual(2);

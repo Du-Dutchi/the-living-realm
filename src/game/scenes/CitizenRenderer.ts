@@ -8,7 +8,7 @@ import { renderStats } from '../renderStats';
 import type { DeepReadonly, WorldView } from '../view/WorldView';
 import { CITIZEN_H, CITIZEN_W, FRAME_ORDER, createCitizenSheets, frameName } from '../tiles/citizens';
 import { ICON_SIZE, createActivityIconsCanvas } from '../tiles/tileset';
-import { HAIRS, POSE_ANIMATION, SKINS, TUNICS, appearanceOf, isIndoors, poseFor, poseFrame, type Pose } from '../visual/rules';
+import { HAIRS, POSE_ANIMATION, SKINS, TUNICS, appearanceOf, fieldSpot, isIndoors, poseFor, poseFrame, type Pose } from '../visual/rules';
 
 const GOOD_COLOURS: Record<string, number> = { food: 0xc0394a, wood: 0x8a5a2a, stone: 0xb5b0a8, firewood: 0x9a6a34, tools: 0x6e6660 };
 /** Activity bubbles appear at this zoom and closer (and always for the observed citizen). */
@@ -130,7 +130,17 @@ export class CitizenRenderer {
 
   /** Interpolated world-pixel position of a citizen (their tile-space point, projected). */
   positionOf(c: DeepReadonly<Citizen>, alpha: number): { x: number; y: number } {
-    return this.projection.tileToWorld(c.prevX + (c.x - c.prevX) * alpha, c.prevY + (c.y - c.prevY) * alpha);
+    const t = this.tilePointOf(c, alpha);
+    return this.projection.tileToWorld(t.x, t.y);
+  }
+
+  /** Where a citizen is drawn in tile space: a farmer at work is out among the crops rather than at the field's door. */
+  private tilePointOf(c: DeepReadonly<Citizen>, alpha: number, aheadMs = 0): { x: number; y: number } {
+    const x = c.prevX + (c.x - c.prevX) * alpha;
+    const y = c.prevY + (c.y - c.prevY) * alpha;
+    if (c.activity !== 'farming' || c.action.phase !== 'working' || c.action.buildingId === null) return { x, y };
+    const farm = this.simulation.state.buildings.find((b) => b.id === c.action.buildingId);
+    return farm && farm.type === 'farm' ? fieldSpot(farm, c.id, this.scene.time.now + aheadMs) : { x, y };
   }
 
   update(selectedId: number | null): void {
@@ -201,7 +211,7 @@ export class CitizenRenderer {
     body.setVisible(true);
     hair.setVisible(true);
     const { x, y } = this.positionOf(c, alpha);
-    const dx = c.x - c.prevX;
+    const dx = c.activity === 'farming' && c.action.phase === 'working' ? this.tilePointOf(c, alpha, 400).x - this.tilePointOf(c, alpha).x : c.x - c.prevX;
     if (Math.abs(dx) > 1e-4) sprite.left = dx < 0;
     const frame = frameName(pose, poseFrame(pose, now, sprite.phase));
     const scale = c.age < 16 ? 0.75 : 1;
@@ -226,8 +236,7 @@ export class CitizenRenderer {
     detail: 'full' | 'simple',
     showIcon: boolean,
   ): void {
-    const tx = c.prevX + (c.x - c.prevX) * alpha;
-    const ty = c.prevY + (c.y - c.prevY) * alpha;
+    const { x: tx, y: ty } = this.tilePointOf(c, alpha);
     // Stride by the ground actually covered (a jump of 2+ tiles is a teleport, not a step).
     const step = Math.hypot(tx - sprite.lastTx, ty - sprite.lastTy);
     if (step < 2) sprite.walked += step;
@@ -235,7 +244,11 @@ export class CitizenRenderer {
     sprite.lastTy = ty;
     // Face the way they walk; at work, face the work's tile when it is beside them.
     if (moving) sprite.facing = facingOf(c.x - c.prevX, c.y - c.prevY);
-    else if (c.action.targetX >= 0 && c.action.phase === 'working') {
+    else if (c.activity === 'farming' && c.action.phase === 'working') {
+      // Working along the row: face the way the hoe is moving.
+      const ahead = this.tilePointOf(c, alpha, 400);
+      if (Math.abs(ahead.x - tx) > 1e-3) sprite.facing = facingOf(ahead.x - tx, 0);
+    } else if (c.action.targetX >= 0 && c.action.phase === 'working') {
       const fx = c.action.targetX + 0.5 - tx;
       const fy = c.action.targetY + 0.5 - ty;
       if (fx * fx + fy * fy > 0.12) sprite.facing = facingOf(fx, fy);

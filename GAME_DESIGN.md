@@ -156,7 +156,9 @@ The player never places buildings. The settlement plans and builds for itself, s
 
 Each need gets an urgency, and the planner ranks them by urgency × the weight of the policy behind that building. Needs count buildings already planned or under way, so a shortage is never answered twice. The Housing & construction policy sets how many projects run at once (none if it is ignored).
 
-**Sites grow organically.** Homes gather around the hall and wells, granaries beside the farms, and camps at the forest edge, while quarries keep away from homes. Buildings leave lanes between them (fields may touch), avoid flood-prone riverbanks and steep hills, and keep their doors reachable. Scoring is continuous and slightly jittered, so no two villages look the same and none sit on a grid.
+**Sites grow organically.** Homes gather around the hall and wells, granaries beside the farms, and camps at the forest edge, while quarries keep away from homes. Buildings leave lanes between them (fields may touch), avoid flood-prone riverbanks and steep hills, and keep their doors reachable. Scoring is continuous and slightly jittered, so no two villages look the same. **Symmetry is prized:** a site that lines up with its neighbours' edges or centre lines, or mirrors a building of the same kind across the hall, scores as highly as rich resources, so villages grow in tidy rows and balanced pairs rather than on a rigid grid.
+
+**Farms and fields.** Farms prefer fertile soil but will take ordinary grassland, whose poorer soil yields about a fifth less. Fields that share an edge work as one group: four together share ploughs, hedges and hands and each yields 10 % more, while every farm beyond four crowds the land and costs each 8 %. A path or a free tile between fields (or touching only at a corner) keeps farms independent. The planner builds groups of up to four. Farmers at work walk the furrows of their own field instead of standing at the gate.
 
 **Building is physical.**
 - A project starts only once the settlement can reserve its whole bill of materials.

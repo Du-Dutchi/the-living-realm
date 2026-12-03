@@ -159,6 +159,23 @@ export function isIndoors(c: Pick<PoseInput, 'activity' | 'phase'>, moving: bool
   return INDOOR_PHASES.has(c.phase) || (c.phase === 'working' && INDOOR_WORK.has(c.activity));
 }
 
+/** Tiles a second a farmer works along a row. */
+export const FIELD_WORK_SPEED = 0.12;
+
+/**
+ * Where a farmer at work is drawn: out on the field, working slowly up and
+ * down a row (each farmer their own row), clear of the barn and hut. The
+ * simulation keeps them at the field's door; this is presentation only.
+ */
+export function fieldSpot(farm: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }, id: number, timeMs: number): { x: number; y: number } {
+  const frac = (v: number): number => v - Math.floor(v);
+  const span = Math.max(0.5, farm.width - 1.6);
+  const t = frac((timeMs / 1000) * (FIELD_WORK_SPEED / (2 * span)) + frac(id * 0.37)) * 2;
+  const u = t < 1 ? t : 2 - t;
+  const row = 1.1 + frac(id * 0.618) * Math.max(0, farm.height - 2.2);
+  return { x: farm.x + 0.8 + u * span, y: farm.y + row };
+}
+
 /** Frame of a pose's animation at a time; `phase` (0..1) staggers people so they don't move in lockstep. */
 export function poseFrame(pose: Pose, timeMs: number, phase: number): number {
   const a = POSE_ANIMATION[pose];

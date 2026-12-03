@@ -14,16 +14,22 @@
  *   space           free land around the footprint (room to grow, no choke points)
  *   risk            flooding next to rivers and lakes, building on hills
  *   infrastructure  footpaths near the door; wells within reach of houses
+ *   symmetry        footprint edges or centre lines in line with nearby buildings,
+ *                   and a twin of the same type mirrored across the hall
  *   accessibility   (hard) the door tile must be reachable from the hall
  *
- * Because scores are continuous, sites aren't aligned to a grid, spacing is
- * irregular and related buildings gather into natural clusters. A small
- * random term breaks near-ties differently from game to game.
+ * Symmetry carries real weight, so settlements grow in orderly rows and
+ * mirrored pairs about the hall, while related buildings still gather into
+ * clusters. Farms join field to field in groups of up to four (a fifth would
+ * crowd the land, so it keeps a tile's gap). A small random term breaks
+ * near-ties differently from game to game.
  */
 import {
   BUILDING_DEFS,
   accessCandidates,
   buildingCentre,
+  edgesTouch,
+  farmGroup,
   footprintOrigin,
   type Building,
   type BuildingType,
@@ -36,7 +42,7 @@ import { RESOURCE_FOR_CATEGORY, ResourceType } from '../resources';
 import { TERRAIN_INFO, Terrain } from '../world/terrain';
 import type { TilePoint } from '../world/WorldMap';
 
-export type SiteFactors = Record<'terrain' | 'resources' | 'cluster' | 'distance' | 'space' | 'risk' | 'infrastructure', number>;
+export type SiteFactors = Record<'terrain' | 'resources' | 'cluster' | 'distance' | 'space' | 'risk' | 'infrastructure' | 'symmetry', number>;
 
 export interface SiteScore {
   readonly centre: TilePoint;
@@ -208,6 +214,19 @@ export function evaluateSite(ctx: SiteContext, type: BuildingType, centre: TileP
     if (def.avoid.includes(b.type) && gap < 6) avoidPenalty = Math.max(avoidPenalty, 1 - gap / 6);
   }
 
+  // Farms: fields touching edge to edge form a group; never let one grow past the best size.
+  let farmGroupSize = 0;
+  if (type === 'farm') {
+    const farms = ctx.buildings.filter((b) => b.type === 'farm' && b.settlementId === ctx.settlementId);
+    const touching = farms.filter((b) => edgesTouch(rect, b));
+    if (touching.length > 0) {
+      const joined = new Set(touching);
+      for (const t of touching) for (const g of farmGroup(farms, t)) joined.add(g);
+      farmGroupSize = joined.size + 1;
+      if (farmGroupSize > PLANNING.FARM_GROUP_MAX) return null;
+    } else farmGroupSize = 1;
+  }
+
   // Door: first walkable, free, reachable tile around the footprint not inside another plan.
   let access: TilePoint | null = null;
   for (const c of accessCandidates(rect)) {
@@ -263,12 +282,16 @@ export function evaluateSite(ctx: SiteContext, type: BuildingType, centre: TileP
   // Don't bulldoze desire lines that are already in use.
   infrastructure -= 0.5 * (onPath / area);
 
-  const cluster =
+  let cluster =
     def.affinity.length === 0
       ? 0.5
       : Number.isFinite(nearestAffinity)
         ? Math.exp(-Math.max(0, nearestAffinity - 1) / PLANNING.CLUSTER_FALLOFF)
         : 0.1;
+  // A farm that completes or grows a group (field to field) is the best neighbour of all.
+  if (farmGroupSize > 1) cluster = farmGroupSize === PLANNING.FARM_GROUP_MAX ? 1 : Math.max(cluster, 0.9);
+
+  const symmetry = symmetryOf(ctx, type, rect, centre);
 
   const factors: SiteFactors = {
     terrain: def.production?.kind === 'farm' ? clamp01(fertility / 0.8) : suitability / area / 100,
@@ -278,6 +301,7 @@ export function evaluateSite(ctx: SiteContext, type: BuildingType, centre: TileP
     space: ringTiles === 0 ? 1 : ringFree / ringTiles,
     risk: clamp01(1 - floodRisk - 0.3 * (hills / area)),
     infrastructure: clamp01(infrastructure),
+    symmetry,
   };
   const w = PLANNING.SITE_WEIGHTS;
   const score =
@@ -288,8 +312,39 @@ export function evaluateSite(ctx: SiteContext, type: BuildingType, centre: TileP
     w.space * factors.space +
     w.risk * factors.risk +
     w.infrastructure * factors.infrastructure +
+    w.symmetry * factors.symmetry +
     jitter;
   return { centre, origin, access, score, factors };
+}
+
+/**
+ * How orderly a footprint would sit (0–1):
+ * - alignment: its edges or centre lines in line with a nearby building's,
+ *   on one axis (half) or both (full);
+ * - mirroring: a building of the same type at its mirror image across the
+ *   hall's centre lines.
+ */
+export function symmetryOf(ctx: SiteContext, type: BuildingType, rect: { x: number; y: number; width: number; height: number }, centre: TilePoint): number {
+  let align = 0;
+  let mirror = 0;
+  const h = ctx.hallCentre;
+  const cx2 = 2 * rect.x + rect.width;
+  const cy2 = 2 * rect.y + rect.height;
+  for (const b of ctx.buildings) {
+    if (b.settlementId !== ctx.settlementId) continue;
+    const bc = buildingCentre(b);
+    if (octile(bc, centre) > PLANNING.SYMMETRY_RADIUS) continue;
+    const ax = rect.x === b.x || rect.x + rect.width === b.x + b.width || cx2 === 2 * b.x + b.width ? 1 : 0;
+    const ay = rect.y === b.y || rect.y + rect.height === b.y + b.height || cy2 === 2 * b.y + b.height ? 1 : 0;
+    align = Math.max(align, (ax + ay) / 2);
+    if (b.type === type) {
+      const mx = 2 * h.x - centre.x;
+      const my = 2 * h.y - centre.y;
+      const near = (x: number, y: number): boolean => Math.abs(bc.x - x) <= 1 && Math.abs(bc.y - y) <= 1;
+      if (near(mx, centre.y) || near(centre.x, my) || near(mx, my)) mirror = 1;
+    }
+  }
+  return clamp01(0.65 * align + 0.35 * mirror);
 }
 
 /** Best site for a building type, or null if nowhere qualifies. */

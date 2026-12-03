@@ -312,7 +312,13 @@ export const PLANNING = {
     space: 0.1,
     risk: 0.05,
     infrastructure: 0.1,
+    /** Orderly rows and mirrored pairs (`symmetryOf`): weighted as heavily as resources, so layouts stay tidy. */
+    symmetry: 0.25,
   },
+  /** Buildings within this many tiles count for alignment and mirroring. */
+  SYMMETRY_RADIUS: 16,
+  /** Most farms the planner joins field to field (matches PRODUCTION.FARM_GROUP_SIZE). */
+  FARM_GROUP_MAX: 4,
   /** Tiles over which the cluster (affinity) bonus fades. */
   CLUSTER_FALLOFF: 6,
   /** Distance (tiles) to the hall at which the distance score halves. */
@@ -364,6 +370,17 @@ export const PRODUCTION = {
   FARM_SEASON: [0.8, 1.2, 1.4, 0.25],
   /** Farm yield = def.yield × (FERTILITY_BASE + average footprint fertility). */
   FARM_FERTILITY_BASE: 0.5,
+  /**
+   * Farms whose fields touch edge to edge form a group. A group of exactly
+   * FARM_GROUP_SIZE shares ploughs, hedges and labour: each farm yields
+   * FARM_GROUP_BONUS more. Every farm beyond that crowds the land: each yields
+   * FARM_CROWDING_PENALTY less per extra farm, down to FARM_CROWDING_FLOOR.
+   * A path or a free tile between fields keeps farms apart.
+   */
+  FARM_GROUP_SIZE: 4,
+  FARM_GROUP_BONUS: 0.1,
+  FARM_CROWDING_PENALTY: 0.08,
+  FARM_CROWDING_FLOOR: 0.6,
   /** Work speed bonus at full tool coverage (one tool per citizen). */
   TOOL_SPEED_BONUS: 0.25,
   /** Fraction of tools worn out per day. */

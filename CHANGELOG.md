@@ -4,6 +4,20 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Farms, fields and orderly villages
+- **Farmers work their fields:** a farmer at work walks the furrows of their own field, row by row and facing along the row, in both views, instead of standing at the gate.
+- **Varied homes and farms in the classic view:** houses come in three designs and farms in two (grain strips or vegetable beds), picked per building. Night glows follow each design's own windows and chimney. The dimetric view already had these variants.
+- **Farms on ordinary land:** farms may now be built on grassland as well as fertile soil, with a small yield penalty from the poorer soil (about a fifth less). Only the poorest ground is refused.
+- **Farm groups:** fields that share an edge form a group.
+  - Exactly four together: each yields 10 % more.
+  - More than four: each yields 8 % less per extra farm (down to 60 %).
+  - A path, a free tile or a corner contact between fields keeps farms apart.
+
+  The planner builds groups of up to four.
+- **Symmetry first:** the planner now prizes sites that line up with neighbouring buildings or mirror one of the same kind across the hall, weighted as heavily as resources.
+- **Quieter rain:** the rain ambience is half as loud.
+- **Determinism:** this changes the simulation, so digests move. The tick-1700 digest for greenvale is now `1700:3288951862:577ae737` (was `1700:1666778331:f63c83c5`).
+
 ### Wildlife, hunting and indoor life
 - **Wild animals roam the land:**
   - herds of **deer** in the forests and open grass;

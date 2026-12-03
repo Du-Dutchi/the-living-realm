@@ -15,7 +15,7 @@
  */
 import { hazardEffects } from '../hazards/effects';
 import { modifiers } from '../progress';
-import { BUILDING_DEFS, BuildingStage, acceptsGood, isOperational, storageCapacity, sumOver, type Building } from '../buildings';
+import { BUILDING_DEFS, BuildingStage, BuildingType, acceptsGood, farmGroup, isOperational, storageCapacity, sumOver, type Building } from '../buildings';
 import { HOUSING, PRODUCTION, TIME } from '../config/balance';
 import { tickToCalendar } from '../core/calendar';
 import type { SimSystem, SimulationState, TickContext, WorldAnalysis } from '../core/types';
@@ -288,6 +288,19 @@ export function footprintFertility(state: Pick<SimulationState, 'world'>, b: Pic
   return sum / (b.width * b.height);
 }
 
+/** Yield multiplier for a group of `size` farms worked field to field. */
+export function farmGroupFactor(size: number): number {
+  if (size === PRODUCTION.FARM_GROUP_SIZE) return 1 + PRODUCTION.FARM_GROUP_BONUS;
+  if (size > PRODUCTION.FARM_GROUP_SIZE) return Math.max(PRODUCTION.FARM_CROWDING_FLOOR, 1 - PRODUCTION.FARM_CROWDING_PENALTY * (size - PRODUCTION.FARM_GROUP_SIZE));
+  return 1;
+}
+
+/** How many farms this farm's group has (finished ones; fields still being laid out don't count yet). */
+export function farmGroupSize(state: SimulationState, farm: Building): number {
+  const farms = state.buildings.filter((b) => b.type === BuildingType.Farm && (b.stage === BuildingStage.Operating || b.stage === BuildingStage.Complete));
+  return 1 + farmGroup(farms, farm).length;
+}
+
 /** Food one farm shift yields right now. */
 export function farmYield(state: SimulationState, farm: Building, tick: number): number {
   const production = BUILDING_DEFS[farm.type].production;
@@ -295,7 +308,8 @@ export function farmYield(state: SimulationState, farm: Building, tick: number):
   const season = PRODUCTION.FARM_SEASON[tickToCalendar(tick).seasonIndex] ?? 1;
   const known = 1 + modifiers(state).farmYield;
   const hazard = hazardEffects(state, farm.settlementId).farmYield;
-  return Math.max(hazard < 1 ? 0 : 1, Math.round(production.yield * (PRODUCTION.FARM_FERTILITY_BASE + footprintFertility(state, farm)) * season * known * hazard));
+  const group = farmGroupFactor(farmGroupSize(state, farm));
+  return Math.max(hazard < 1 ? 0 : 1, Math.round(production.yield * (PRODUCTION.FARM_FERTILITY_BASE + footprintFertility(state, farm)) * group * season * known * hazard));
 }
 
 /** Can a workshop start a batch (inputs available and unreserved)? */

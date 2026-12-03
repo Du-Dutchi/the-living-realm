@@ -186,8 +186,11 @@ describe('emergency measures', () => {
     sim.runTicks(DAY * 6);
     const s = capital(sim);
     expect(sim.enactEmergency(s.id, 'disaster_recovery').ok).toBe(true);
-    s.stockpile.wood = 0;
-    sim.runTicks(DAY);
+    // No timber all day (woodcutters would otherwise refill the store before the upkeep falls due).
+    for (let t = 0; t < DAY; t++) {
+      s.stockpile.wood = 0;
+      sim.runTicks(1);
+    }
     expect(sim.state.hazards.emergencies.some((o) => o.id === 'disaster_recovery')).toBe(false);
     expect(sim.state.chronicle.entries.some((x) => x.title.startsWith('Disaster recovery ended') && x.detail.includes('could no longer pay'))).toBe(true);
 

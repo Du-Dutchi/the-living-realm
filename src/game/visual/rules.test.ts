@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cropStage, DUSK_TINT, isIndoors, lightingAt, NIGHT_DARKNESS, NIGHT_TINT, POSE_ANIMATION, POSES, poseFor, poseFrame, tierForBuilding, visualWeather } from './rules';
+import { cropStage, DUSK_TINT, fieldSpot, isIndoors, lightingAt, NIGHT_DARKNESS, NIGHT_TINT, POSE_ANIMATION, POSES, poseFor, poseFrame, tierForBuilding, visualWeather } from './rules';
 
 describe('daylight', () => {
   it('is bright at noon and dark at midnight, with amber twilight', () => {
@@ -124,5 +124,20 @@ describe('indoors and hunting', () => {
     expect(POSES).toContain('hunt');
     expect(poseFor({ activity: 'hunting', phase: 'working', carrying: false, sick: false }, false)).toBe('hunt');
     expect(poseFor({ activity: 'hunting', phase: 'to_target', carrying: false, sick: false }, true)).toBe('walk');
+  });
+});
+
+describe('farmers on the fields', () => {
+  it('works along a row inside the field, clear of the barn corner', () => {
+    const farm = { x: 10, y: 20, width: 4, height: 3 };
+    for (let t = 0; t < 120_000; t += 1_700) {
+      const p = fieldSpot(farm, 7, t);
+      expect(p.x).toBeGreaterThanOrEqual(10.8);
+      expect(p.x).toBeLessThanOrEqual(13.2);
+      expect(p.y).toBeGreaterThanOrEqual(21.1);
+      expect(p.y).toBeLessThanOrEqual(21.9);
+    }
+    // Moves slowly: under a quarter tile a second.
+    expect(Math.abs(fieldSpot(farm, 7, 1000).x - fieldSpot(farm, 7, 0).x)).toBeLessThan(0.25);
   });
 });

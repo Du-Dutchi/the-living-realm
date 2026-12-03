@@ -55,7 +55,12 @@ describe('regional trade', () => {
     // Markets and coin need the Commercial Age's technologies: start in the Kingdom Age.
     sim = new Simulation({ seed: 'highmoor', age: 4, difficulty: 'peaceful' });
     sim.runTicks(80 * DAY);
-    const r = sim.approveExpansion(212, 156);
+    // Wait (up to 30 days) for the timber and stone the new settlement needs.
+    let r = sim.approveExpansion(212, 156);
+    for (let d = 0; d < 30 && r.settlementId === null; d++) {
+      sim.runTicks(DAY);
+      r = sim.approveExpansion(212, 156);
+    }
     expect(r.settlementId).not.toBeNull();
     for (let d = 0; d < 80 && !sim.state.trade.routes.some((x) => x.tiles.length > 0); d++) sim.runTicks(DAY);
     // Let carts already on the road finish so each test starts clean.
@@ -77,6 +82,8 @@ describe('regional trade', () => {
     sim.state.trade.shipments.length = 0;
     home.stockpile.stone = 600;
     away.stockpile.stone = 0;
+    // The buyer is well stocked with everything else, so stone is the obvious trade.
+    for (const g of ['tools', 'wood', 'food'] as const) away.stockpile[g] = Math.max(away.stockpile[g], 400);
     away.treasury = 500;
     home.carts = Math.max(home.carts, 1);
     refresh();

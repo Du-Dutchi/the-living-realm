@@ -224,7 +224,7 @@ Values for unavailable policies are stored and take effect when those systems sh
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Communal hall | 3×3 | 60 wood, 20 stone | 900 | 4 | 0 | food 200, wood 150, stone 150, tools 40, firewood 100 | 12 | 0 | — | open ground, suit ≥ 60 | 6 wood, 2 stone |
 | House | 2×2 | 20 wood, 4 stone | 240 | 2 | 0 | — | 4 | 0 | — | open ground/hills, suit ≥ 40 | 3 wood |
-| Farm | 4×3 | 12 wood | 160 | 2 | 2 | — | 0 | 0 | 7 food/shift × (0.5 + fertility) × season, 90-tick shift | fertile/grass, avg fertility ≥ 0.45 | 2 wood |
+| Farm | 4×3 | 12 wood | 160 | 2 | 2 | — | 0 | 0 | 7 food/shift × (0.5 + fertility) × season × group, 90-tick shift | fertile/grass, avg fertility ≥ 0.3 | 2 wood |
 | Lumber camp | 2×2 | 15 wood | 150 | 2 | 3 | wood 60 | 0 | 0 | gather base, radius 10, ×1.25 yield (storage also firewood 40) | ≥ 800 timber within 8 | 2 wood |
 | Stone quarry | 2×2 | 18 wood, 4 stone | 180 | 2 | 3 | stone 60 | 0 | 0 | gather base, radius 10, ×1.25 yield | ≥ 300 stone within 8 | 2 wood |
 | Warehouse | 3×2 | 30 wood, 10 stone | 300 | 3 | 0 | wood 250, stone 250, tools 80, firewood 200 | 0 | 0 | — | open ground, suit ≥ 50 | 4 wood |
@@ -244,13 +244,19 @@ Labour is in work points: a builder of building skill 0.5 adds 1 per tick (0.6×
 | Project limit | round(1 + 1 × construction weight), 1–4; 0 at weight ≤ 0.02 | even split → 2 |
 | `SITE_SPACING` | 1 | free tiles between buildings (fields may touch) |
 | `SITE_JITTER` | 0.03 | random term in site scores |
-| `SITE_WEIGHTS` | terrain 0.15, resources 0.25, cluster 0.2, distance 0.15, space 0.1, risk 0.05, infrastructure 0.1 | |
+| `SITE_WEIGHTS` | terrain 0.15, resources 0.25, cluster 0.2, distance 0.15, space 0.1, risk 0.05, infrastructure 0.1, symmetry 0.25 | |
+| `SYMMETRY_RADIUS` | 16 tiles | buildings this close count for alignment and mirroring |
+| `FARM_GROUP_MAX` | 4 | the planner never joins a farm to a group that would exceed this |
 | `CLUSTER_FALLOFF` / `DISTANCE_HALF` | 6 / 10 tiles | |
 | `FARM_FEEDS` | 5 citizens per farm | farms also wanted when stores are below 60 % of the season's target |
 | `GATHER_BASE_MIN_POP` | 8 | camps/quarries: 1 + ⌊pop/20⌋ max |
 | `STORAGE_PRESSURE` | 0.7 | fill (incl. pending needs) that triggers storage |
 | `SPARE_HOUSES` | 1 | empty houses kept for newcomers and new couples |
 | `WELL_REACH` | 12 tiles | homes farther from a well or riverbank create a well need |
+
+**Symmetry** (`symmetryOf`, 0–1) = 0.65 × alignment + 0.35 × mirror. Alignment: the site shares an edge or centre line with a building of the same settlement within `SYMMETRY_RADIUS` (one axis 0.5, both axes 1). Mirror: a building of the same type stands within 1 tile of the site's mirror image across the hall's centre lines.
+
+**Farm groups in planning:** a farm site whose fields would join a group of more than `FARM_GROUP_MAX` is rejected. Touching other farms scores cluster ≥ 0.9, or 1 when it completes a group of exactly 4.
 
 Need urgencies:
 - **House:** 0.5 + 0.7 × (unhoused share); 0.25 for spare beds.
@@ -280,6 +286,8 @@ Need urgencies:
 | Constant | Value |
 |---|---|
 | `PRODUCTION.FARM_SEASON` | spring 0.8, summer 1.2, autumn 1.4, winter 0.25 |
+| `PRODUCTION.FARM_GROUP_SIZE` / `FARM_GROUP_BONUS` | 4 / +10 %: farms joined field to field (sharing an edge) in a group of exactly 4 each yield 10 % more |
+| `PRODUCTION.FARM_CROWDING_PENALTY` / `FARM_CROWDING_FLOOR` | −8 % per farm beyond 4 in a group, down to × 0.6. A corner contact, a free tile or a path between fields means no effect |
 | `PRODUCTION.TOOL_SPEED_BONUS` | +25 % at one tool per citizen |
 | `PRODUCTION.TOOL_WEAR_PER_DAY` | 3 % |
 | `HOUSING.HOUSE_HAPPINESS` | +6 happiness target in a house |
@@ -812,6 +820,7 @@ Simulation cost per tick, measured with `npm run perf` (Node; budget 100 ms at 1
 A save is about 270 KB compressed and takes about 55 ms to build; a load takes about 250 ms.
 
 ## Change log
+- 2026-12-04 — Farms and layout: farms allowed on ordinary grassland (`minFertility` 0.45 → 0.3; poorer soil yields about a fifth less through the fertility term). `PRODUCTION.FARM_GROUP_SIZE`, `FARM_GROUP_BONUS`, `FARM_CROWDING_PENALTY`, `FARM_CROWDING_FLOOR` added. `PLANNING.SITE_WEIGHTS.symmetry` 0.25, `SYMMETRY_RADIUS` and `FARM_GROUP_MAX` added. Rain ambience gain 0.2 → 0.1 (audio only).
 - 2026-12-04 — Wildlife and hunting: `WILDLIFE` and `HUNTING` added. Tuning: the hunt score first matched foraging (× 1.1) and lost to every food task that had waited, so it was given full urgency and a meat factor. Flee distances fell from 3–6 to 2.5–3.5 because animals fled before anyone could see them (citizens see 4 tiles). Bird meat went from 2 to 4. Starting herds may appear from 11 tiles of the hall, down from 14.
 - 2026-12-03 — Phase 14 (optimisation): `NEEDS.MOOD_UPDATE_TICKS` = 5 (happiness and shelter targets are recomputed every 5 ticks per citizen, moving 5 ticks' drift at once; steps no longer overshoot the target).
 - 2026-12-03 — Phase 13 (presentation): presentation constants above (renderer only); no simulation constants changed.

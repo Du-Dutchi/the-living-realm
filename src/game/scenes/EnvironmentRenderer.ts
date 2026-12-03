@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
 import { BUILDING_DEFS, BuildingType, Terrain, tickToCalendar, type Building } from '../../engine';
 import type { LightAnchors } from '../art/iso/buildings';
+import { variantFor } from '../art/registry';
 import { AUTUMN_LEAVES } from '../palette';
 import type { Projection } from '../projection';
 import type { DeepReadonly, WorldView } from '../view/WorldView';
-import { CHIMNEYS, PARTICLE_FRAMES, WINDOWS, createCampfireSheet, createGlowCanvas, createParticleSheet } from '../tiles/buildings';
+import { PARTICLE_FRAMES, createCampfireSheet, lightAnchorsOf, createGlowCanvas, createParticleSheet } from '../tiles/buildings';
 import { lightingAt, visualWeather, type Lighting, type VisualWeather } from '../visual/rules';
 
 /** How often (ms) the lists of chimneys, windows and fires are rebuilt. */
@@ -220,8 +221,9 @@ export class EnvironmentRenderer {
         continue;
       }
       const { x: ox, y: oy } = this.projection.tileToWorld(b.x, b.y);
-      for (const [cx, cy] of CHIMNEYS[b.type] ?? []) this.chimneys.push({ x: ox + cx, y: oy + cy });
-      for (const [wx, wy] of WINDOWS[b.type] ?? []) this.windows.push({ x: ox + wx, y: oy + wy });
+      const anchors = lightAnchorsOf(b.type, variantFor(b.type, b.id));
+      for (const [cx, cy] of anchors.chimneys) this.chimneys.push({ x: ox + cx, y: oy + cy });
+      for (const [wx, wy] of anchors.windows) this.windows.push({ x: ox + wx, y: oy + wy });
     }
     for (const s of settlements) {
       const hall = buildings.find((b) => b.id === s.storageBuildingId);

@@ -59,7 +59,46 @@ function paintHall(ctx: Ctx, S: number): void {
   px(ctx, '#4a3a2a', 22, 3, 4, 4);
 }
 
-function paintHouse(ctx: Ctx): void {
+/** Three cottages: gabled with two windows; a low cottage with a lean-to and log pile; a hipped cottage with a vegetable garden. */
+function paintHouse(ctx: Ctx, variant = 0): void {
+  if (variant === 1) {
+    px(ctx, '#8f7a50', 1, 25, 30, 6); // yard
+    px(ctx, SHADOW, 5, 16, 26, 13);
+    timberWalls(ctx, 3, 16, 19, 12, 6);
+    thatchRoof(ctx, 1, 6, 23, 10);
+    px(ctx, '#6e6660', 5, 2, 3, 5); // chimney on the left
+    door(ctx, 13, 21);
+    window_(ctx, 6, 19);
+    // Lean-to of planks on the right, logs stacked against it.
+    px(ctx, '#7a5230', 22, 19, 8, 9);
+    for (let y = 20; y < 28; y += 2) px(ctx, '#5e3e22', 22, y, 8, 1);
+    px(ctx, '#5a3a22', 21, 17, 10, 2);
+    for (const [lx, ly] of [[23, 26], [26, 26], [24.5, 24]] as const) {
+      px(ctx, '#8a5a2a', Math.round(lx), ly, 3, 2);
+      px(ctx, '#d8b878', Math.round(lx), ly, 1, 1);
+    }
+    return;
+  }
+  if (variant === 2) {
+    px(ctx, '#8f7a50', 1, 25, 20, 6); // yard
+    // Garden: a fenced plot of greens.
+    px(ctx, '#6b4f2c', 22, 15, 9, 15);
+    for (let y = 17; y < 29; y += 3) for (let x = 23; x < 30; x += 3) px(ctx, (x + y) % 2 ? '#4e7a2e' : '#6a9a3a', x, y, 2, 2);
+    for (let y = 14; y < 31; y += 3) px(ctx, '#8a5a2a', 31, y, 1, 2);
+    px(ctx, '#8a5a2a', 22, 30, 10, 1);
+    px(ctx, SHADOW, 4, 14, 19, 14);
+    timberWalls(ctx, 3, 14, 18, 13, 6);
+    // Hipped roof: inset at both ends.
+    for (let row = 0; row < 11; row++) {
+      const inset = Math.max(1, Math.round(((10 - row) / 11) * 7));
+      px(ctx, row % 3 === 0 ? THATCH_DARK : THATCH, 1 + inset, 3 + row, 22 - inset * 2, 1);
+    }
+    px(ctx, '#8a6420', 1, 14, 22, 1);
+    door(ctx, 10, 20);
+    window_(ctx, 5, 18);
+    window_(ctx, 16, 18);
+    return;
+  }
   px(ctx, '#8f7a50', 2, 24, 28, 7); // yard
   px(ctx, SHADOW, 5, 14, 24, 16);
   timberWalls(ctx, 4, 14, 24, 14);
@@ -71,7 +110,38 @@ function paintHouse(ctx: Ctx): void {
 }
 
 /** Fields through the year: furrows, sprouts, green rows, gold, stubble with stooks, or snow. */
-function paintFarm(ctx: Ctx, w: number, h: number, stage: CropStage = 'green'): void {
+/** Vegetable beds: square plots of cabbages and leeks between grass paths, the hut on the right. */
+function paintVegetableFarm(ctx: Ctx, w: number, h: number, stage: CropStage): void {
+  const snow = stage === 'snow';
+  px(ctx, snow ? '#e6ecf0' : '#7a8a46', 0, 0, w, h);
+  const leaf = stage === 'sprouts' ? '#8fd06a' : stage === 'golden' ? '#9ab83a' : stage === 'stubble' ? '#8a7a4a' : '#4e8a2e';
+  for (let by = 2; by < h - 14; by += 11) {
+    for (let bx = 2; bx < w - 2; bx += 12) {
+      px(ctx, snow ? '#d8e0e4' : stage === 'bare' ? '#5e4428' : '#6b4f2c', bx, by, 10, 9);
+      if (snow || stage === 'bare' || stage === 'ploughed') continue;
+      for (let y = by + 1; y < by + 8; y += 3) {
+        for (let x = bx + 1; x < bx + 9; x += 3) {
+          px(ctx, leaf, x, y, 2, 2);
+          if (stage === 'green' || stage === 'golden') px(ctx, '#9ad06a', x, y, 1, 1);
+        }
+      }
+    }
+  }
+  px(ctx, SHADOW, w - 17, h - 13, 16, 12);
+  timberWalls(ctx, w - 16, h - 10, 14, 9, 4);
+  thatchRoof(ctx, w - 17, h - 16, 16, 6);
+  if (snow) px(ctx, '#f2f6f8', w - 15, h - 16, 12, 1);
+  door(ctx, w - 11, h - 7, 6);
+  for (let x = 1; x < w - 20; x += 4) px(ctx, '#8a5a2a', x, h - 3, 1, 3);
+  px(ctx, '#8a5a2a', 1, h - 2, w - 21, 1);
+}
+
+/** Fields through the year: furrows, sprouts, green rows, gold, stubble with stooks, or snow. Variant 1: vegetable beds. */
+function paintFarm(ctx: Ctx, w: number, h: number, stage: CropStage = 'green', variant = 0): void {
+  if (variant === 1) {
+    paintVegetableFarm(ctx, w, h, stage);
+    return;
+  }
   const snow = stage === 'snow';
   px(ctx, snow ? '#e6ecf0' : stage === 'bare' ? '#5e4428' : '#6b4f2c', 0, 0, w, h);
   for (let y = 1; y < h - 12; y += 4) {
@@ -270,7 +340,7 @@ function paintScriptorium(ctx: Ctx): void {
 }
 
 /** Paints the finished building for a type, in an age's style (and, for farms, a crop stage). */
-export function createBuildingCanvas(type: BuildingType, tier: ArchitectureTier = 0, crop: CropStage = 'green'): HTMLCanvasElement {
+export function createBuildingCanvas(type: BuildingType, tier: ArchitectureTier = 0, crop: CropStage = 'green', variant = 0): HTMLCanvasElement {
   const def = BUILDING_DEFS[type];
   const w = def.width * TILE_SIZE;
   const h = def.height * TILE_SIZE;
@@ -285,10 +355,10 @@ export function createBuildingCanvas(type: BuildingType, tier: ArchitectureTier 
       paintHall(ctx, w);
       break;
     case BuildingType.House:
-      paintHouse(ctx);
+      paintHouse(ctx, variant);
       break;
     case BuildingType.Farm:
-      paintFarm(ctx, w, h, crop);
+      paintFarm(ctx, w, h, crop, variant);
       break;
     case BuildingType.LumberCamp:
       paintLumberCamp(ctx);
@@ -319,8 +389,8 @@ export function createBuildingCanvas(type: BuildingType, tier: ArchitectureTier 
   return canvas;
 }
 
-export const buildingTextureKey = (type: BuildingType, tier: ArchitectureTier = 0, crop?: CropStage): string =>
-  `building-${type}-t${tier}${crop ? `-${crop}` : ''}`;
+export const buildingTextureKey = (type: BuildingType, tier: ArchitectureTier = 0, crop?: CropStage, variant = 0): string =>
+  `building-${type}-t${tier}${crop ? `-${crop}` : ''}${variant > 0 ? `-v${variant}` : ''}`;
 
 /**
  * Architecture by age: the same buildings, rebuilt in the materials of
@@ -421,6 +491,13 @@ export const WINDOWS: Readonly<Partial<Record<BuildingType, ReadonlyArray<readon
   [BuildingType.Scriptorium]: [[8, 16], [20, 16]],
   [BuildingType.Farm]: [],
 };
+
+/** Chimneys and windows of a building's look (cottage variants differ). */
+export function lightAnchorsOf(type: BuildingType, variant: number): { chimneys: ReadonlyArray<readonly [number, number]>; windows: ReadonlyArray<readonly [number, number]> } {
+  if (type === BuildingType.House && variant === 1) return { chimneys: [[6, 1]], windows: [[7, 20]] };
+  if (type === BuildingType.House && variant === 2) return { chimneys: [], windows: [[6, 19], [17, 19]] };
+  return { chimneys: CHIMNEYS[type] ?? [], windows: WINDOWS[type] ?? [] };
+}
 
 // ── Effect sprites ───────────────────────────────────────────────────────
 

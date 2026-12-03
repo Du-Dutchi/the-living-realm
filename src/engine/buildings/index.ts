@@ -97,6 +97,37 @@ export function buildingCentre(b: Pick<Building, 'x' | 'y' | 'width' | 'height'>
   return { x: b.x + Math.floor(b.width / 2), y: b.y + Math.floor(b.height / 2) };
 }
 
+type Rect = Pick<Building, 'x' | 'y' | 'width' | 'height'>;
+
+/** Do two footprints share an edge (not just a corner)? */
+export function edgesTouch(a: Rect, b: Rect): boolean {
+  const overlapX = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const overlapY = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return (overlapY > 0 && (a.x + a.width === b.x || b.x + b.width === a.x)) || (overlapX > 0 && (a.y + a.height === b.y || b.y + b.height === a.y));
+}
+
+/**
+ * The other farms joined to `start` field to field (edge to edge), directly
+ * or through each other; `start` itself is not included. A path or a free
+ * tile between fields keeps farms apart.
+ */
+export function farmGroup<T extends Rect & { readonly type: BuildingType }>(farms: readonly T[], start: Rect): T[] {
+  const group: T[] = [];
+  const seen = new Set<Rect>([start]);
+  const queue: Rect[] = [start];
+  while (queue.length > 0) {
+    const r = queue.pop() as Rect;
+    for (const f of farms) {
+      if (f.type !== 'farm' || seen.has(f) || (f.x === start.x && f.y === start.y)) continue;
+      if (!edgesTouch(r, f)) continue;
+      seen.add(f);
+      group.push(f);
+      queue.push(f);
+    }
+  }
+  return group;
+}
+
 /** Top-left corner of a footprint centred on `centre`. */
 export function footprintOrigin(def: Pick<BuildingDef, 'width' | 'height'>, centre: TilePoint): TilePoint {
   return { x: centre.x - Math.floor(def.width / 2), y: centre.y - Math.floor(def.height / 2) };
