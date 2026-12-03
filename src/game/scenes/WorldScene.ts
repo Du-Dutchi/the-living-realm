@@ -775,7 +775,7 @@ export class WorldScene extends Phaser.Scene {
     const { world } = this.simulation.state;
     const cam = this.cameras.main;
     cam.setBackgroundColor(COLOURS.background);
-    cam.setRoundPixels(true);
+    cam.setRoundPixels(!this.iso);
     this.cameraController = new CameraController(
       cam,
       (() => {

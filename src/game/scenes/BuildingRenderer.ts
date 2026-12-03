@@ -3,12 +3,12 @@ import { ALL_GOODS, BuildingType, constructionProgress, tickToCalendar, type Bui
 import type { Projection } from '../projection';
 import type { DeepReadonly, WorldView } from '../view/WorldView';
 import { buildingTextureKey, createBuildingCanvas, createSkeletonCanvas } from '../tiles/buildings';
-import { createIsoBuildingArt, createIsoSkeletonArt, type IsoArt } from '../tiles/isoBuildings';
+import { buildingAsset, paintBuilding, paintBuildingShadow, stageFor, variantFor, type PaintedArt, type Stage } from '../art/registry';
 import { cropStage, tierForBuilding, type ArchitectureTier, type CropStage } from '../visual/rules';
 
 interface BuildingSprite {
   image: Phaser.GameObjects.Image;
-  /** Timber frame shown while the building rises. */
+  /** Top-down: the timber frame shown while the building rises. Dimetric: the building's separate ground shadow. */
   skeleton: Phaser.GameObjects.Image;
   /** Site markings, material piles, scaffolding and progress bar. */
   overlay: Phaser.GameObjects.Graphics;
@@ -88,39 +88,61 @@ export class BuildingRenderer {
     return f[y * W + x] ?? 0;
   }
 
-  /** Dimetric art geometry (anchor, rise) by texture key. */
-  private readonly isoArt = new Map<string, IsoArt>();
+  /** Dimetric art geometry (anchor, scale, rise) by texture key. */
+  private readonly isoArt = new Map<string, PaintedArt>();
 
   private get iso(): boolean {
     return this.projection.id === 'dimetric';
   }
 
+  /** Dimetric construction stage shown for a building. */
+  private isoStage(b: DeepReadonly<Building>): Stage {
+    if (b.stage !== 'constructing' && b.stage !== 'complete') return 'complete';
+    const job = b.construction;
+    return job ? stageFor(Math.min(1, job.work / Math.max(1, job.workRequired))) : 'complete';
+  }
+
+  /** Dimetric sprite from the asset registry for a building's type, variant, age, stage and (farms) crop. */
+  private isoTexture(b: DeepReadonly<Building>, tier: ArchitectureTier, crop: CropStage): string {
+    const variant = variantFor(b.type, b.id);
+    const stage = this.isoStage(b);
+    const look = b.type === BuildingType.Farm || crop === 'snow' ? crop : 'green';
+    const key = `iso-${b.type}-${variant}-${tier}-${stage}-${look}`;
+    if (!this.scene.textures.exists(key)) {
+      const art = paintBuilding(b.type, { tier, variant, stage, crop: look });
+      this.isoArt.set(key, art);
+      this.scene.textures.addCanvas(key, art.canvas);
+    }
+    return key;
+  }
+
+  private isoShadowTexture(b: DeepReadonly<Building>): string {
+    const variant = variantFor(b.type, b.id);
+    const stage = this.isoStage(b);
+    const key = `iso-shadow-${b.type}-${variant}-${stage}`;
+    if (!this.scene.textures.exists(key)) {
+      const art = paintBuildingShadow(b.type, variant, stage);
+      this.isoArt.set(key, art);
+      this.scene.textures.addCanvas(key, art.canvas);
+    }
+    return key;
+  }
+
+  /** Places an iso sprite so its art anchor lands on the footprint's north corner. */
+  private anchor(image: Phaser.GameObjects.Image): void {
+    const art = this.isoArt.get(image.texture.key);
+    if (!art) return;
+    image.setOrigin(art.anchorX / art.canvas.width, art.anchorY / art.canvas.height).setScale(art.scale);
+  }
+
   /** Texture for a type in a style (and crop stage), painted the first time it is needed. */
   private texture(type: BuildingType, tier: ArchitectureTier, crop?: CropStage): string {
-    if (this.iso) {
-      const key = `iso-${buildingTextureKey(type, tier, crop)}`;
-      if (!this.scene.textures.exists(key)) {
-        const art = createIsoBuildingArt(type, tier, crop ?? 'green');
-        this.isoArt.set(key, art);
-        this.scene.textures.addCanvas(key, art.canvas);
-      }
-      return key;
-    }
     const key = buildingTextureKey(type, tier, crop);
     if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, createBuildingCanvas(type, tier, crop ?? 'green'));
     return key;
   }
 
   private skeletonTexture(type: BuildingType): string {
-    if (this.iso) {
-      const key = `iso-skeleton-${type}`;
-      if (!this.scene.textures.exists(key)) {
-        const art = createIsoSkeletonArt(type);
-        this.isoArt.set(key, art);
-        this.scene.textures.addCanvas(key, art.canvas);
-      }
-      return key;
-    }
     const key = `skeleton-${type}`;
     if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, createSkeletonCanvas(type));
     return key;
@@ -151,7 +173,7 @@ export class BuildingRenderer {
       const sprite = this.sprites.get(b.id) ?? this.create(b);
       const tier = tierForBuilding(b.completedTick, progress.ageTicks, progress.age);
       const farm = b.type === BuildingType.Farm;
-      const key = `${stateKey(b)}|${tier}|${farm ? crop : ''}`;
+      const key = `${stateKey(b)}|${tier}|${farm || (this.iso && crop === 'snow') ? crop : ''}`;
       // Camera culling: buildings off screen are hidden (their state is still tracked).
       const fb = this.projection.footprintBounds(b.x, b.y, b.width, b.height);
       const up = this.iso ? 200 : 8;
@@ -159,7 +181,10 @@ export class BuildingRenderer {
       if (inView) drawn++;
       if (key !== sprite.key) {
         sprite.key = key;
-        sprite.image.setTexture(this.texture(b.type, tier, farm ? crop : undefined));
+        if (this.iso) {
+          sprite.image.setTexture(this.isoTexture(b, tier, crop));
+          this.anchor(sprite.image);
+        } else sprite.image.setTexture(this.texture(b.type, tier, farm ? crop : undefined));
         this.redraw(b, sprite);
         sprite.wantImage = sprite.image.visible;
         sprite.wantSkeleton = sprite.skeleton.visible;
@@ -202,19 +227,16 @@ export class BuildingRenderer {
   private createIso(b: DeepReadonly<Building>): BuildingSprite {
     const at = this.projection.tileToWorld(b.x, b.y);
     const depth = this.depthOf(b);
-    const skKey = this.skeletonTexture(b.type);
-    const sk = this.isoArt.get(skKey) as IsoArt;
-    const skeleton = this.scene.add
-      .image(at.x, at.y, skKey)
-      .setOrigin(sk.anchorX / sk.canvas.width, sk.anchorY / sk.canvas.height)
-      .setDepth(depth - 5e-8)
+    // Shadows lie on the ground under every building and figure (depth 1.9 < 2).
+    const shadow = this.scene.add
+      .image(at.x, at.y, this.isoShadowTexture(b))
+      .setDepth(1.9)
+      .setAlpha(buildingAsset(b.type).shadow?.alpha ?? 0.3)
       .setVisible(false);
-    const key = this.texture(b.type, 0);
-    const art = this.isoArt.get(key) as IsoArt;
-    const image = this.scene.add
-      .image(at.x, at.y, key)
-      .setOrigin(art.anchorX / art.canvas.width, art.anchorY / art.canvas.height)
-      .setDepth(depth);
+    this.anchor(shadow);
+    const image = this.scene.add.image(at.x, at.y, this.isoTexture(b, 0, 'green')).setDepth(depth);
+    this.anchor(image);
+    const skeleton = shadow;
     const overlay = this.scene.add.graphics().setDepth(depth + 5e-8);
     const sprite: BuildingSprite = { image, skeleton, overlay, key: '', wantImage: true, wantSkeleton: false, inView: true };
     this.sprites.set(b.id, sprite);
@@ -354,18 +376,21 @@ export class BuildingRenderer {
       }
       case 'constructing':
       case 'complete': {
-        const labour = job ? Math.min(1, job.work / Math.max(1, job.workRequired)) : 1;
-        skeleton.setVisible(labour < 1);
-        const fullH = image.height;
-        const shown = Math.round(fullH * Math.max(0, (labour - 0.15) / 0.85));
-        image.setVisible(shown > 0).setCrop(0, fullH - shown, image.width, shown).setAlpha(1).clearTint();
-        g.lineStyle(2, 0xa8733a, 0.8);
-        const rise = art?.rise ?? 60;
-        for (const p of [w, s, e]) g.lineBetween(p.x, p.y, p.x, p.y - rise * 0.8);
+        // Frame, then walls, then the roof going on: each its own sprite from the registry.
+        image.setVisible(true).setCrop().setAlpha(1).clearTint();
+        skeleton.setTexture(this.isoShadowTexture(b)).setVisible(true);
+        this.anchor(skeleton);
+        if (this.isoStage(b) !== 'complete') {
+          g.lineStyle(2, 0xa8733a, 0.8);
+          const rise = Math.min(art?.rise ?? 60, 70);
+          for (const p of [w, s]) g.lineBetween(p.x, p.y, p.x, p.y - rise * 0.6);
+        }
         break;
       }
       case 'operating': {
         image.setVisible(true).setCrop().setAlpha(1);
+        skeleton.setTexture(this.isoShadowTexture(b)).setVisible(true);
+        this.anchor(skeleton);
         const wear = Math.max(0, 50 - b.condition) / 50;
         if (wear > 0) {
           const v = Math.round(255 * (1 - 0.45 * wear));

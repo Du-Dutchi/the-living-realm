@@ -7,7 +7,7 @@ The source plan is in this folder (`01-…` to `10-…`). Each phase ends with t
 | 01 | Rendering audit | ✅ done (`graphics-p01`) | Baseline build and tests pass; same seed gives the same state with rendering disabled; rollback documented |
 | 02 | Isometric projection | ✅ done (`graphics-p02`) | Round-trip coordinate tests; citizens walk behind and in front of structures; camera, selection and saves work |
 | 03 | Terrain and water | ✅ done (`graphics-p03`) | No obvious square seams at normal zoom; banks match logical water; deterministic variation |
-| 04 | Architectural sprites | planned | Buildings align to footprints, sort correctly, show construction, are recognisable; missing assets marked |
+| 04 | Architectural sprites | ✅ done (`graphics-p04`) | Buildings align to footprints, sort correctly, show construction, are recognisable; missing assets marked |
 | 05 | Blender asset pipeline | planned | One original test building rendered, validated and loaded; camera, scale and light documented |
 | 06 | Citizen graphics | planned | Animation matches the task; no sliding or wrong facing; occlusion works; performance measured |
 | 07 | Environmental detail | planned | Varied forests and farms; depletion visible; decorations do not affect the simulation; culling |

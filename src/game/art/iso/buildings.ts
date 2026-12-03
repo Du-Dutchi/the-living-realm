@@ -1,0 +1,685 @@
+/**
+ * Original dimetric medieval buildings (graphics Phase 04), composed from
+ * the kit: stone plinths, timber-framed wattle and daub or stone walls,
+ * thatch, clay tile or slate roofs, chimneys, doors, shutters, yards.
+ *
+ * Each composer paints one building for a footprint, architectural tier,
+ * variant and construction stage, and records the solid volumes it built
+ * so a separate ground shadow can be cast from them.
+ */
+import { BuildingType } from '../../../engine';
+import type { ArchitectureTier, CropStage } from '../../visual/rules';
+import {
+  RES,
+  door,
+  face,
+  line,
+  makeAt,
+  planks,
+  plaster,
+  poly,
+  rng,
+  roofing,
+  shade,
+  snowCover,
+  stone,
+  timberFrame,
+  triFace,
+  window_,
+  type At,
+  type Ctx,
+  type Materials,
+  type Pt,
+} from './kit';
+
+export type Stage = 'frame' | 'walls' | 'roof' | 'complete';
+
+/** A solid box (tile space, height in world px) that casts a shadow. */
+export interface Volume {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+  readonly h: number;
+}
+
+export interface Painter {
+  readonly ctx: Ctx;
+  readonly at: At;
+  readonly r: () => number;
+  readonly mats: Materials;
+  readonly stage: Stage;
+  readonly tier: ArchitectureTier;
+  /** Winter: snow lies on the roofs. */
+  readonly snow: boolean;
+  readonly volumes: Volume[];
+}
+
+const TIER_MATERIALS: readonly Materials[] = [
+  { wall: '#d9c7a0', timber: '#4a3020', roof: 'thatch', roofColour: '#c49a4c', stone: '#8f8a80' },
+  { wall: '#ece4cc', timber: '#3e2a1c', roof: 'tile', roofColour: '#a8503a', stone: '#9a948a' },
+  { wall: '#e8e2d4', timber: '#3a2a20', roof: 'slate', roofColour: '#5a6472', stone: '#a39d92' },
+];
+
+export function materialsFor(tier: ArchitectureTier): Materials {
+  return TIER_MATERIALS[tier] ?? (TIER_MATERIALS[0] as Materials);
+}
+
+const LIT_SW = 1;
+const LIT_SE = 0.72;
+
+/** A small solid block: two visible walls and a top. */
+export function block(p: Painter, x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, colour: string, kind: 'stone' | 'planks' | 'plain' = 'plain'): void {
+  const { ctx, at, r } = p;
+  const paint = (lit: number) => (w: number, h: number) => {
+    if (kind === 'stone') stone(ctx, w, h, r, colour, lit);
+    else if (kind === 'planks') planks(ctx, w, h, r, colour, lit);
+    else {
+      ctx.fillStyle = shade(colour, lit);
+      ctx.fillRect(0, 0, w, h);
+    }
+  };
+  face(ctx, at(x0, y1, z0), at(x1, y1, z0), at(x0, y1, z1), paint(LIT_SW));
+  face(ctx, at(x1, y1, z0), at(x1, y0, z0), at(x1, y1, z1), paint(LIT_SE));
+  poly(ctx, [at(x0, y0, z1), at(x1, y0, z1), at(x1, y1, z1), at(x0, y1, z1)], shade(colour, 1.12), 'rgba(0,0,0,0.25)', 0.6);
+  if (z0 === 0) p.volumes.push({ x0, y0, x1, y1, h: z1 });
+}
+
+/** A barrel standing at (x, y). */
+export function barrel(p: Painter, x: number, y: number, h = 10): void {
+  const { ctx, at } = p;
+  const b = at(x, y, 0);
+  const rx = 4.5 * RES;
+  const ry = 2.4 * RES;
+  ctx.fillStyle = '#6a4424';
+  ctx.fillRect(b.x - rx, b.y - h * RES, rx * 2, h * RES);
+  ctx.beginPath();
+  ctx.ellipse(b.x, b.y, rx, ry, 0, 0, Math.PI);
+  ctx.fill();
+  ctx.fillStyle = '#8a5c30';
+  ctx.beginPath();
+  ctx.ellipse(b.x, b.y - h * RES, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#3a2a1c';
+  ctx.lineWidth = 0.9 * RES;
+  for (const f of [0.25, 0.75]) {
+    ctx.beginPath();
+    ctx.ellipse(b.x, b.y - h * RES * f, rx, ry, 0, 0, Math.PI);
+    ctx.stroke();
+  }
+}
+
+/** A stack of logs lying along x. */
+export function logPile(p: Painter, x0: number, x1: number, y: number, rows = 3): void {
+  const { ctx, at, r } = p;
+  const rad = 3.2 * RES;
+  for (let row = 0; row < rows; row++) {
+    for (let k = 0; k < rows - row; k++) {
+      const off = (k - (rows - row - 1) / 2) * 0.09;
+      const a = at(x0, y + off, (row * 5.5 + 3) * 1);
+      const b = at(x1, y + off, (row * 5.5 + 3) * 1);
+      ctx.strokeStyle = shade('#7a5230', 0.85 + r() * 0.3);
+      ctx.lineWidth = rad * 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+      ctx.fillStyle = '#c8a06a';
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y, rad * 0.8, rad * 0.9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#8a6438';
+      ctx.lineWidth = 0.6 * RES;
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y, rad * 0.4, rad * 0.45, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+}
+
+export interface HouseSpec {
+  readonly x0: number;
+  readonly y0: number;
+  readonly x1: number;
+  readonly y1: number;
+  readonly wall: number;
+  readonly roof: number;
+  readonly ridge: 'x' | 'y' | 'hip';
+  readonly door?: 'sw' | 'se' | null;
+  readonly doorAt?: number;
+  readonly windows?: number;
+  readonly chimney?: number | null;
+  readonly plinth?: number;
+  readonly walls?: 'daub' | 'stone' | 'planks';
+  readonly overhang?: number;
+  readonly arched?: boolean;
+}
+
+/** A building body: plinth, walls, gable, roof, chimney, door and windows, in construction stage order. */
+export function house(p: Painter, s: HouseSpec): void {
+  const { ctx, at, r, mats, stage } = p;
+  const { x0, y0, x1, y1, wall, roof } = s;
+  const plinthH = s.plinth ?? (p.tier >= 1 ? 7 : 4);
+  const o = s.overhang ?? 0.13;
+  const xm = (x0 + x1) / 2;
+  const ym = (y0 + y1) / 2;
+  const wallKind = s.walls ?? (p.tier === 2 ? 'stone' : 'daub');
+  const framed = stage === 'frame';
+  p.volumes.push({ x0, y0, x1, y1, h: stage === 'frame' ? wall * 0.3 : wall + roof * 0.6 });
+
+  // Stone plinth.
+  face(ctx, at(x0, y1, 0), at(x1, y1, 0), at(x0, y1, plinthH), (w, h) => stone(ctx, w, h, r, mats.stone, LIT_SW));
+  face(ctx, at(x1, y1, 0), at(x1, y0, 0), at(x1, y1, plinthH), (w, h) => stone(ctx, w, h, r, mats.stone, LIT_SE));
+  if (framed) poly(ctx, [at(x0, y0, plinthH), at(x1, y0, plinthH), at(x1, y1, plinthH), at(x0, y1, plinthH)], shade(mats.stone, 0.9));
+
+  // Walls (the frame alone while it goes up).
+  const wallFace = (lit: number, len: number, along: 'sw' | 'se') => (w: number, h: number) => {
+    if (!framed) {
+      if (wallKind === 'stone') stone(ctx, w, h, r, mats.stone, lit);
+      else if (wallKind === 'planks') planks(ctx, w, h, r, '#8a6038', lit);
+      else plaster(ctx, w, h, r, mats.wall, lit);
+    }
+    if (wallKind !== 'stone' || framed) timberFrame(ctx, w, h, mats.timber, lit, !framed);
+    if (framed) return;
+    // Shadow under the eaves.
+    const g = ctx.createLinearGradient(0, h, 0, h - 8 * RES);
+    g.addColorStop(0, 'rgba(0,0,0,0.38)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, h - 8 * RES, w, 8 * RES);
+    const doorHere = (s.door ?? 'sw') === along;
+    const doorU = w * (s.doorAt ?? 0.5);
+    if (doorHere) door(ctx, doorU, 9 * RES, Math.min(h - 6 * RES, 18 * RES), mats.timber, lit, s.arched);
+    const n = s.windows ?? Math.max(1, Math.round(len * 1.2));
+    for (let k = 0; k < n; k++) {
+      const u = (w * (k + 0.5)) / n;
+      if (doorHere && Math.abs(u - doorU) < 10 * RES) continue;
+      window_(ctx, u, h * 0.45, 5 * RES, mats.timber, lit, s.arched);
+    }
+  };
+  face(ctx, at(x0, y1, plinthH), at(x1, y1, plinthH), at(x0, y1, wall), wallFace(LIT_SW, x1 - x0, 'sw'));
+  face(ctx, at(x1, y1, plinthH), at(x1, y0, plinthH), at(x1, y1, wall), wallFace(LIT_SE, y1 - y0, 'se'));
+  if (framed) {
+    // Top plates and rafters of the frame.
+    const top = [at(x0, y0, wall), at(x1, y0, wall), at(x1, y1, wall), at(x0, y1, wall)];
+    for (let k = 0; k < 4; k++) line(ctx, top[k] as Pt, top[(k + 1) % 4] as Pt, shade(mats.timber, 1.1), 2.2);
+    for (const [x, y] of [
+      [x0, y0],
+      [x1, y0],
+      [x0, y1],
+    ] as const)
+      line(ctx, at(x, y, plinthH), at(x, y, wall), shade(mats.timber, 1.1), 2.6);
+    rafters(p, s, o, 1);
+    return;
+  }
+
+  const roofPaint = (lit: number, upto = 1) => (w: number, h: number) => {
+    if (upto < 1) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h * upto);
+      ctx.clip();
+    }
+    roofing(ctx, w, h, r, mats.roof, mats.roofColour, lit);
+    if (p.snow) snowCover(ctx, w, h, r);
+    if (upto < 1) ctx.restore();
+  };
+  const covered = stage === 'complete' ? 1 : stage === 'roof' ? 0.55 : 0;
+  const gable = (a: Pt, b: Pt, apex: Pt, up: Pt, lit: number) => {
+    if (stage === 'walls') return;
+    triFace(ctx, a, b, apex, up, (w, h) => {
+      if (wallKind === 'stone') stone(ctx, w, h, r, mats.stone, lit);
+      else {
+        plaster(ctx, w, h, r, mats.wall, lit);
+        timberFrame(ctx, w, h, mats.timber, lit, false);
+      }
+    });
+  };
+
+  if (s.ridge === 'x') {
+    // Back slope (its far edge shows above the gable), gable at the east end, then the lit front slope.
+    if (covered > 0) face(ctx, at(x0 - o, y0 - o, wall), at(x1 + o, y0 - o, wall), at(x0 - o, ym, wall + roof), roofPaint(0.62, covered));
+    gable(at(x1, y1, wall), at(x1, y0, wall), at(x1, ym, wall + roof), at(x1, y1, wall + roof), LIT_SE);
+    if (covered > 0) {
+      face(ctx, at(x0 - o, y1 + o, wall), at(x1 + o, y1 + o, wall), at(x0 - o, ym, wall + roof), roofPaint(1, covered));
+      line(ctx, at(x1 + o, y1 + o, wall), at(x1 + o, ym, wall + roof), shade(mats.roofColour, 0.55), 1.6);
+      line(ctx, at(x1 + o, ym, wall + roof), at(x1 + o, y0 - o, wall), shade(mats.roofColour, 0.45), 1.6);
+    }
+  } else if (s.ridge === 'y') {
+    if (covered > 0) face(ctx, at(x0 - o, y1 + o, wall), at(x0 - o, y0 - o, wall), at(xm, y1 + o, wall + roof), roofPaint(0.9, covered));
+    gable(at(x0, y1, wall), at(x1, y1, wall), at(xm, y1, wall + roof), at(x0, y1, wall + roof), LIT_SW);
+    if (covered > 0) {
+      face(ctx, at(x1 + o, y1 + o, wall), at(x1 + o, y0 - o, wall), at(xm, y1 + o, wall + roof), roofPaint(0.74, covered));
+      line(ctx, at(x0 - o, y1 + o, wall), at(xm, y1 + o, wall + roof), shade(mats.roofColour, 0.55), 1.6);
+      line(ctx, at(xm, y1 + o, wall + roof), at(x1 + o, y1 + o, wall), shade(mats.roofColour, 0.5), 1.6);
+    }
+  } else if (covered > 0) {
+    // Hipped roof: a ridge along the longer side, or a point.
+    const alongX = x1 - x0 >= y1 - y0;
+    const d = alongX ? (y1 - y0) / 2 : (x1 - x0) / 2;
+    const r0 = alongX ? at(x0 + d, ym, wall + roof) : at(xm, y0 + d, wall + roof);
+    const r1 = alongX ? at(x1 - d, ym, wall + roof) : at(xm, y1 - d, wall + roof);
+    const eE = at(x1 + o, y0 - o, wall);
+    const eS = at(x1 + o, y1 + o, wall);
+    const eW = at(x0 - o, y1 + o, wall);
+    const plane = (pts: Pt[], p0: Pt, pu: Pt, pv: Pt, lit: number) => {
+      ctx.save();
+      ctx.beginPath();
+      pts.forEach((q, k) => (k === 0 ? ctx.moveTo(q.x, q.y) : ctx.lineTo(q.x, q.y)));
+      ctx.closePath();
+      ctx.clip();
+      face(ctx, p0, pu, pv, roofPaint(lit, covered));
+      ctx.restore();
+    };
+    // The two planes facing the camera: towards +y (lit) and towards +x (shade); r1 is the ridge end nearest the south corner.
+    if (alongX) {
+      plane([eW, eS, r1, r0], eW, eS, at(x0 - o, ym, wall + roof), 1);
+      plane([eS, eE, r1], eS, eE, at(x1 - d, y1 + o, wall + roof), 0.74);
+    } else {
+      plane([eW, eS, r1], eW, eS, at(x0 - o, y1 - d, wall + roof), 1);
+      plane([eS, eE, r0, r1], eS, eE, at(xm, y1 + o, wall + roof), 0.74);
+    }
+    line(ctx, eS, r1, shade(mats.roofColour, 0.5), 1.4);
+    if (r0.x !== r1.x || r0.y !== r1.y) line(ctx, r0, r1, shade(mats.roofColour, 0.6), 1.6);
+  }
+  if (stage !== 'complete') rafters(p, s, o, covered);
+
+  if (s.chimney != null && stage === 'complete') {
+    const cx = x0 + (x1 - x0) * s.chimney;
+    const cy = s.ridge === 'y' ? y0 + (y1 - y0) * 0.3 : ym - 0.08;
+    const top = wall + roof * 0.85 + 10;
+    block(p, cx - 0.09, cy - 0.09, cx + 0.09, cy + 0.09, wall + roof * 0.4, top, mats.stone, 'stone');
+    poly(ctx, [at(cx - 0.06, cy - 0.06, top), at(cx + 0.06, cy - 0.06, top), at(cx + 0.06, cy + 0.06, top), at(cx - 0.06, cy + 0.06, top)], '#1a1410');
+  }
+}
+
+/** Bare rafters above the part of a roof not yet covered. */
+function rafters(p: Painter, s: HouseSpec, o: number, covered: number): void {
+  const { at, mats } = p;
+  const { x0, y0, x1, y1, wall, roof } = s;
+  const colour = shade(mats.timber, 1.25);
+  const xm = (x0 + x1) / 2;
+  const ym = (y0 + y1) / 2;
+  const n = 6;
+  if (s.ridge === 'y') {
+    line(p.ctx, at(xm, y0 - o, wall + roof), at(xm, y1 + o, wall + roof), colour, 2);
+    for (let k = 0; k <= n; k++) {
+      const y = y0 + ((y1 - y0) * k) / n;
+      const lo = at(x1 + o, y, wall);
+      const hi = at(xm, y, wall + roof);
+      line(p.ctx, { x: lo.x + (hi.x - lo.x) * covered, y: lo.y + (hi.y - lo.y) * covered }, hi, colour, 1.6);
+      line(p.ctx, at(x0 - o, y, wall), hi, colour, 1.6);
+    }
+    return;
+  }
+  line(p.ctx, at(x0 - o, ym, wall + roof), at(x1 + o, ym, wall + roof), colour, 2);
+  for (let k = 0; k <= n; k++) {
+    const x = x0 + ((x1 - x0) * k) / n;
+    const lo = at(x, y1 + o, wall);
+    const hi = at(x, ym, wall + roof);
+    line(p.ctx, { x: lo.x + (hi.x - lo.x) * covered, y: lo.y + (hi.y - lo.y) * covered }, hi, colour, 1.6);
+    line(p.ctx, at(x, y0 - o, wall), hi, colour, 1.6);
+  }
+}
+
+/** Trodden earth and a few stones under a building (drawn first). */
+function yard(p: Painter, w: number, h: number, colour = '#8c7650'): void {
+  const { ctx, at, r } = p;
+  poly(ctx, [at(0.04, 0.04), at(w - 0.04, 0.04), at(w - 0.04, h - 0.04), at(0.04, h - 0.04)], `${colour}b0`);
+  for (let k = 0; k < 14 * w * h; k++) {
+    const q = at(0.1 + r() * (w - 0.2), 0.1 + r() * (h - 0.2));
+    ctx.fillStyle = r() < 0.5 ? 'rgba(60,45,25,0.35)' : 'rgba(200,180,140,0.35)';
+    ctx.beginPath();
+    ctx.ellipse(q.x, q.y, (1 + r() * 2) * RES, (0.6 + r()) * RES, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function fence(p: Painter, pts: ReadonlyArray<readonly [number, number]>, colour = '#7a5230'): void {
+  const { ctx, at } = p;
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const [ax, ay] = pts[k] as readonly [number, number];
+    const [bx, by] = pts[k + 1] as readonly [number, number];
+    const steps = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 0.3));
+    for (let s = 0; s <= steps; s++) {
+      const x = ax + ((bx - ax) * s) / steps;
+      const y = ay + ((by - ay) * s) / steps;
+      line(ctx, at(x, y, 0), at(x, y, 9), shade(colour, 0.8), 1.6);
+    }
+    for (const z of [4, 8]) line(ctx, at(ax, ay, z), at(bx, by, z), colour, 1.2);
+  }
+}
+
+// ── Building types ───────────────────────────────────────────────────────
+
+function hall(p: Painter): void {
+  yard(p, 3, 3);
+  const stone = p.tier >= 1;
+  house(p, { x0: 0.3, y0: 0.35, x1: 2.75, y1: 2.0, wall: 46, roof: 62, ridge: 'x', door: 'sw', windows: 4, chimney: 0.3, plinth: stone ? 10 : 6, walls: p.tier === 2 ? 'stone' : 'daub' });
+  if (p.stage === 'complete') {
+    // Porch over the door, benches and a hearth-stone outside.
+    house(p, { x0: 1.2, y0: 2.0, x1: 1.85, y1: 2.55, wall: 26, roof: 20, ridge: 'y', door: null, windows: 0, plinth: 3, walls: 'planks' });
+    barrel(p, 2.5, 2.4);
+    barrel(p, 2.65, 2.25, 9);
+    block(p, 0.4, 2.3, 0.95, 2.45, 0, 4, '#7a5230', 'planks');
+  }
+}
+
+/** Three cottages from one kit: gabled along x, gabled along y with a lean-to, and hipped with a garden. */
+function cottage(p: Painter, variant: number): void {
+  yard(p, 2, 2, '#8a7a52');
+  if (variant === 1) {
+    house(p, { x0: 0.35, y0: 0.3, x1: 1.45, y1: 1.65, wall: 30, roof: 36, ridge: 'y', door: 'sw', windows: 1, chimney: 0.5 });
+    if (p.stage === 'complete') {
+      house(p, { x0: 1.45, y0: 0.75, x1: 1.8, y1: 1.5, wall: 18, roof: 8, ridge: 'y', door: null, windows: 0, plinth: 2, walls: 'planks', overhang: 0.06 });
+      logPile(p, 0.45, 1.0, 1.85, 2);
+    }
+    return;
+  }
+  if (variant === 2) {
+    if (p.stage === 'complete') fence(p, [[1.15, 1.95], [1.9, 1.95], [1.9, 1.15]]);
+    house(p, { x0: 0.3, y0: 0.3, x1: 1.35, y1: 1.35, wall: 30, roof: 32, ridge: 'hip', door: 'sw', windows: 1, chimney: null });
+    if (p.stage === 'complete') {
+      const { ctx, at, r } = p;
+      for (let k = 0; k < 10; k++) {
+        const q = at(1.25 + r() * 0.55, 1.25 + r() * 0.55);
+        ctx.fillStyle = r() < 0.5 ? '#4e7a2e' : '#6a9a3a';
+        ctx.beginPath();
+        ctx.ellipse(q.x, q.y - 2 * RES, 3.5 * RES, 2.4 * RES, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    return;
+  }
+  house(p, { x0: 0.25, y0: 0.4, x1: 1.7, y1: 1.4, wall: 30, roof: 36, ridge: 'x', door: 'sw', doorAt: 0.35, windows: 2, chimney: 0.78 });
+  if (p.stage === 'complete') barrel(p, 1.85, 1.6);
+}
+
+function farm(p: Painter, crop: CropStage): void {
+  const { ctx, at, r } = p;
+  const w = 4;
+  const h = 3;
+  const soil = crop === 'snow' ? '#e2e8ec' : crop === 'bare' ? '#5e4428' : '#6b4f2c';
+  poly(ctx, [at(0.05, 0.05), at(w - 0.05, 0.05), at(w - 0.05, h - 0.05), at(0.05, h - 0.05)], soil);
+  const colour: Partial<Record<CropStage, string>> = { sprouts: '#8fd06a', green: '#5f9e32', golden: '#d8b440', stubble: '#b8a060' };
+  const c = colour[crop];
+  const tall = crop === 'green' || crop === 'golden' ? 1 : crop === 'sprouts' ? 0.4 : 0.3;
+  for (let y = 0.25; y < h - 0.1; y += 0.22) {
+    const a = at(0.2, y);
+    const b = at(1.0 > y ? w - 1.2 : w - 0.2, y);
+    line(ctx, { x: a.x, y: a.y + 1 * RES }, { x: b.x, y: b.y + 1 * RES }, crop === 'snow' ? '#c8d0d6' : shade(soil, 0.72), 1.8);
+    if (!c) continue;
+    // Plants along the furrow, each a little stroke upward.
+    const n = 26;
+    for (let k = 0; k <= n; k++) {
+      const q = { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n };
+      const hgt = (3 + r() * 3) * tall * RES;
+      ctx.strokeStyle = shade(c, 0.8 + r() * 0.4);
+      ctx.lineWidth = 1.4 * RES;
+      ctx.beginPath();
+      ctx.moveTo(q.x, q.y);
+      ctx.lineTo(q.x + (r() - 0.5) * 2 * RES, q.y - hgt);
+      ctx.stroke();
+      if (crop === 'golden' && r() < 0.6) {
+        ctx.fillStyle = '#e8c860';
+        ctx.fillRect(q.x - 1 * RES, q.y - hgt - 1.5 * RES, 2 * RES, 2 * RES);
+      }
+    }
+  }
+  fence(p, [
+    [0.05, h - 0.05],
+    [w - 0.05, h - 0.05],
+    [w - 0.05, 0.05],
+  ]);
+  // A small barn in the north corner and a scarecrow.
+  house(p, { x0: 0.15, y0: 0.15, x1: 0.95, y1: 0.95, wall: 20, roof: 22, ridge: 'y', door: 'sw', windows: 0, chimney: null, walls: 'planks', plinth: 2 });
+  if (p.stage === 'complete' && crop !== 'snow') {
+    const s = at(2.4, 1.5);
+    line(ctx, s, { x: s.x, y: s.y - 18 * RES }, '#6a4424', 1.6);
+    line(ctx, { x: s.x - 6 * RES, y: s.y - 13 * RES }, { x: s.x + 6 * RES, y: s.y - 13 * RES }, '#6a4424', 1.4);
+    ctx.fillStyle = '#8a3a2a';
+    ctx.fillRect(s.x - 3 * RES, s.y - 14 * RES, 6 * RES, 7 * RES);
+    ctx.fillStyle = '#d8b06a';
+    ctx.beginPath();
+    ctx.ellipse(s.x, s.y - 17 * RES, 2.6 * RES, 2.6 * RES, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function lumberCamp(p: Painter): void {
+  yard(p, 2, 2, '#8a6a42');
+  const { ctx, at } = p;
+  // An open shed: posts and a single-pitch roof over a sawhorse.
+  const posts: Array<[number, number]> = [
+    [0.3, 0.3],
+    [1.2, 0.3],
+    [1.2, 1.0],
+    [0.3, 1.0],
+  ];
+  if (p.stage !== 'frame') {
+    for (const [x, y] of posts) line(ctx, at(x, y, 0), at(x, y, 26), shade(p.mats.timber, 1.2), 2.6);
+    p.volumes.push({ x0: 0.3, y0: 0.3, x1: 1.2, y1: 1.0, h: 26 });
+  }
+  if (p.stage === 'complete' || p.stage === 'roof') {
+    face(ctx, at(0.18, 1.12, 24), at(1.32, 1.12, 24), at(0.18, 0.18, 34), (w, h) => planks(ctx, w, h, p.r, '#7a5230', 0.95, false));
+  } else house(p, { x0: 0.3, y0: 0.3, x1: 1.2, y1: 1.0, wall: 24, roof: 10, ridge: 'x', door: null, windows: 0, walls: 'planks' });
+  if (p.stage === 'complete') {
+    logPile(p, 0.3, 1.2, 1.5, 3);
+    logPile(p, 1.35, 1.85, 0.55, 2);
+    block(p, 1.5, 1.45, 1.75, 1.7, 0, 6, '#8a6438', 'planks');
+    line(ctx, at(1.62, 1.57, 6), at(1.7, 1.5, 14), '#4a4a4a', 1.4);
+  }
+}
+
+function quarry(p: Painter): void {
+  const { ctx, at, r } = p;
+  // A stepped pit cut into the rock.
+  poly(ctx, [at(0.08, 0.08), at(1.92, 0.08), at(1.92, 1.92), at(0.08, 1.92)], '#8e8a84');
+  for (let k = 0; k < 3; k++) {
+    const i = 0.2 + k * 0.2;
+    const depth = 6 + k * 6;
+    poly(ctx, [at(i, i, -depth), at(1.75 - k * 0.12, i, -depth), at(1.75 - k * 0.12, 1.75 - k * 0.12, -depth), at(i, 1.75 - k * 0.12, -depth)], shade('#8e8a84', 0.82 - k * 0.1));
+    face(ctx, at(i, i, -depth), at(1.75 - k * 0.12, i, -depth), at(i, i, -depth + 6), (w, h) => stone(ctx, w, h, r, '#9a948c', 0.7));
+    face(ctx, at(i, i, -depth), at(i, 1.75 - k * 0.12, -depth), at(i, i, -depth + 6), (w, h) => stone(ctx, w, h, r, '#9a948c', 0.95));
+  }
+  if (p.stage === 'frame') return;
+  // A timber derrick and cut blocks.
+  const base = at(1.65, 0.35);
+  line(ctx, base, { x: base.x, y: base.y - 58 * RES }, '#6a4424', 3);
+  line(ctx, { x: base.x, y: base.y - 58 * RES }, { x: base.x - 34 * RES, y: base.y - 44 * RES }, '#6a4424', 2.4);
+  line(ctx, { x: base.x - 30 * RES, y: base.y - 46 * RES }, { x: base.x - 30 * RES, y: base.y - 20 * RES }, '#3a3a3a', 0.8);
+  p.volumes.push({ x0: 1.6, y0: 0.3, x1: 1.7, y1: 0.4, h: 58 });
+  for (let k = 0; k < 4; k++) block(p, 0.25 + k * 0.28, 1.7, 0.47 + k * 0.28, 1.88, 0, 7 + (k % 2) * 3, '#c4beb4', 'stone');
+}
+
+function warehouse(p: Painter): void {
+  yard(p, 3, 2);
+  house(p, { x0: 0.25, y0: 0.3, x1: 2.75, y1: 1.45, wall: 36, roof: 34, ridge: 'x', door: 'sw', doorAt: 0.5, windows: 2, chimney: null, walls: p.tier === 0 ? 'planks' : p.tier === 2 ? 'stone' : 'daub', plinth: 6 });
+  if (p.stage === 'complete') {
+    for (let k = 0; k < 3; k++) block(p, 0.3 + k * 0.3, 1.6, 0.52 + k * 0.3, 1.82, 0, 8, '#9a6a3a', 'planks');
+    barrel(p, 2.2, 1.75);
+    barrel(p, 2.45, 1.7);
+    barrel(p, 2.33, 1.88, 9);
+  }
+}
+
+function well(p: Painter): void {
+  const { ctx, at, r } = p;
+  const c = at(0.5, 0.5);
+  const rx = 22 * RES;
+  const ry = 11 * RES;
+  const h = 12 * RES;
+  // Stone ring: the front half as a curved wall, the water inside.
+  ctx.fillStyle = shade(p.mats.stone, 0.9);
+  ctx.beginPath();
+  ctx.ellipse(c.x, c.y, rx, ry, 0, 0, Math.PI);
+  ctx.lineTo(c.x - rx, c.y - h);
+  ctx.ellipse(c.x, c.y - h, rx, ry, 0, Math.PI, 0, true);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+  ctx.lineWidth = 0.8 * RES;
+  for (let k = 1; k < 3; k++) {
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y - (h * k) / 3, rx, ry, 0, 0, Math.PI);
+    ctx.stroke();
+  }
+  for (let k = 0; k < 9; k++) {
+    const a = (k / 9) * Math.PI;
+    ctx.beginPath();
+    ctx.moveTo(c.x + Math.cos(a) * rx, c.y + Math.sin(a) * ry - h * (r() < 0.5 ? 0.33 : 0.66));
+    ctx.lineTo(c.x + Math.cos(a) * rx, c.y + Math.sin(a) * ry - h * (r() < 0.5 ? 0 : 0.33));
+    ctx.stroke();
+  }
+  ctx.fillStyle = shade(p.mats.stone, 1.1);
+  ctx.beginPath();
+  ctx.ellipse(c.x, c.y - h, rx, ry, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#23405a';
+  ctx.beginPath();
+  ctx.ellipse(c.x, c.y - h, rx * 0.72, ry * 0.72, 0, 0, Math.PI * 2);
+  ctx.fill();
+  p.volumes.push({ x0: 0.25, y0: 0.25, x1: 0.75, y1: 0.75, h: 12 });
+  if (p.stage === 'frame') return;
+  // Posts, a little roof and the windlass.
+  const lp = at(0.2, 0.5, 12);
+  const rp = at(0.8, 0.5, 12);
+  line(ctx, lp, { x: lp.x, y: lp.y - 30 * RES }, p.mats.timber, 2.4);
+  line(ctx, rp, { x: rp.x, y: rp.y - 30 * RES }, p.mats.timber, 2.4);
+  line(ctx, { x: lp.x, y: lp.y - 22 * RES }, { x: rp.x, y: rp.y - 22 * RES }, '#6a4424', 2);
+  line(ctx, { x: c.x, y: c.y - 34 * RES }, { x: c.x, y: c.y - 16 * RES }, '#3a3020', 0.6);
+  ctx.fillStyle = '#6a4424';
+  ctx.fillRect(c.x - 2.5 * RES, c.y - 18 * RES, 5 * RES, 4 * RES);
+  if (p.stage === 'complete') {
+    face(ctx, at(0.12, 0.85, 40), at(0.12, 0.15, 40), at(0.5, 0.85, 52), (w, hh) => roofing(ctx, w, hh, r, p.mats.roof, p.mats.roofColour, 0.8));
+    face(ctx, at(0.88, 0.85, 40), at(0.88, 0.15, 40), at(0.5, 0.85, 52), (w, hh) => roofing(ctx, w, hh, r, p.mats.roof, p.mats.roofColour, 1));
+  }
+}
+
+function granary(p: Painter): void {
+  yard(p, 2, 2, '#8a7a52');
+  const { ctx, at } = p;
+  // Raised on staddle stones against damp and rats.
+  for (const [x, y] of [
+    [0.4, 1.55],
+    [1.0, 1.55],
+    [1.6, 1.55],
+    [1.6, 1.0],
+    [1.6, 0.45],
+  ] as const) {
+    const b = at(x, y);
+    ctx.fillStyle = shade(p.mats.stone, 0.9);
+    ctx.fillRect(b.x - 2.4 * RES, b.y - 10 * RES, 4.8 * RES, 10 * RES);
+    ctx.fillStyle = shade(p.mats.stone, 1.15);
+    ctx.beginPath();
+    ctx.ellipse(b.x, b.y - 10 * RES, 5 * RES, 2.6 * RES, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.save();
+  ctx.translate(0, -10 * RES);
+  house(p, { x0: 0.35, y0: 0.35, x1: 1.65, y1: 1.6, wall: 26, roof: 36, ridge: 'hip', door: 'sw', windows: 0, chimney: null, walls: 'planks', plinth: 2 });
+  ctx.restore();
+  if (p.stage === 'complete') {
+    const s = at(0.85, 1.6);
+    for (let k = 0; k < 4; k++) line(ctx, { x: s.x - 6 * RES + k * 2.5 * RES, y: s.y + k * 1.3 * RES }, { x: s.x - 2 * RES + k * 2.5 * RES, y: s.y - 10 * RES + k * 1.3 * RES }, '#6a4424', 1.2);
+  }
+}
+
+function workshop(p: Painter): void {
+  yard(p, 2, 2, '#7a6a4a');
+  house(p, { x0: 0.3, y0: 0.3, x1: 1.6, y1: 1.3, wall: 30, roof: 30, ridge: 'x', door: 'sw', doorAt: 0.3, windows: 1, chimney: 0.85, plinth: 6 });
+  if (p.stage === 'complete') {
+    // An anvil on a stump and a quench tub out front.
+    block(p, 1.0, 1.5, 1.2, 1.7, 0, 7, '#6a4424', 'planks');
+    block(p, 0.98, 1.55, 1.22, 1.65, 7, 10, '#3a3a3e');
+    barrel(p, 1.55, 1.65, 7);
+    logPile(p, 0.35, 0.75, 1.7, 2);
+  }
+}
+
+function market(p: Painter, w: number, h: number): void {
+  yard(p, w, h, '#9a8a62');
+  const { ctx, at, r } = p;
+  const awnings = ['#b8433a', '#3a6fa8', '#c9a43a', '#4a8a4a'];
+  const stalls = Math.max(2, Math.round(w * 1.3));
+  for (let k = 0; k < stalls; k++) {
+    const x0 = 0.2 + (k * (w - 0.4)) / stalls;
+    const x1 = x0 + (w - 0.4) / stalls - 0.12;
+    const y0 = h - 1.05;
+    const y1 = h - 0.35;
+    const colour = awnings[k % awnings.length] as string;
+    block(p, x0, y1 - 0.18, x1, y1, 0, 10, '#8a6038', 'planks');
+    if (p.stage === 'frame') continue;
+    for (const x of [x0, x1]) for (const y of [y0, y1]) line(ctx, at(x, y, 0), at(x, y, 22), '#5a3a20', 1.6);
+    p.volumes.push({ x0, y0, x1, y1, h: 22 });
+    if (p.stage === 'walls') continue;
+    face(ctx, at(x0 - 0.05, y1 + 0.08, 20), at(x1 + 0.05, y1 + 0.08, 20), at(x0 - 0.05, y0, 28), (ww, hh) => {
+      for (let s = 0; s < ww; s += 6 * RES) {
+        ctx.fillStyle = (s / (6 * RES)) % 2 < 1 ? colour : '#efe6d0';
+        ctx.fillRect(s, 0, 6 * RES, hh);
+      }
+      ctx.fillStyle = 'rgba(0,0,0,0.15)';
+      ctx.fillRect(0, 0, ww, 2 * RES);
+    });
+    if (p.stage === 'complete') {
+      for (let g = 0; g < 5; g++) {
+        const q = at(x0 + 0.08 + r() * (x1 - x0 - 0.16), y1 - 0.09, 10);
+        ctx.fillStyle = ['#d8a030', '#a83a2a', '#6a9a3a', '#c8c0a0'][g % 4] as string;
+        ctx.beginPath();
+        ctx.ellipse(q.x, q.y - 1.5 * RES, 2.6 * RES, 1.8 * RES, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  if (p.stage === 'complete') {
+    barrel(p, 0.4, 0.5);
+    barrel(p, 0.6, 0.4, 9);
+    block(p, w - 0.7, 0.35, w - 0.4, 0.6, 0, 8, '#9a6a3a', 'planks');
+  }
+}
+
+function scriptorium(p: Painter, w: number, h: number): void {
+  yard(p, w, h, '#8c8268');
+  house(p, { x0: 0.3, y0: 0.35, x1: w - 0.3, y1: h - 0.45, wall: 42, roof: 46, ridge: 'x', door: 'sw', windows: 3, chimney: 0.2, walls: 'stone', plinth: 8, arched: true });
+  if (p.stage === 'complete') {
+    // A small bell turret on the ridge.
+    const tx = w - 0.75;
+    const ty = (0.35 + h - 0.45) / 2;
+    block(p, tx - 0.12, ty - 0.12, tx + 0.12, ty + 0.12, 70, 92, '#d8d0bc');
+    const apex = p.at(tx, ty, 110);
+    poly(p.ctx, [p.at(tx - 0.16, ty + 0.16, 92), p.at(tx + 0.16, ty + 0.16, 92), apex], shade(p.mats.roofColour, 1));
+    poly(p.ctx, [p.at(tx + 0.16, ty + 0.16, 92), p.at(tx + 0.16, ty - 0.16, 92), apex], shade(p.mats.roofColour, 0.7));
+  }
+}
+
+/** Paints a building type. */
+export function paintBuildingType(p: Painter, type: BuildingType, w: number, h: number, variant: number, crop: CropStage): void {
+  switch (type) {
+    case BuildingType.CommunalHall:
+      return hall(p);
+    case BuildingType.House:
+      return cottage(p, variant);
+    case BuildingType.Farm:
+      return farm(p, crop);
+    case BuildingType.LumberCamp:
+      return lumberCamp(p);
+    case BuildingType.Quarry:
+      return quarry(p);
+    case BuildingType.Warehouse:
+      return warehouse(p);
+    case BuildingType.Well:
+      return well(p);
+    case BuildingType.Granary:
+      return granary(p);
+    case BuildingType.Workshop:
+      return workshop(p);
+    case BuildingType.Market:
+      return market(p, w, h);
+    case BuildingType.Scriptorium:
+      return scriptorium(p, w, h);
+  }
+}
+
+export { makeAt, rng };

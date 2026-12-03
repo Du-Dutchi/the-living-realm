@@ -7,13 +7,16 @@ import { WorldScene } from './scenes/WorldScene';
 
 /** Builds the Phaser game that renders (but never drives) the simulation, through a read-only view and a projection. */
 export function createPhaserGame(parent: HTMLElement, view: WorldView, cameraBridge: CameraBridge, projection: Projection): Phaser.Game {
+  // The classic view is 16 px pixel art (nearest-neighbour, whole pixels); the dimetric
+  // view's high-resolution art is drawn scaled, so it is filtered smoothly.
+  const pixel = projection.id === 'ortho';
   return new Phaser.Game({
     type: Phaser.AUTO,
     parent,
     backgroundColor: COLOURS.background,
-    pixelArt: true,
-    roundPixels: true,
-    antialias: false,
+    pixelArt: pixel,
+    roundPixels: pixel,
+    antialias: !pixel,
     scale: {
       mode: Phaser.Scale.RESIZE,
       width: parent.clientWidth || 800,

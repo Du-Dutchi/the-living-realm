@@ -4,6 +4,25 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Graphics overhaul — Phase 04: Architectural sprites (tag `graphics-p04`)
+- **Asset registry** (`src/game/art/registry.ts`). For every structure it records:
+  - footprint, ground anchor, bounds and height;
+  - variants, ages and construction stages;
+  - separate shadow settings;
+  - status, source and licence.
+
+  The tower is marked missing (it is not in the simulation) and the bridge is marked placeholder.
+- **Material kit** (`art/iso/kit.ts`): thatch, clay tile, slate, wattle and daub with timber framing, stone, planks, doors, shuttered windows and winter snow. Every face is painted in its own surface space at 2× resolution, so materials follow the dimetric planes.
+- **Original buildings** for all 11 types (`art/iso/buildings.ts`):
+  - a long hall with a porch;
+  - three cottages (gabled; gabled with a lean-to and log pile; hipped with a garden);
+  - farms whose fields follow the crop calendar, with a barn and a scarecrow;
+  - a lumber shed, a stepped quarry and derrick, a warehouse, a well with a windlass, a granary on staddle stones, a smithy, market stalls, and a stone scriptorium with a bell turret.
+  - Ages change thatch to tile, then to slate and stone.
+- **Construction** goes frame → walls → bare rafters → half-covered roof → complete, each with its own sprite.
+- **Ground shadows** are their own sprites, cast from each building's solid volumes and drawn under every building and figure.
+- The iso renderer now uses smooth filtering; the classic view stays pixel-perfect.
+
 ### Graphics overhaul — Phase 03: Terrain and water (tag `graphics-p03`)
 - **Terrain transitions** in the isometric view:
   - each terrain's ground fades in across the edges of lower-ranked neighbours (water < sand < soil < grass < hills < forest < rock), with irregular, seeded boundaries;
