@@ -126,9 +126,20 @@ Phases are ordered; scope inside each will be refined as we go.
 - [ ] Map visuals for floods, fires and bandit camps; travelling merchants as events
 - [ ] Security as a citizen need; guards as an occupation rather than a labour share
 
-## Phase 13 — Persistence, polish and scale
+## Phase 13 — Presentation and atmosphere ✅ (v0.13.0)
+- [x] Consistent 16-bit art direction; seasonal palettes; nearest-neighbour rendering
+- [x] Flowing water, swaying trees, smoke, campfires, crop growth, falling leaves, rain, snow, day and night
+- [x] Citizen animations by activity; buildings by construction stage and age
+- [x] Original chiptune music and environmental ambience; music and sound volume controls
+- [x] Asset attribution register and replacement-art requirements (ASSETS.md); art and sound gallery
+
+## Phase 13.5 — Art pass
+- [ ] Hand-drawn tilesets, sprites and buildings to the ASSETS.md spec (the procedural set stays as a fallback)
+- [ ] Terrain transitions (shorelines, forest edges, road joins)
+- [ ] Windmills in the world once the Mills technology exists
+
+## Phase 14 — Persistence, polish and scale
 - [ ] IndexedDB save/load with versioned migrations; autosave
 - [ ] Simulation in a Web Worker
 - [ ] Larger worlds (512²+) with tilemap chunk streaming
-- [ ] Real pixel-art tilesets and sprites; audio and ambience
 - [ ] Settings, accessibility, onboarding

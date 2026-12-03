@@ -1,5 +1,8 @@
 import Phaser from 'phaser';
-import { buildingCentre, type Simulation } from '../../engine';
+import { Terrain, buildingCentre, tickToCalendar, type Simulation } from '../../engine';
+import { audio } from '../../audio/AudioEngine';
+import { ambienceLevels } from '../../audio/ambience';
+import { useSettingsStore } from '../../state/settingsStore';
 import { useGameStore } from '../../state/gameStore';
 import { CameraController, DEFAULT_CAMERA_SETTINGS } from '../camera/CameraController';
 import type { CameraBridge } from '../CameraBridge';
@@ -10,6 +13,7 @@ import {
   FOG_MEMORY_INDEX,
   FOG_TILE_INDEX,
   TILE_MARGIN,
+  TILE_FRAMES,
   TILE_SPACING,
   createTilesetCanvas,
   overlayTileIndex,
@@ -19,18 +23,23 @@ import {
 } from '../tiles/tileset';
 import { BuildingRenderer } from './BuildingRenderer';
 import { CitizenRenderer } from './CitizenRenderer';
+import { EnvironmentRenderer } from './EnvironmentRenderer';
 
 type PanKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
 
 /** How often (ms) the map layers re-sync with world changes. */
 const MAP_SYNC_INTERVAL_MS = 250;
-/** Seasonal map tint: spring, summer, autumn, winter. */
+/** A faint seasonal wash over the seasonal tiles (warm summer light, cool winter air). */
 const SEASON_TINTS = [
   { colour: 0xffffff, alpha: 0 },
-  { colour: 0xfff0a0, alpha: 0.05 },
-  { colour: 0xff9a3a, alpha: 0.09 },
-  { colour: 0xe8f0ff, alpha: 0.3 },
+  { colour: 0xfff0a0, alpha: 0.04 },
+  { colour: 0xff9a3a, alpha: 0.04 },
+  { colour: 0xc8d8ff, alpha: 0.06 },
 ] as const;
+/** Milliseconds per frame of tile animation (water, trees). */
+const TILE_FRAME_MS = 280;
+/** How often (ms) the soundscape is re-read from the view. */
+const SOUND_MS = 500;
 /** Screen-pixel radius for clicking a citizen. */
 const PICK_RADIUS_PX = 12;
 /** A press that moves less than this is a click, not a drag. */
@@ -52,6 +61,14 @@ export class WorldScene extends Phaser.Scene {
   private seasonTint: Phaser.GameObjects.Rectangle | null = null;
   private tintAlpha = 0;
   private buildings: BuildingRenderer | null = null;
+  private environment: EnvironmentRenderer | null = null;
+  /** Tileset frames per season, painted on first use; the live tileset is a canvas texture they are copied into. */
+  private readonly tileFrames = new Map<number, HTMLCanvasElement[]>();
+  private tileTexture: Phaser.Textures.CanvasTexture | null = null;
+  private tileSeason = -1;
+  private tileFrame = 0;
+  private sinceTileFrame = 0;
+  private sinceSound = 0;
   private readonly unsubscribers: Array<() => void> = [];
   private hoveredIndex = -1;
 
@@ -94,7 +111,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.textures.addCanvas('tileset', createTilesetCanvas());
+    this.createTileset();
     this.createMapLayers();
     this.buildings = new BuildingRenderer(this, this.simulation);
     this.buildings.update();
@@ -108,6 +125,7 @@ export class WorldScene extends Phaser.Scene {
     this.carts = this.add.graphics().setDepth(9.5);
     this.routes = this.add.graphics().setDepth(22);
     this.syncSettlementLabels();
+    this.environment = new EnvironmentRenderer(this, this.simulation);
     this.citizens = new CitizenRenderer(this, this.simulation);
     this.citizens.update(null);
     this.setUpCamera();
@@ -146,7 +164,110 @@ export class WorldScene extends Phaser.Scene {
     this.drawCarts();
     this.updateRouteOverlay(deltaMs);
     this.updateSeasonTint(deltaMs);
+    this.animateTiles(deltaMs);
+    if (this.environment) {
+      this.environment.reduced = useSettingsStore.getState().effects === 'reduced';
+      this.environment.update(deltaMs);
+    }
     this.citizens?.update(useGameStore.getState().selectedCitizenId);
+    this.sinceSound += deltaMs;
+    if (this.sinceSound >= SOUND_MS) {
+      this.sinceSound = 0;
+      this.updateSoundscape();
+    }
+  }
+
+  // ── Tiles through the seasons ──────────────────────────────────────────
+
+  private framesFor(season: number): HTMLCanvasElement[] {
+    let frames = this.tileFrames.get(season);
+    if (!frames) {
+      frames = Array.from({ length: TILE_FRAMES }, (_, f) => createTilesetCanvas(season, f));
+      this.tileFrames.set(season, frames);
+    }
+    return frames;
+  }
+
+  private createTileset(): void {
+    const season = tickToCalendar(this.simulation.clock.tick).seasonIndex;
+    const first = this.framesFor(season)[0] as HTMLCanvasElement;
+    const texture = this.textures.createCanvas('tileset', first.width, first.height);
+    if (!texture) throw new Error('Failed to create tileset');
+    this.tileTexture = texture;
+    this.tileSeason = season;
+    this.drawTileFrame();
+  }
+
+  private drawTileFrame(): void {
+    const texture = this.tileTexture;
+    const frame = this.framesFor(this.tileSeason)[this.tileFrame];
+    if (!texture || !frame) return;
+    const ctx = texture.getContext();
+    ctx.clearRect(0, 0, texture.width, texture.height);
+    ctx.drawImage(frame, 0, 0);
+    texture.refresh();
+  }
+
+  /** Water flows and trees sway a few times a second; the whole map changes palette with the season. */
+  private animateTiles(deltaMs: number): void {
+    const season = tickToCalendar(this.simulation.clock.tick).seasonIndex;
+    this.sinceTileFrame += deltaMs;
+    const reduced = useSettingsStore.getState().effects === 'reduced';
+    const advance = !reduced && this.sinceTileFrame >= TILE_FRAME_MS;
+    if (!advance && season === this.tileSeason) return;
+    if (advance) {
+      this.sinceTileFrame = 0;
+      this.tileFrame = (this.tileFrame + 1) % TILE_FRAMES;
+    }
+    this.tileSeason = season;
+    this.drawTileFrame();
+  }
+
+  // ── Soundscape ─────────────────────────────────────────────────────────
+
+  /** Reads what is in sight in the view and hands the mix and the moment to the audio engine. */
+  private updateSoundscape(): void {
+    const env = this.environment;
+    if (!env || !audio.started) return;
+    const sim = this.simulation;
+    const { world, citizens, buildings } = sim.state;
+    const cam = this.cameras.main;
+    const view = cam.worldView;
+    const x0 = Math.max(0, Math.floor(view.x / TILE_SIZE));
+    const y0 = Math.max(0, Math.floor(view.y / TILE_SIZE));
+    const x1 = Math.min(world.width - 1, Math.ceil(view.right / TILE_SIZE));
+    const y1 = Math.min(world.height - 1, Math.ceil(view.bottom / TILE_SIZE));
+    const stride = Math.max(1, Math.round(Math.sqrt(((x1 - x0 + 1) * (y1 - y0 + 1)) / 2500)));
+    let tiles = 0;
+    let river = 0;
+    let water = 0;
+    let forest = 0;
+    for (let y = y0; y <= y1; y += stride) {
+      for (let x = x0; x <= x1; x += stride) {
+        const i = y * world.width + x;
+        if (sim.getTileVisibility(i) !== 'visible') continue;
+        tiles++;
+        const t = world.terrain[i];
+        if (t === Terrain.River) river++;
+        else if (t === Terrain.Lake || t === Terrain.ShallowWater || t === Terrain.DeepWater) water++;
+        else if (t === Terrain.Forest || t === Terrain.DenseForest) forest++;
+      }
+    }
+    const inView = (tx: number, ty: number): boolean => view.contains(tx * TILE_SIZE, ty * TILE_SIZE);
+    let walkers = 0;
+    for (const c of citizens) if ((c.x !== c.prevX || c.y !== c.prevY) && inView(c.x, c.y)) walkers++;
+    let construction = 0;
+    let markets = 0;
+    for (const b of buildings) {
+      if (!inView(b.x, b.y) || sim.getTileVisibility(b.y * world.width + b.x) !== 'visible') continue;
+      if (b.stage === 'constructing' || b.construction?.kind === 'repair') construction++;
+      else if (b.type === 'market' && b.stage === 'operating') markets++;
+    }
+    const season = tickToCalendar(sim.clock.tick).seasonIndex;
+    audio.setMoment(season, env.lighting.glow);
+    audio.setAmbience(
+      ambienceLevels({ tiles, river, water, forest, walkers, construction, markets, zoom: cam.zoom, daylight: 1 - env.lighting.glow, season, weather: env.weather }),
+    );
   }
 
   // ── Map ────────────────────────────────────────────────────────────────
@@ -429,7 +550,7 @@ export class WorldScene extends Phaser.Scene {
     const target = SEASON_TINTS[season] ?? SEASON_TINTS[0];
     if (!target) return;
     this.tintAlpha += (target.alpha - this.tintAlpha) * Math.min(1, deltaMs / 2000);
-    tint.setFillStyle(target.colour, this.tintAlpha);
+    tint.setVisible(this.tintAlpha > 0.004).setFillStyle(target.colour, this.tintAlpha);
   }
 
   /**

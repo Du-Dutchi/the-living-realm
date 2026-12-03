@@ -5,6 +5,7 @@
  */
 import { BUILDING_DEFS, BuildingType } from '../../engine';
 import { TILE_SIZE } from '../palette';
+import type { ArchitectureTier, CropStage } from '../visual/rules';
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -69,20 +70,47 @@ function paintHouse(ctx: Ctx): void {
   px(ctx, '#6e6660', 23, 1, 3, 4); // chimney
 }
 
-function paintFarm(ctx: Ctx, w: number, h: number): void {
-  // Ploughed strips with crops.
-  px(ctx, '#6b4f2c', 0, 0, w, h);
+/** Fields through the year: furrows, sprouts, green rows, gold, stubble with stooks, or snow. */
+function paintFarm(ctx: Ctx, w: number, h: number, stage: CropStage = 'green'): void {
+  const snow = stage === 'snow';
+  px(ctx, snow ? '#e6ecf0' : stage === 'bare' ? '#5e4428' : '#6b4f2c', 0, 0, w, h);
   for (let y = 1; y < h - 12; y += 4) {
-    px(ctx, '#5a4024', 0, y + 2, w, 1);
+    px(ctx, snow ? '#c8d0d6' : '#5a4024', 0, y + 2, w, 1);
     for (let x = 2 + (y % 8); x < w - 2; x += 4) {
-      px(ctx, '#8fb84a', x, y, 2, 2);
-      px(ctx, '#d8c050', x, y, 1, 1);
+      switch (stage) {
+        case 'sprouts':
+          px(ctx, '#8fd06a', x, y + 1, 1, 1);
+          break;
+        case 'green':
+          px(ctx, '#6fae3a', x, y, 2, 2);
+          px(ctx, '#8fd06a', x, y, 1, 1);
+          break;
+        case 'golden':
+          px(ctx, '#c9a227', x, y, 2, 2);
+          px(ctx, '#f2d870', x, y - 1, 1, 2);
+          break;
+        case 'stubble':
+          px(ctx, '#b8a060', x, y + 1, 2, 1);
+          break;
+        default:
+          break;
+      }
+    }
+  }
+  if (stage === 'stubble') {
+    // Stooks of sheaves drying in the field.
+    for (const [sx, sy] of [[10, 6], [30, 10], [48, 4]] as const) {
+      if (sx > w - 6 || sy > h - 16) continue;
+      px(ctx, 'rgba(0,0,0,0.3)', sx, sy + 5, 5, 1);
+      px(ctx, '#d8b850', sx + 1, sy, 3, 5);
+      px(ctx, '#b8902e', sx + 2, sy + 1, 1, 4);
     }
   }
   // Field hut and fence.
   px(ctx, SHADOW, 3, h - 13, 16, 12);
   timberWalls(ctx, 2, h - 10, 14, 9, 4);
   thatchRoof(ctx, 1, h - 16, 16, 6);
+  if (snow) px(ctx, '#f2f6f8', 4, h - 16, 12, 1);
   door(ctx, 7, h - 7, 6);
   for (let x = 20; x < w; x += 4) px(ctx, '#8a5a2a', x, h - 3, 1, 3);
   px(ctx, '#8a5a2a', 20, h - 2, w - 20, 1);
@@ -241,8 +269,8 @@ function paintScriptorium(ctx: Ctx): void {
   px(ctx, '#3a2a1a', 27, 20, 1, 1);
 }
 
-/** Paints the finished building for a type, sized to its footprint. */
-export function createBuildingCanvas(type: BuildingType): HTMLCanvasElement {
+/** Paints the finished building for a type, in an age's style (and, for farms, a crop stage). */
+export function createBuildingCanvas(type: BuildingType, tier: ArchitectureTier = 0, crop: CropStage = 'green'): HTMLCanvasElement {
   const def = BUILDING_DEFS[type];
   const w = def.width * TILE_SIZE;
   const h = def.height * TILE_SIZE;
@@ -260,7 +288,7 @@ export function createBuildingCanvas(type: BuildingType): HTMLCanvasElement {
       paintHouse(ctx);
       break;
     case BuildingType.Farm:
-      paintFarm(ctx, w, h);
+      paintFarm(ctx, w, h, crop);
       break;
     case BuildingType.LumberCamp:
       paintLumberCamp(ctx);
@@ -287,7 +315,203 @@ export function createBuildingCanvas(type: BuildingType): HTMLCanvasElement {
       paintScriptorium(ctx);
       break;
   }
+  if (tier > 0) restyle(ctx, w, h, tier);
   return canvas;
 }
 
-export const buildingTextureKey = (type: BuildingType): string => `building-${type}`;
+export const buildingTextureKey = (type: BuildingType, tier: ArchitectureTier = 0, crop?: CropStage): string =>
+  `building-${type}-t${tier}${crop ? `-${crop}` : ''}`;
+
+/**
+ * Architecture by age: the same buildings, rebuilt in the materials of
+ * their time. Thatch becomes clay tiles (Commercial and Kingdom ages) and
+ * then slate (Imperial); wattle and daub becomes lime plaster, then stone.
+ */
+const TIER_COLOURS: ReadonlyArray<Readonly<Record<string, string>>> = [
+  {},
+  { [THATCH]: '#b4523a', [THATCH_DARK]: '#8e3c2a', '#8a6420': '#6a2a1e', [WALL]: '#ece2c8' },
+  { [THATCH]: '#5c6574', [THATCH_DARK]: '#4a5260', '#8a6420': '#3a404c', [WALL]: '#b8b2a6', [TIMBER]: '#6e6860', '#8f7a50': '#9a948a' },
+];
+
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function restyle(ctx: Ctx, w: number, h: number, tier: ArchitectureTier): void {
+  const map = TIER_COLOURS[tier] ?? {};
+  const pairs = Object.entries(map).map(([from, to]) => [hexToRgb(from), hexToRgb(to)] as const);
+  if (pairs.length === 0) return;
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if ((d[i + 3] ?? 0) < 255) continue;
+    for (const [[r, g, b], to] of pairs) {
+      if (d[i] === r && d[i + 1] === g && d[i + 2] === b) {
+        d[i] = to[0];
+        d[i + 1] = to[1];
+        d[i + 2] = to[2];
+        break;
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+/**
+ * The timber frame of a building under construction: sill beams, corner
+ * and middle posts, a wall plate and roof rafters, over cleared ground. The
+ * finished building rises over it as the work is done.
+ */
+export function createSkeletonCanvas(type: BuildingType): HTMLCanvasElement {
+  const def = BUILDING_DEFS[type];
+  const w = def.width * TILE_SIZE;
+  const h = def.height * TILE_SIZE;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2D canvas unavailable');
+  const beam = '#7a4f1c';
+  const lit = '#a8733a';
+  px(ctx, '#8f7a50', 1, 1, w - 2, h - 2);
+  px(ctx, 'rgba(0,0,0,0.15)', 1, h - 4, w - 2, 3);
+  const top = Math.round(h * 0.3);
+  const bottom = h - 4;
+  // Sill and wall plate.
+  px(ctx, beam, 3, bottom, w - 6, 2);
+  px(ctx, beam, 3, top + 4, w - 6, 1);
+  // Posts.
+  const posts = Math.max(2, Math.round((w - 6) / 10) + 1);
+  for (let k = 0; k < posts; k++) {
+    const x = Math.round(3 + (k * (w - 8)) / (posts - 1));
+    px(ctx, beam, x, top + 4, 2, bottom - top - 4);
+    px(ctx, lit, x, top + 4, 1, bottom - top - 4);
+  }
+  // Braces and rafters meeting at the ridge.
+  const mid = Math.round(w / 2);
+  for (let k = 0; k <= top + 3; k++) {
+    const t = k / (top + 3);
+    px(ctx, beam, Math.round(3 + (mid - 3) * t), top + 4 - k, 1, 1);
+    px(ctx, beam, Math.round(w - 4 - (w - 4 - mid) * t), top + 4 - k, 1, 1);
+  }
+  px(ctx, lit, mid - 1, 1, 2, 1);
+  // A ladder and a stack of planks.
+  px(ctx, '#9a6a34', w - 6, top + 6, 1, bottom - top - 6);
+  px(ctx, '#9a6a34', w - 4, top + 6, 1, bottom - top - 6);
+  for (let y = top + 7; y < bottom; y += 3) px(ctx, '#9a6a34', w - 6, y, 3, 1);
+  px(ctx, '#c9a46a', 4, bottom - 3, 8, 2);
+  px(ctx, '#a8844a', 4, bottom - 1, 8, 1);
+  return canvas;
+}
+
+/** Where smoke rises (chimneys and forges), in pixels within the building's texture. */
+export const CHIMNEYS: Readonly<Partial<Record<BuildingType, ReadonlyArray<readonly [number, number]>>>> = {
+  [BuildingType.House]: [[24, 1]],
+  [BuildingType.CommunalHall]: [[24, 3]],
+  [BuildingType.Workshop]: [[23, 0]],
+  [BuildingType.Scriptorium]: [[15, 1]],
+};
+
+/** Windows that glow at night (top-left pixel of each pane). */
+export const WINDOWS: Readonly<Partial<Record<BuildingType, ReadonlyArray<readonly [number, number]>>>> = {
+  [BuildingType.House]: [[8, 19], [23, 19]],
+  [BuildingType.CommunalHall]: [[11, 28], [35, 28]],
+  [BuildingType.Workshop]: [[18, 18]],
+  [BuildingType.Scriptorium]: [[8, 16], [20, 16]],
+  [BuildingType.Farm]: [],
+};
+
+// ── Effect sprites ───────────────────────────────────────────────────────
+
+function sheet(w: number, h: number): [HTMLCanvasElement, Ctx] {
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('2D canvas unavailable');
+  ctx.imageSmoothingEnabled = false;
+  return [canvas, ctx];
+}
+
+/** A ring of stones with a fire: 3 flicker frames of 12 × 12. */
+export function createCampfireSheet(): HTMLCanvasElement {
+  const [canvas, ctx] = sheet(36, 12);
+  for (let f = 0; f < 3; f++) {
+    const o = f * 12;
+    px(ctx, 'rgba(0,0,0,0.3)', o + 1, 10, 10, 2);
+    for (const [x, y] of [[1, 8], [4, 9], [7, 9], [9, 7], [2, 6]] as const) px(ctx, '#8e8a84', o + x, y, 2, 2);
+    px(ctx, '#5a3a22', o + 3, 8, 6, 1);
+    px(ctx, '#7a4f1c', o + 4, 7, 4, 1);
+    const flames: ReadonlyArray<ReadonlyArray<readonly [number, number, number, number]>> = [
+      [[5, 2, 2, 5], [4, 4, 4, 3]],
+      [[6, 1, 1, 6], [4, 3, 4, 4], [3, 5, 1, 2]],
+      [[5, 3, 2, 4], [4, 4, 4, 3], [8, 4, 1, 2]],
+    ];
+    for (const [x, y, w, h] of flames[f] ?? []) px(ctx, '#e08a50', o + x, y, w, h);
+    px(ctx, '#f2c45a', o + 5, 4 + (f === 1 ? -1 : 0), 2, 3);
+    px(ctx, '#fff4d6', o + 5, 6, 1, 1);
+  }
+  return canvas;
+}
+
+/** A post mill: tower 16 × 24 and four sail frames (24 × 24) for the Mills technology (planned). */
+export function createWindmillSheet(): HTMLCanvasElement {
+  const [canvas, ctx] = sheet(24 * 5, 24);
+  // Tower (frame 0).
+  px(ctx, 'rgba(0,0,0,0.3)', 3, 22, 18, 2);
+  px(ctx, '#7a4f1c', 11, 14, 2, 9);
+  px(ctx, '#5a3a22', 7, 21, 10, 2);
+  px(ctx, WALL, 6, 6, 12, 10);
+  px(ctx, TIMBER, 6, 6, 12, 1);
+  px(ctx, TIMBER, 6, 15, 12, 1);
+  px(ctx, '#ece2c8', 6, 7, 1, 8);
+  for (let r = 0; r < 4; r++) px(ctx, r % 2 === 0 ? THATCH_DARK : THATCH, 6 + r, 2 + r, 12 - r * 2, 1);
+  px(ctx, '#3a2412', 11, 11, 2, 4);
+  // Sails: four arms at 0°, 22.5°, 45°, 67.5°.
+  for (let f = 0; f < 4; f++) {
+    const o = 24 * (f + 1);
+    const a0 = (f * Math.PI) / 8;
+    for (let arm = 0; arm < 4; arm++) {
+      const a = a0 + (arm * Math.PI) / 2;
+      for (let r = 1; r < 11; r++) {
+        const x = Math.round(12 + Math.cos(a) * r);
+        const y = Math.round(12 + Math.sin(a) * r);
+        px(ctx, '#6a4426', o + x, y, 1, 1);
+        if (r > 3) {
+          const sx = Math.round(12 + Math.cos(a) * r - Math.sin(a) * 2);
+          const sy = Math.round(12 + Math.sin(a) * r + Math.cos(a) * 2);
+          px(ctx, '#efe4c8', o + sx, sy, 1, 1);
+        }
+      }
+    }
+    px(ctx, '#3a2412', o + 11, 11, 2, 2);
+  }
+  return canvas;
+}
+
+/** Soft round glow (window light, firelight), 32 × 32, for additive blending. */
+export function createGlowCanvas(): HTMLCanvasElement {
+  const [canvas, ctx] = sheet(32, 32);
+  const g = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+  g.addColorStop(0, 'rgba(255, 210, 130, 0.9)');
+  g.addColorStop(0.35, 'rgba(255, 170, 80, 0.35)');
+  g.addColorStop(1, 'rgba(255, 150, 60, 0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 32, 32);
+  return canvas;
+}
+
+/** Tiny particle sprites: smoke puff, leaf, raindrop, snowflake, petal (frames of 4 × 4). */
+export const PARTICLE_FRAMES = ['smoke', 'leaf', 'rain', 'snow', 'petal'] as const;
+export function createParticleSheet(): HTMLCanvasElement {
+  const [canvas, ctx] = sheet(4 * PARTICLE_FRAMES.length, 4);
+  px(ctx, '#d8d4cc', 1, 0, 2, 4);
+  px(ctx, '#d8d4cc', 0, 1, 4, 2);
+  px(ctx, '#ffffff', 4 + 1, 1, 2, 2); // leaf (tinted per leaf)
+  px(ctx, '#ffffff', 4 + 2, 2, 1, 1);
+  px(ctx, '#a6d4f2', 8 + 1, 0, 1, 4); // rain
+  px(ctx, '#ffffff', 12 + 1, 1, 2, 2); // snow
+  px(ctx, '#f8c8d8', 16 + 1, 1, 2, 1); // petal
+  return canvas;
+}

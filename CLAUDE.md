@@ -68,6 +68,13 @@ See ARCHITECTURE.md for detail. The rules that must never be broken:
 - British English in player-facing text (civilisation, colour, centre).
 - Before finishing any task: `npm run typecheck`, `npm test`, run the game and look at it.
 
+## Presentation rules
+
+- **All assets are original or properly licensed and listed in ASSETS.md** before they are added. Never add an asset of unknown origin.
+- **Keep the art direction:** 16 px tiles, 12 × 16 people, light from the upper left, nearest-neighbour filtering, warm natural palette.
+- **Presentation never touches the simulation** and never reveals the fog: lights, smoke and sounds come only from visible tiles.
+- **Effects must stay cheap:** one emitter per particle type, sources rebuilt on a timer (not per frame), hidden rather than transparent overlays, and a 'reduced' path for every effect.
+
 ## Documentation duties
 
 Update with every meaningful change:
@@ -84,6 +91,7 @@ npm install        # once
 npm run dev        # dev server at http://localhost:5173 (add ?seed=anything)
                    # controls: drag/WASD pan, wheel zoom, H home, Space pause, 1–4 speed,
                    # click citizen to observe (F centre, Esc close), G governance panel
+                   # art and sound gallery at http://localhost:5173/gallery.html
 npm run typecheck  # app + headless-engine checks
 npm test           # Vitest
 npm run build      # typecheck + production bundle in dist/

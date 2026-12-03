@@ -5,7 +5,7 @@
  * same indices. Building art lives in buildings.ts.
  */
 import { ALL_TERRAINS, ResourceType, TERRAIN_COUNT, Terrain } from '../../engine';
-import { TERRAIN_COLOURS, TILE_SIZE } from '../palette';
+import { AUTUMN_LEAVES, TILE_SIZE, terrainColours } from '../palette';
 
 export const VARIANTS = 4;
 /** Tiles are padded and edge-extruded to stop seams at fractional zoom. */
@@ -58,7 +58,15 @@ export function tileHash(x: number, y: number): number {
 
 type Ctx = CanvasRenderingContext2D;
 
-export function createTilesetCanvas(): HTMLCanvasElement {
+/** Frames of tile animation (water flow, swaying trees). */
+export const TILE_FRAMES = 4;
+
+/**
+ * The tileset for a season and animation frame. The renderer keeps one per
+ * season × frame and swaps them a few times a second; every tile keeps its
+ * index, so the tilemaps never change.
+ */
+export function createTilesetCanvas(season = 1, frame = 0): HTMLCanvasElement {
   const total = FOG_MEMORY_INDEX + 1;
   const rows = Math.ceil(total / COLUMNS);
   const stride = TILE_SIZE + TILE_SPACING;
@@ -77,7 +85,7 @@ export function createTilesetCanvas(): HTMLCanvasElement {
   for (const terrain of ALL_TERRAINS) {
     for (let v = 0; v < VARIANTS; v++) {
       const [ox, oy] = origin(terrainTileIndex(terrain, v));
-      paintTerrain(ctx, ox, oy, terrain, tileHash(terrain * 31 + 7, v * 17 + 3));
+      paintTerrain(ctx, ox, oy, terrain, tileHash(terrain * 31 + 7, v * 17 + 3), season, frame);
       extrude(ctx, ox, oy);
     }
   }
@@ -180,31 +188,64 @@ function speckle(ctx: Ctx, ox: number, oy: number, colour: string, hash: number,
   }
 }
 
-function tree(ctx: Ctx, x: number, y: number, leaf: string, shade: string): void {
-  px(ctx, leaf, x + 2, y, 2, 1);
-  px(ctx, leaf, x + 1, y + 1, 4, 2);
-  px(ctx, leaf, x, y + 3, 6, 2);
-  px(ctx, shade, x + 3, y + 1, 2, 4);
+/** Crown sway per animation frame (trunks stay put). */
+const SWAY = [0, 1, 0, -1] as const;
+
+/** A tree: crown in the season's leaf colour, swaying with the frame; snow-capped in winter. */
+function tree(ctx: Ctx, x: number, y: number, leaf: string, shade: string, season: number, frame: number, hash: number): void {
+  const dx = SWAY[(frame + (hash & 3)) % 4] ?? 0;
+  const crown = season === 2 ? (AUTUMN_LEAVES[hash % AUTUMN_LEAVES.length] as string) : leaf;
   px(ctx, '#3e2a18', x + 2, y + 5, 2, 2);
+  if (season === 3) {
+    // Evergreen silhouette with snow on the boughs.
+    px(ctx, crown, x + 2 + dx, y, 2, 2);
+    px(ctx, crown, x + 1 + dx, y + 2, 4, 1);
+    px(ctx, crown, x + dx, y + 3, 6, 2);
+    px(ctx, shade, x + 3 + dx, y + 2, 2, 3);
+    px(ctx, '#ffffff', x + 2 + dx, y, 2, 1);
+    px(ctx, '#f2f6f8', x + 1 + dx, y + 2, 2, 1);
+    px(ctx, '#f2f6f8', x + dx, y + 3, 2, 1);
+    return;
+  }
+  px(ctx, crown, x + 2 + dx, y, 2, 1);
+  px(ctx, crown, x + 1 + dx, y + 1, 4, 2);
+  px(ctx, crown, x + dx, y + 3, 6, 2);
+  px(ctx, shade, x + 3 + dx, y + 1, 2, 4);
+  px(ctx, '#ffffff33', x + 1 + dx, y + 1, 1, 1); // light from the upper left
 }
 
-function paintTerrain(ctx: Ctx, ox: number, oy: number, terrain: Terrain, hash: number): void {
-  const c = TERRAIN_COLOURS[terrain];
+/** Moving glints: water shimmers and rivers run, a step per frame. */
+function ripples(ctx: Ctx, ox: number, oy: number, colour: string, hash: number, frame: number, river: boolean): void {
+  const T = TILE_SIZE;
+  if (river) {
+    for (let k = 0; k < 3; k++) {
+      const x = (3 + k * 5 + ((hash >>> (k * 3)) % 3)) % T;
+      const y = (((hash >>> (k * 5)) % T) + frame * 4) % T;
+      px(ctx, colour, ox + x, oy + y, 1, Math.min(3, T - y));
+    }
+    return;
+  }
+  const len = 3 + (frame % 2);
+  px(ctx, colour, ox + ((2 + (hash % 6) + frame) % (T - len)), oy + 4 + ((hash >>> 4) % 4), len, 1);
+  px(ctx, colour, ox + ((7 + ((hash >>> 8) % 5) + T - frame) % (T - 3)), oy + 10 + ((hash >>> 12) % 3), 3, 1);
+}
+
+function paintTerrain(ctx: Ctx, ox: number, oy: number, terrain: Terrain, hash: number, season = 1, frame = 0): void {
+  const c = terrainColours(terrain, season);
   const T = TILE_SIZE;
   px(ctx, c.base, ox, oy, T, T);
+  const winter = season === 3;
 
   switch (terrain) {
     case Terrain.DeepWater:
     case Terrain.ShallowWater:
     case Terrain.Lake:
       speckle(ctx, ox, oy, c.detail, hash, 3, 3);
-      px(ctx, c.accent, ox + 2 + (hash % 6), oy + 4 + ((hash >>> 4) % 4), 4, 1);
-      px(ctx, c.accent, ox + 7 + ((hash >>> 8) % 5), oy + 10 + ((hash >>> 12) % 3), 3, 1);
+      ripples(ctx, ox, oy, c.accent, hash, frame, false);
       break;
     case Terrain.River:
       speckle(ctx, ox, oy, c.detail, hash, 4, 2);
-      px(ctx, c.accent, ox + 3 + (hash % 4), oy + 3, 1, 4);
-      px(ctx, c.accent, ox + 9 + ((hash >>> 6) % 4), oy + 8, 1, 5);
+      ripples(ctx, ox, oy, c.accent, hash, frame, true);
       break;
     case Terrain.Sand:
       speckle(ctx, ox, oy, c.detail, hash, 5, 1);
@@ -213,23 +254,28 @@ function paintTerrain(ctx: Ctx, ox: number, oy: number, terrain: Terrain, hash: 
     case Terrain.Grassland:
       speckle(ctx, ox, oy, c.detail, hash, 4);
       speckle(ctx, ox, oy, c.accent, hash >>> 5, 2, 1);
-      if ((hash & 3) === 0) px(ctx, '#e8d870', ox + 4 + (hash % 8), oy + 5 + ((hash >>> 3) % 8)); // wildflower
+      if (!winter && season !== 2 && (hash & 3) === 0) {
+        const flower = season === 0 ? ((hash >>> 9) & 1 ? '#e88ab0' : '#fff4f0') : '#e8d870';
+        px(ctx, flower, ox + 4 + (hash % 8), oy + 5 + ((hash >>> 3) % 8));
+        if (season === 0) px(ctx, flower, ox + 2 + ((hash >>> 5) % 10), oy + 2 + ((hash >>> 7) % 10));
+      }
+      // Grass blades lean with the breeze.
+      if (!winter) px(ctx, c.accent, ox + 6 + ((hash >>> 11) % 6) + (frame === 1 ? 1 : frame === 3 ? -1 : 0), oy + 11 + ((hash >>> 13) % 3), 1, 2);
       break;
     case Terrain.FertileSoil:
-      // Rich dark earth showing through lush grass.
       for (let row = 2; row < T; row += 5) px(ctx, c.detail, ox + 1 + ((hash >>> row) % 3), oy + row, 11, 2);
       speckle(ctx, ox, oy, c.accent, hash, 4);
       break;
     case Terrain.Forest:
-      speckle(ctx, ox, oy, c.detail, hash, 2);
-      tree(ctx, ox + 1 + (hash % 3), oy + 1, c.accent, c.detail);
-      tree(ctx, ox + 8 + ((hash >>> 4) % 2), oy + 7 + ((hash >>> 6) % 2), c.accent, c.detail);
+      speckle(ctx, ox, oy, winter ? '#b8c4cc' : c.detail, hash, 2);
+      tree(ctx, ox + 1 + (hash % 3), oy + 1, c.accent, c.detail, season, frame, hash);
+      tree(ctx, ox + 8 + ((hash >>> 4) % 2), oy + 7 + ((hash >>> 6) % 2), c.accent, c.detail, season, frame, hash >>> 3);
       break;
     case Terrain.DenseForest:
-      tree(ctx, ox, oy, c.accent, c.detail);
-      tree(ctx, ox + 8, oy + 1, c.accent, c.detail);
-      tree(ctx, ox + 3, oy + 8, c.accent, c.detail);
-      tree(ctx, ox + 10, oy + 9, c.accent, c.detail);
+      tree(ctx, ox, oy, c.accent, c.detail, season, frame, hash);
+      tree(ctx, ox + 8, oy + 1, c.accent, c.detail, season, frame, hash >>> 2);
+      tree(ctx, ox + 3, oy + 8, c.accent, c.detail, season, frame, hash >>> 4);
+      tree(ctx, ox + 10, oy + 9, c.accent, c.detail, season, frame, hash >>> 6);
       break;
     case Terrain.Hills:
       speckle(ctx, ox, oy, c.detail, hash, 2);
@@ -246,6 +292,7 @@ function paintTerrain(ctx: Ctx, ox: number, oy: number, terrain: Terrain, hash: 
       px(ctx, '#8e8a84', ox + 2, oy + 9, 5, 5);
       px(ctx, c.accent, ox + 6, oy + 2, 4, 2);
       px(ctx, c.accent, ox + 7, oy + 1, 2, 1);
+      if (winter) px(ctx, c.accent, ox + 4, oy + 4, 8, 2);
       break;
   }
 }

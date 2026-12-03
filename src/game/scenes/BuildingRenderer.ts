@@ -1,10 +1,13 @@
 import type Phaser from 'phaser';
-import { ALL_BUILDING_TYPES, ALL_GOODS, constructionProgress, type Building, type Simulation } from '../../engine';
+import { ALL_GOODS, BuildingType, constructionProgress, tickToCalendar, type Building, type Simulation } from '../../engine';
 import { TILE_SIZE } from '../palette';
-import { buildingTextureKey, createBuildingCanvas } from '../tiles/buildings';
+import { buildingTextureKey, createBuildingCanvas, createSkeletonCanvas } from '../tiles/buildings';
+import { cropStage, tierForBuilding, type ArchitectureTier, type CropStage } from '../visual/rules';
 
 interface BuildingSprite {
   image: Phaser.GameObjects.Image;
+  /** Timber frame shown while the building rises. */
+  skeleton: Phaser.GameObjects.Image;
   /** Site markings, material piles, scaffolding and progress bar. */
   overlay: Phaser.GameObjects.Graphics;
   /** Last drawn state; redraw only when it changes. */
@@ -17,8 +20,10 @@ const PILE_COLOURS: Record<string, number> = { wood: 0x8a5a2a, stone: 0xb5b0a8, 
  * Draws every building through its life cycle (read-only):
  * - planned:        dashed survey outline;
  * - site reserved / supplying: staked, roped site with material piles growing as goods arrive;
- * - constructing:   scaffolding, the building rising from the ground with labour;
- * - operating:      the finished building, darkened as it wears, with a repair bar when under repair.
+ * - constructing:   the timber frame, with the finished building rising over it as work is done;
+ * - operating:      the finished building in the style of the age it was finished in
+ *                   (thatch → clay tiles → slate), farms in the season's crop stage,
+ *                   darkened as it wears, crossed out when broken.
  * A progress bar shows overall progress (materials then labour) for any active job.
  */
 export class BuildingRenderer {
@@ -27,50 +32,68 @@ export class BuildingRenderer {
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly simulation: Simulation,
-  ) {
-    for (const type of ALL_BUILDING_TYPES) {
-      const key = buildingTextureKey(type);
-      if (!scene.textures.exists(key)) scene.textures.addCanvas(key, createBuildingCanvas(type));
-    }
+  ) {}
+
+  /** Texture for a type in a style (and crop stage), painted the first time it is needed. */
+  private texture(type: BuildingType, tier: ArchitectureTier, crop?: CropStage): string {
+    const key = buildingTextureKey(type, tier, crop);
+    if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, createBuildingCanvas(type, tier, crop ?? 'green'));
+    return key;
+  }
+
+  private skeletonTexture(type: BuildingType): string {
+    const key = `skeleton-${type}`;
+    if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, createSkeletonCanvas(type));
+    return key;
   }
 
   update(): void {
+    const { buildings, progress } = this.simulation.state;
+    const cal = tickToCalendar(this.simulation.clock.tick);
+    const crop = cropStage(cal.seasonIndex, cal.day);
     const alive = new Set<number>();
-    for (const b of this.simulation.state.buildings) {
+    for (const b of buildings) {
       alive.add(b.id);
       const sprite = this.sprites.get(b.id) ?? this.create(b);
-      const key = stateKey(b);
+      const tier = tierForBuilding(b.completedTick, progress.ageTicks, progress.age);
+      const farm = b.type === BuildingType.Farm;
+      const key = `${stateKey(b)}|${tier}|${farm ? crop : ''}`;
       if (key === sprite.key) continue;
       sprite.key = key;
+      sprite.image.setTexture(this.texture(b.type, tier, farm ? crop : undefined));
       this.redraw(b, sprite);
     }
     for (const [id, sprite] of this.sprites) {
       if (alive.has(id)) continue;
       sprite.image.destroy();
+      sprite.skeleton.destroy();
       sprite.overlay.destroy();
       this.sprites.delete(id);
     }
   }
 
   private create(b: Building): BuildingSprite {
-    const image = this.scene.add
-      .image(b.x * TILE_SIZE, b.y * TILE_SIZE, buildingTextureKey(b.type))
+    const skeleton = this.scene.add
+      .image(b.x * TILE_SIZE, b.y * TILE_SIZE, this.skeletonTexture(b.type))
       .setOrigin(0, 0)
-      .setDepth(5);
+      .setDepth(4.9)
+      .setVisible(false);
+    const image = this.scene.add.image(b.x * TILE_SIZE, b.y * TILE_SIZE, this.texture(b.type, 0)).setOrigin(0, 0).setDepth(5);
     const overlay = this.scene.add.graphics().setDepth(6);
-    const sprite = { image, overlay, key: '' };
+    const sprite = { image, skeleton, overlay, key: '' };
     this.sprites.set(b.id, sprite);
     return sprite;
   }
 
   private redraw(b: Building, sprite: BuildingSprite): void {
-    const { image, overlay: g } = sprite;
+    const { image, skeleton, overlay: g } = sprite;
     const x = b.x * TILE_SIZE;
     const y = b.y * TILE_SIZE;
     const w = b.width * TILE_SIZE;
     const h = b.height * TILE_SIZE;
     const job = b.construction;
     g.clear();
+    skeleton.setVisible(false);
 
     switch (b.stage) {
       case 'planned': {
@@ -109,15 +132,14 @@ export class BuildingRenderer {
       }
       case 'constructing':
       case 'complete': {
-        // The building rises with labour; scaffolding around it.
+        // The frame goes up first; the finished building rises over it with labour.
         const labour = job ? Math.min(1, job.work / Math.max(1, job.workRequired)) : 1;
-        const shown = Math.max(2, Math.round(h * labour));
-        image.setVisible(true).setCrop(0, h - shown, w, shown).setAlpha(0.9).clearTint();
-        g.fillStyle(0x8f7a50, 0.45);
-        g.fillRect(x + 1, y + 1, w - 2, h - shown);
-        g.lineStyle(1, 0x7a4f1c, 1);
-        for (let d = 2; d < w; d += 7) g.lineBetween(x + d + 0.5, y + 1, x + d + 0.5, y + h - 1);
-        for (let d = 4; d < h; d += 6) g.lineBetween(x + 1, y + d + 0.5, x + w - 1, y + d + 0.5);
+        skeleton.setVisible(labour < 1);
+        const shown = Math.round(h * Math.max(0, (labour - 0.15) / 0.85));
+        image.setVisible(shown > 0).setCrop(0, h - shown, w, shown).setAlpha(1).clearTint();
+        // Light scaffolding poles while work goes on.
+        g.lineStyle(1, 0xa8733a, 0.8);
+        for (let d = 1; d < w; d += 9) g.lineBetween(x + d + 0.5, y + h - shown - 2, x + d + 0.5, y + h - 1);
         break;
       }
       case 'operating': {

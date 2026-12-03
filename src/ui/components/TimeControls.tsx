@@ -1,6 +1,7 @@
 import { SIM_SPEEDS } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
 import { useGameStore } from '../../state/gameStore';
+import { SoundControls } from './SoundControls';
 
 export function TimeControls() {
   const session = useGameSession();
@@ -31,6 +32,7 @@ export function TimeControls() {
           {s}x
         </button>
       ))}
+      <SoundControls />
       {overloaded && (
         <span className="overload" title="The simulation is skipping ticks to keep up">
           ⚠ lagging

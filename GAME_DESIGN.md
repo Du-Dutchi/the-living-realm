@@ -48,7 +48,40 @@ Real-time with pause and 1x / 2x / 5x / 10x speeds. One in-game day = 20 real se
 
 ## Presentation
 
-16-bit pixel art, top-down and zoomed-out, warm medieval palette, wood-and-parchment UI. Readability at a glance over detail. Current build uses procedural placeholder tiles.
+16-bit pixel art, top-down and zoomed-out, warm medieval palette, wood-and-parchment UI. Readability at a glance over detail. The realm should feel warm, charming, peaceful and alive.
+
+**Art direction (Phase 13).**
+- **One consistent style.** 16 px tiles, 12 × 16 px people and buildings to the same scale, one top-down view and light from the upper left everywhere. Nearest-neighbour filtering keeps every pixel crisp.
+- **Palette.** Natural greens and earthy browns, warm timber, muted stone, blue rivers and lakes.
+- **Seasons repaint the map.** Fresh greens and blossom in spring, gold and russet woods in autumn with falling leaves, snow on fields, hills and boughs in winter, and darker water.
+- **The land moves.** Rivers flow, water glints, trees and grass sway.
+- **People are readable at a glance.** Tunics show the trade (green farmers, brown woodcutters, grey stone gatherers, orange builders, blue scholars, red merchants) and families share skin and hair tones. Everyone animates what they do: walking, carrying a sack, chopping, mining, hoeing, gathering, hammering, eating, reading, warming their hands, chatting, playing, and resting or lying sick.
+- **Buildings tell their story.**
+  - A site is staked and stocked, the timber frame goes up, and the walls and roof rise over it as the work is done.
+  - Finished buildings keep the style of the age they were built in: thatch and wattle, then clay tiles and plaster, then slate and stone. A town's history shows in its streets.
+  - Fields go from ploughed earth to sprouts, green rows, gold, stubble with stooks, then snow.
+- **Day and night.** Dawn and dusk glow amber and nights are blue. At night windows light up and the hall's campfire glows; summer days are longer than winter ones. Chimneys and forges smoke, more in the cold.
+- **Weather is decorative but honest.** Rain or snow follows the season and the hazards: no rain in a drought, more in a wet year or a flood. The simulation's own weather stays the yearly almanac and its hazards.
+- **Never revealing.** Lights, smoke, fires and sounds come only from tiles in sight.
+- **Reduced visual effects** turns off particles and tile animation for slower machines and calmer eyes.
+
+**Sound (Phase 13).**
+- **Music.** Original, gentle chiptune in four pieces:
+  - *Meadow Morning* (spring days, D Dorian);
+  - *Harvest Road* (summer and autumn, F major);
+  - *Winter Hall* (A minor);
+  - *Hearthside* (nights, E minor, no percussion).
+
+  Each is a soft pulse lead with light arpeggios, a triangle bass, a quiet pad, a touch of echo and almost no percussion. Every piece loops seamlessly, and the next piece takes over only at the end of a loop.
+- **Ambience** follows the camera:
+  - birdsong by day (spring most, winter hardly at all);
+  - the river where water is in view;
+  - wind, stronger in autumn and winter and when zoomed out;
+  - rain;
+  - hammering near building sites;
+  - footsteps when zoomed in on busy streets;
+  - market murmur.
+- **Controls.** Separate music and sound volumes, plus mute. Sound starts with the first click, as browsers require.
 
 ## The world
 
@@ -252,7 +285,11 @@ The realm moves through five historical ages. Each one has a focus and asks the 
 - **Roads grow from use.** Footpaths wear in where people walk. Where traffic and trade are heavy, the settlement upgrades them to dirt, improved and paved roads, paid from its own timber, stone and gold. It bridges fords that matter. Better roads mean faster carts, wider markets and busier roads.
 - **The player governs the economy** through policy only: Trade (how readily surpluses are sold), Industry (workshops and crafting), Infrastructure (how soon roads are improved) and Taxation (revenue against happiness). The Economy panel and the trade overlay show what is happening and why.
 
-## Current state (Phase 12)
+## Current state (Phase 13)
+
+Everything from Phase 12, plus presentation: seasonal and animated terrain, animated citizen sprites by trade and activity, buildings by construction stage and age, crop growth, day and night with lit windows and campfires, smoke, leaves, rain and snow, original chiptune music and ambience with volume controls, the art and sound gallery and the asset register.
+
+## Previous state (Phase 12)
 
 Everything from Phase 11, plus hazards: eighteen hazards with risks from conditions and named causes, warnings before anything strikes, cascading events, yearly weather, seven emergency measures with costs, four difficulty settings, hazard advice and chronicle entries, and the Hazards panel.
 

@@ -6,6 +6,7 @@ import { TileInspector } from '../ui/components/TileInspector';
 import { ExpansionDialog } from '../ui/components/ExpansionDialog';
 import { TechTree } from '../ui/components/TechTree';
 import { TimeControls } from '../ui/components/TimeControls';
+import { useAudioBootstrap } from '../ui/components/SoundControls';
 import { Council } from '../ui/hud/Council';
 import { Dock, PanelDrawer } from '../ui/hud/Dock';
 import { StatusBar } from '../ui/hud/StatusBar';
@@ -21,6 +22,7 @@ import { GameSessionContext, type GameSession } from './GameSession';
  */
 export function App({ session }: { session: GameSession }) {
   useKeyboardShortcuts(session);
+  useAudioBootstrap();
 
   return (
     <GameSessionContext.Provider value={session}>

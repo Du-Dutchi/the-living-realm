@@ -13,6 +13,8 @@ export default defineConfig({
     // Phaser alone is ~1.2 MB minified; split it so app code caches separately.
     chunkSizeWarningLimit: 2000,
     rollupOptions: {
+      // The game, and the art and sound gallery (gallery.html).
+      input: { main: 'index.html', gallery: 'gallery.html' },
       output: {
         manualChunks: (id) => (id.includes('node_modules/phaser') ? 'phaser' : undefined),
       },

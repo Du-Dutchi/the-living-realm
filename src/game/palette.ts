@@ -38,3 +38,47 @@ export const COLOURS = {
   minimapView: '#fff4d6',
   minimapSettlement: '#ffd34a',
 } as const;
+
+/**
+ * Seasonal terrain colours (spring, summer, autumn, winter). Summer is the
+ * base palette; the others replace only what changes: fresh greens in
+ * spring, gold and russet in autumn, snow in winter. Water darkens in winter.
+ */
+export const SEASONAL_TERRAIN: ReadonlyArray<Partial<Record<Terrain, TileColours>>> = [
+  {
+    [Terrain.Grassland]: { base: '#72a844', detail: '#62963a', accent: '#96c45a' },
+    [Terrain.FertileSoil]: { base: '#64923a', detail: '#6b4f2c', accent: '#86b84c' },
+    [Terrain.Forest]: { base: '#4e8034', detail: '#2f5a22', accent: '#6aa648' },
+    [Terrain.DenseForest]: { base: '#2f5822', detail: '#1d3b16', accent: '#4a7c32' },
+    [Terrain.Hills]: { base: '#8f9a56', detail: '#777546', accent: '#aab46c' },
+  },
+  {},
+  {
+    [Terrain.Grassland]: { base: '#8c9a48', detail: '#7a8a3e', accent: '#b0a854' },
+    [Terrain.FertileSoil]: { base: '#8a8a42', detail: '#6b4f2c', accent: '#b09a4a' },
+    [Terrain.Forest]: { base: '#6a7a34', detail: '#8a4a1c', accent: '#d8822e' },
+    [Terrain.DenseForest]: { base: '#4a5a26', detail: '#7a3a18', accent: '#c0602a' },
+    [Terrain.Hills]: { base: '#9a8e52', detail: '#7e7444', accent: '#b8a868' },
+  },
+  {
+    [Terrain.Grassland]: { base: '#e6ecf0', detail: '#c8d4da', accent: '#9aa890' },
+    [Terrain.FertileSoil]: { base: '#dde4e8', detail: '#8a7a62', accent: '#ffffff' },
+    [Terrain.Forest]: { base: '#d8e0e6', detail: '#24442a', accent: '#2f5a34' },
+    [Terrain.DenseForest]: { base: '#c8d2da', detail: '#1a3420', accent: '#24482c' },
+    [Terrain.Hills]: { base: '#d0d6da', detail: '#aab2b8', accent: '#f2f6f8' },
+    [Terrain.Sand]: { base: '#d8d4c4', detail: '#c4beac', accent: '#f0eee4' },
+    [Terrain.DeepWater]: { base: '#1a3458', detail: '#20406a', accent: '#5a84b0' },
+    [Terrain.ShallowWater]: { base: '#2a6094', detail: '#346ca0', accent: '#d0e4f2' },
+    [Terrain.Lake]: { base: '#30649c', detail: '#386fa8', accent: '#e0ecf6' },
+    [Terrain.River]: { base: '#3678b4', detail: '#4286c2', accent: '#c8e0f2' },
+    [Terrain.Mountain]: { base: '#8a8682', detail: '#6e6a66', accent: '#ffffff' },
+  },
+];
+
+/** Terrain colours for a season (0 spring … 3 winter). */
+export function terrainColours(terrain: Terrain, season: number): TileColours {
+  return SEASONAL_TERRAIN[((season % 4) + 4) % 4]?.[terrain] ?? TERRAIN_COLOURS[terrain];
+}
+
+/** Autumn leaves vary from tree to tree. */
+export const AUTUMN_LEAVES = ['#d8822e', '#c0502a', '#e0b040', '#b8662a'] as const;

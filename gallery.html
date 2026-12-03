@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The Living Realm: art and sound gallery</title>
+    <style>
+      body { margin: 0; padding: 16px 24px 40px; background: #1b1610; color: #f3e6c8; font: 14px/1.4 Georgia, serif; }
+      h1 { font-size: 22px; margin: 0 0 4px; }
+      h2 { font-size: 16px; margin: 24px 0 8px; border-bottom: 1px solid #5a4630; padding-bottom: 4px; }
+      p { margin: 4px 0 8px; color: #c8b896; max-width: 900px; }
+      canvas { image-rendering: pixelated; image-rendering: crisp-edges; background: #2a2218; border: 1px solid #4a3a28; }
+      .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+      figure { margin: 0; text-align: center; }
+      figcaption { font-size: 12px; color: #b8a888; margin-top: 2px; }
+      button { font: inherit; background: #6b5236; color: #f3e6c8; border: 2px solid #3a2a1a; padding: 4px 10px; cursor: pointer; }
+      button:hover { filter: brightness(1.2); }
+      label { display: inline-flex; gap: 6px; align-items: center; margin-right: 14px; }
+    </style>
+  </head>
+  <body>
+    <h1>The Living Realm: art and sound gallery</h1>
+    <p>Every sprite, tile and sound in the game, drawn and synthesised by the code in <code>src/game/tiles</code> and <code>src/audio</code>. Shown at 3× with nearest-neighbour scaling. See ASSETS.md for the register and the requirements real art must meet.</p>
+    <div id="gallery"></div>
+    <script type="module" src="/src/gallery/main.ts"></script>
+  </body>
+</html>

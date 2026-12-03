@@ -2,7 +2,9 @@
 
 A browser-based, single-player, 16-bit medieval civilisation simulator. **Govern, don't command.**
 
-> Working title. Phase 12 (hazards and emergency governance) — see [ROADMAP.md](ROADMAP.md).
+> Working title. Phase 13 (presentation and atmosphere) — see [ROADMAP.md](ROADMAP.md).
+
+Sound starts with your first click; the ♪ button beside the speed controls sets music and sound volume and can reduce visual effects. Every sprite and sound is on the gallery page: http://localhost:5173/gallery.html.
 
 ## Run it locally
 
@@ -49,4 +51,5 @@ Open http://localhost:5173. Add `?seed=anything` (e.g. `?seed=riverlands`) to ge
 - [GAME_DESIGN.md](GAME_DESIGN.md) — design
 - [ARCHITECTURE.md](ARCHITECTURE.md) — code structure and decisions
 - [BALANCE.md](BALANCE.md) — tuning values
+- [ASSETS.md](ASSETS.md) — asset attribution register and art and audio requirements
 - [CHANGELOG.md](CHANGELOG.md)

@@ -4,6 +4,35 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.13.0] — 2026-12-03 — Phase 13: Presentation and atmosphere
+
+### Added
+- **Seasonal, animated terrain.** Every tile is repainted per season (spring greens and blossom, autumn gold and russet woods, snow-covered winter with darker water) in four animation frames: rivers flow, water glints, trees and grass sway.
+- **Animated citizens.** 12 × 16 px sprites in 15 poses (32 frames): idle, walk, carry, chop, mine, farm, gather, build, eat, rest, sick, study, warm, talk and play. They face the way they walk. Tunics show the trade; skin and hair are shared within a household. Children are drawn smaller.
+- **Buildings by stage and age.** A timber frame goes up first and the building rises over it with the work. Finished buildings keep the architecture of the age they were completed in (thatch and wattle, then clay tiles and plaster, then slate and stone). Farms show crop growth through the year.
+- **Atmosphere.**
+  - Day and night with amber twilight, blue nights and season-length days.
+  - Lit windows and a campfire before every hall.
+  - Chimney and forge smoke, falling autumn leaves and spring petals.
+  - Rain and snow that follow the season and the hazards.
+  - Only what is in sight is lit, smokes or makes a sound.
+- **Music.** Four original chiptune pieces (*Meadow Morning*, *Harvest Road*, *Winter Hall*, *Hearthside*), synthesised live and looping seamlessly, chosen by hour and season.
+- **Ambience.** Birds, river, wind, rain, construction, footsteps and market murmur, mixed from what the camera shows.
+- **Sound and effects controls** beside the speed buttons: music volume, sound volume, mute and reduced visual effects. Settings are kept in the browser.
+- **Art and sound gallery** (`/gallery.html`) showing every sprite, tile, animation and sound.
+- **ASSETS.md:** the asset attribution register (all assets original and procedural) and the requirements for replacement art and audio.
+
+### Changed
+- Activity bubbles appear only when zoomed in (or for the observed citizen) and float above heads.
+- The seasonal tint is now a faint wash; the seasons live in the tiles themselves.
+- Phaser's sound manager is disabled; all audio goes through `src/audio`.
+- Building texture keys now include the architectural tier (`building-<type>-t<tier>`).
+
+### Performance
+- The simulation is unaffected: 10× speed holds 101–103 ticks/s, before and after.
+- Headless Chrome with software WebGL (SwiftShader), seed greenvale, autumn, zoomed in, 10×: 8.3–8.5 fps for v0.12.0 against 6.8–7.2 fps now. The main thread is about 86 % idle in both; the difference is GPU-side, from more textures and draw calls. On a real GPU it should be far smaller (not measured).
+- Transparent overlays (the night shade and the seasonal wash) are hidden rather than drawn at zero opacity.
+
 ## [0.12.0] — 2026-12-03 — Phase 12: Hazards and emergency governance
 
 ### Added

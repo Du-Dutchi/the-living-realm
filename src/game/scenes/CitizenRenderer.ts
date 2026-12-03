@@ -1,24 +1,40 @@
 import type Phaser from 'phaser';
 import { ALL_ACTIVITIES, type Citizen, type Simulation } from '../../engine';
 import { COLOURS, TILE_SIZE } from '../palette';
+import { CITIZEN_H, CITIZEN_W, FRAME_ORDER, createCitizenSheets, frameName } from '../tiles/citizens';
 import { ICON_SIZE, createActivityIconsCanvas } from '../tiles/tileset';
+import { appearanceOf, poseFor, poseFrame } from '../visual/rules';
 
-const GOOD_COLOURS: Record<string, number> = { food: 0xc0394a, wood: 0x8a5a2a, stone: 0xb5b0a8 };
+const GOOD_COLOURS: Record<string, number> = { food: 0xc0394a, wood: 0x8a5a2a, stone: 0xb5b0a8, firewood: 0x9a6a34, tools: 0x6e6660 };
+/** Activity bubbles appear at this zoom and closer (and always for the observed citizen). */
+const ICON_ZOOM = 2.2;
 
 interface CitizenSprite {
-  body: Phaser.GameObjects.Rectangle;
+  body: Phaser.GameObjects.Image;
+  hair: Phaser.GameObjects.Image;
   cargo: Phaser.GameObjects.Rectangle;
   icon: Phaser.GameObjects.Image;
+  /** Body and hair rows in the sheets (from the citizen's appearance). */
+  bodyRow: number;
+  hairRow: number;
+  /** Faces left? Kept while standing still. */
+  left: boolean;
+  /** Stagger so neighbours don't animate in lockstep. */
+  phase: number;
+  occupation: string;
 }
 
 /**
- * Draws citizens (body, carried goods, activity status icon) with tick
- * interpolation, plus a highlight ring and remaining path for the selected
- * citizen. Read-only with respect to the simulation.
+ * Draws citizens as small animated figures (read-only): walking, carrying,
+ * chopping, mining, farming, gathering, building, eating, resting and more,
+ * facing the way they move, dressed by trade, with what they carry and an
+ * activity bubble when zoomed in. Plus a highlight and the remaining path
+ * for the observed citizen.
  */
 export class CitizenRenderer {
   private readonly sprites = new Map<number, CitizenSprite>();
   private readonly selection: Phaser.GameObjects.Graphics;
+  private readonly sheets: ReturnType<typeof createCitizenSheets>;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -28,7 +44,21 @@ export class CitizenRenderer {
     const texture = scene.textures.addCanvas('activity-icons', canvas);
     if (!texture) throw new Error('Failed to create activity icons');
     for (const [activity, x] of offsets) texture.add(activity, 0, x, 0, ICON_SIZE, ICON_SIZE);
+
+    this.sheets = createCitizenSheets();
+    this.registerSheet('citizen-bodies', this.sheets.bodies);
+    this.registerSheet('citizen-hair', this.sheets.hair);
     this.selection = scene.add.graphics().setDepth(9);
+  }
+
+  /** Frames named `row:pose-frame` for every row of a sheet. */
+  private registerSheet(key: string, canvas: HTMLCanvasElement): void {
+    const texture = this.scene.textures.addCanvas(key, canvas);
+    if (!texture) throw new Error(`Failed to create ${key}`);
+    const rows = canvas.height / CITIZEN_H;
+    for (let row = 0; row < rows; row++) {
+      FRAME_ORDER.forEach(([pose, f], col) => texture.add(`${row}:${frameName(pose, f)}`, 0, col * CITIZEN_W, row * CITIZEN_H, CITIZEN_W, CITIZEN_H));
+    }
   }
 
   /** Interpolated world-pixel position of a citizen. */
@@ -41,23 +71,37 @@ export class CitizenRenderer {
 
   update(selectedId: number | null): void {
     const alpha = this.simulation.clock.alpha;
+    const now = this.scene.time.now;
+    const zoom = this.scene.cameras.main.zoom;
     const alive = new Set<number>();
 
     for (const c of this.simulation.state.citizens) {
       alive.add(c.id);
-      const sprite = this.sprites.get(c.id) ?? this.create(c.id);
+      const sprite = this.sprites.get(c.id) ?? this.create(c);
+      if (sprite.occupation !== c.occupation) this.dress(c, sprite);
       const { x, y } = CitizenRenderer.positionOf(c, alpha);
-      sprite.body.setPosition(x, y).setSize(c.age < 16 ? 4 : 5, c.age < 16 ? 5 : 7);
-      sprite.icon.setPosition(x, y - 10).setFrame(c.activity);
+      const dx = c.x - c.prevX;
+      const moving = Math.abs(dx) + Math.abs(c.y - c.prevY) > 1e-4;
+      if (Math.abs(dx) > 1e-4) sprite.left = dx < 0;
       const carrying = c.inventory.good !== null && c.inventory.amount > 0;
-      sprite.cargo.setVisible(carrying).setPosition(x + 3, y + 1);
+      const pose = poseFor({ activity: c.activity, phase: c.action.phase, carrying, sick: c.sickTicks > 0 }, moving);
+      const frame = frameName(pose, poseFrame(pose, now, sprite.phase));
+      const scale = c.age < 16 ? 0.75 : 1;
+      // Feet a little below the citizen's point, so the figure stands on its tile.
+      sprite.body.setPosition(x, y + 4).setFrame(`${sprite.bodyRow}:${frame}`).setFlipX(sprite.left).setScale(scale);
+      sprite.hair.setPosition(x, y + 4).setFrame(`${sprite.hairRow}:${frame}`).setFlipX(sprite.left).setScale(scale);
+      sprite.cargo.setVisible(carrying && pose === 'carry').setPosition(x + (sprite.left ? 2 : -2), y - 4 * scale);
       if (carrying && c.inventory.good) sprite.cargo.setFillStyle(GOOD_COLOURS[c.inventory.good] ?? 0xffffff);
+      const showIcon = zoom >= ICON_ZOOM || c.id === selectedId;
+      sprite.icon.setVisible(showIcon);
+      if (showIcon) sprite.icon.setPosition(x, y + 4 - (CITIZEN_H + 6) * scale).setFrame(c.activity);
     }
 
     // Remove sprites of citizens who are gone.
     for (const [id, sprite] of this.sprites) {
       if (alive.has(id)) continue;
       sprite.body.destroy();
+      sprite.hair.destroy();
       sprite.cargo.destroy();
       sprite.icon.destroy();
       this.sprites.delete(id);
@@ -73,8 +117,8 @@ export class CitizenRenderer {
     let bestD = radius * radius;
     for (const c of this.simulation.state.citizens) {
       const p = CitizenRenderer.positionOf(c, alpha);
-      // Icon sits above the head: accept clicks on it too.
-      const d = Math.min((p.x - worldX) ** 2 + (p.y - worldY) ** 2, (p.x - worldX) ** 2 + (p.y - 10 - worldY) ** 2);
+      // The figure stands above its point; accept clicks on the body and the bubble.
+      const d = Math.min((p.x - worldX) ** 2 + (p.y - worldY) ** 2, (p.x - worldX) ** 2 + (p.y - 6 - worldY) ** 2, (p.x - worldX) ** 2 + (p.y - 18 - worldY) ** 2);
       if (d < bestD) {
         bestD = d;
         best = c.id;
@@ -83,13 +127,22 @@ export class CitizenRenderer {
     return best;
   }
 
-  private create(id: number): CitizenSprite {
-    const body = this.scene.add.rectangle(0, 0, 5, 7, COLOURS.citizenBody).setStrokeStyle(1, COLOURS.citizenOutline).setDepth(10);
+  private create(c: Citizen): CitizenSprite {
+    const body = this.scene.add.image(0, 0, 'citizen-bodies', `0:${frameName('idle', 0)}`).setOrigin(0.5, 1).setDepth(10);
+    const hair = this.scene.add.image(0, 0, 'citizen-hair', `0:${frameName('idle', 0)}`).setOrigin(0.5, 1).setDepth(10.1);
     const cargo = this.scene.add.rectangle(0, 0, 3, 3, 0xffffff).setStrokeStyle(1, COLOURS.citizenOutline).setDepth(11);
     const icon = this.scene.add.image(0, 0, 'activity-icons', 'idle').setDepth(12);
-    const sprite = { body, cargo, icon };
-    this.sprites.set(id, sprite);
+    const sprite: CitizenSprite = { body, hair, cargo, icon, bodyRow: 0, hairRow: 0, left: (c.id & 1) === 1, phase: ((c.id * 37) % 100) / 100, occupation: '' };
+    this.dress(c, sprite);
+    this.sprites.set(c.id, sprite);
     return sprite;
+  }
+
+  private dress(c: Citizen, sprite: CitizenSprite): void {
+    const look = appearanceOf(c);
+    sprite.bodyRow = this.sheets.bodyRow(look.tunic, look.skin);
+    sprite.hairRow = this.sheets.hairRow(look.hair, look.longHair);
+    sprite.occupation = c.occupation;
   }
 
   private drawSelection(selectedId: number | null, alpha: number): void {
@@ -117,6 +170,6 @@ export class CitizenRenderer {
       g.strokeRect(c.action.targetX * TILE_SIZE + 1, c.action.targetY * TILE_SIZE + 1, TILE_SIZE - 2, TILE_SIZE - 2);
     }
     g.lineStyle(1.5, 0xffd34a, 1);
-    g.strokeCircle(x, y, 7);
+    g.strokeEllipse(x, y + 3, 12, 6);
   }
 }

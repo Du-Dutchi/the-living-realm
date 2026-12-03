@@ -90,10 +90,26 @@ Each layer uses its own sub-seed (`subSeed(seed, layer)`), so tweaking one layer
 
 ## Rendering & camera (`src/game`)
 
-- **Tilemaps, not a single texture.** `tiles/tileset.ts` procedurally paints a 16 px tileset (11 terrains × 4 variants + 3 resource overlays × 4 variants), padded and edge-extruded to avoid seams at fractional zoom. `WorldScene` builds a terrain tilemap and a sparse resource-overlay tilemap; Phaser culls off-screen tiles.
+- **Presentation rules are pure** (`game/visual/rules.ts`, unit-tested): `lightingAt` (day and night by season), `visualWeather` (decorative rain and snow from a day hash, the season and the hazards), `poseFor`/`poseFrame` (citizen animation), `cropStage`, `tierForBuilding` (architecture by the age a building was finished in) and `appearanceOf` (tunic by trade, skin and hair by household).
+- **Tilemaps, not a single texture.** `tiles/tileset.ts` paints the 16 px tileset per season and animation frame (11 terrains × 4 variants, overlays, fog, paths), padded and edge-extruded to avoid seams. `WorldScene` keeps one canvas texture `tileset` and copies the current season × frame into it (every 280 ms, or on a season change), so the tilemaps never change their indices. Phaser culls off-screen tiles.
+- **Citizens** (`CitizenRenderer`) are two images each, a body from `citizen-bodies` (tunic × skin rows) and hair from `citizen-hair` (colour × style rows), with frames `row:pose-frame`. They are mirrored for direction and drawn at 75 % for children. Activity bubbles show from zoom 2.2 or for the observed citizen.
+- **Buildings** (`BuildingRenderer`): textures `building-<type>-t<tier>[-<crop>]` are painted on first use. A timber frame (`skeleton-<type>`) shows while the finished image rises with labour.
+- **Atmosphere** (`EnvironmentRenderer`):
+  - a world-sized night shade (hidden by day), plus pooled additive glows for windows (`WINDOWS`) and hall campfires;
+  - one particle emitter each for smoke, leaves or petals, rain and snow, fed by explicit `emitParticleAt` calls from sources rebuilt every second from operating buildings on visible tiles (`CHIMNEYS`) and woods in view;
+  - weather particles sit below the fog;
+  - 'Reduced' effects skip particles and tile animation.
 - **`CameraController`** owns the target centre/zoom and eases towards them (exponential smoothing). Drag is 1:1; keys, minimap and Home glide; wheel zoom keeps the world point under the cursor fixed. Bounds are clamped manually (Phaser bounds fight smoothed zoom). Min zoom fits the whole map. Unit-tested with a fake camera.
 - **`CameraBridge`** (owned by `GameSession`) is a tiny event channel between React and Phaser: the scene publishes the visible tile rect (at most once per frame, only when it changes); the minimap draws it on its own canvas without React re-renders; the UI sends `focusTile` / `returnHome` commands.
 - **Hover** — the scene writes the hovered tile to the Zustand store only when it changes; `TileInspector` queries `simulation.getTileInfo()`.
+
+## Audio (`src/audio`)
+
+- **Music is data.** `music.ts` defines a tiny tracker format: 16 bars of eighth-note steps, a melody string, one chord per bar, an arpeggio style and a percussion flag. `compileTrack` turns it into note events for the lead, bass, arpeggio, pad, kick and shaker. `tracks.ts` holds the four compositions and `trackFor(season, glow)`. All pure and unit-tested: every part ends inside the loop, and melody notes belong to their chords.
+- **Ambience is data.** `ambience.ts` (`ambienceLevels`) maps a `SceneSummary` to a level for each sound. The summary counts only visible tiles in view: river, water and forest tiles, walkers, building sites, markets, zoom, daylight, season and weather. `WorldScene.updateSoundscape` builds it every 500 ms.
+- **`AudioEngine`** (Web Audio, one instance `audio`) synthesises everything: a 25 % pulse wave, triangle and noise voices, a lookahead scheduler (60 ms timer, 250 ms ahead), a soft feedback echo, four filtered-noise beds and random one-shots (birds, knocks, steps, voices). Signal path: music and sfx buses → master → compressor. It switches tracks only at loop boundaries and suspends when the tab is hidden. Phaser's own sound manager is disabled (`audio: { noAudio: true }`).
+- **Settings** (`state/settingsStore.ts`, Zustand, saved in `localStorage`): music and sound volume, mute and the effects level. `useAudioBootstrap` (App) starts the engine on the first pointer or key press and keeps the volumes in step; `SoundControls` sits in the time controls.
+- **Gallery** (`gallery.html`, `src/gallery/main.ts`): a second Vite entry that shows and plays every asset; see ASSETS.md.
 
 ## Citizen simulation (Phase 3)
 

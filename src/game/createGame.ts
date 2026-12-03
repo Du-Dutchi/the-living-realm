@@ -20,6 +20,8 @@ export function createPhaserGame(parent: HTMLElement, simulation: Simulation, ca
     },
     input: { mouse: { preventDefaultWheel: true } },
     disableContextMenu: true,
+    // Sound is ours (src/audio); Phaser's own sound manager stays off.
+    audio: { noAudio: true },
     banner: false,
     scene: [new WorldScene(simulation, cameraBridge)],
   });

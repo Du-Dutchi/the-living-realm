@@ -740,7 +740,21 @@ All measures have a 3-day cooldown after they end. Gold is charged only once Cur
   - Severity was dominated by the seasonal baseline (0.4 + 0.6 × risk), so it became 0.2 + 0.8 × risk.
   - Yearly weather was added because, without it, a well-run settlement saw almost only floods and winters.
 
+## Presentation (renderer only; no effect on the simulation)
+
+| Constant | Value | Where |
+|---|---|---|
+| Sunrise and sunset (fraction of day) | spring 0.25/0.77, summer 0.21/0.82, autumn 0.27/0.75, winter 0.32/0.70 | `DAYLIGHT` |
+| Twilight, darkest night | 0.05 of a day, 0.6 shade | `TWILIGHT`, `NIGHT_DARKNESS` |
+| Wet-day chance | spring 0.30, summer 0.15, autumn 0.35, winter 0.45 (snow); 0 in a drought; + almanac wetness; +0.3 in a flood | `WET_DAY_CHANCE` |
+| Tile animation | 4 frames, 280 ms each | `TILE_FRAMES`, `TILE_FRAME_MS` |
+| Particle cadence | smoke 380 ms, leaves 260 ms, weather 90 ms; at most 420 weather particles | `EnvironmentRenderer` |
+| Activity bubbles | from zoom 2.2 | `ICON_ZOOM` |
+| Music tempos | 60–92 bpm, 16 bars each | `TRACKS` |
+| Soundscape refresh | every 500 ms | `SOUND_MS` |
+
 ## Change log
+- 2026-12-03 — Phase 13 (presentation): presentation constants above (renderer only); no simulation constants changed.
 - 2026-12-03 — Phase 12 (hazards): `config/hazards.ts` added (18 hazards, 7 emergency measures, 4 difficulties, `HAZARD`); death cause `disaster`; chronicle category `hazard`.
 - 2026-12-03 — Phase 11 (ages and technology): `config/progress.ts` rewritten (5 ages, 35 technologies, 8 charters, `RESEARCH`); Research policy (default 50) and `research` labour category; Scriptorium; communal hall gains a study production. Age II population requirement 25 → 22 after soaks. Granary, workshop, market, coin and taxes, bridges and road grades above dirt are now gated by technology.
 - 2026-12-03 — Phase 10 (economy): `TRADE`, `TAX` and `ROADS` added; `FOOTPATHS.COST_FACTOR` gains improved road (0.55) and paved 0.5 → 0.45; `EXPANSION.COIN_SHARE`; `PLANNING.SEARCH_GROWTH_*`. Policies: Commerce → Trade (available), Industry and Taxation added.

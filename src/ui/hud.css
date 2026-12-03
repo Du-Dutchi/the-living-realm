@@ -1643,3 +1643,39 @@ span.policy__local {
   width: 100%;
   margin: 2px 0 0;
 }
+
+/* ══ Sound and effects (Phase 13) ══════════════════════════════════════ */
+.sound {
+  position: relative;
+}
+
+.sound__panel {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: 230px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  z-index: 40;
+}
+
+.sound__row {
+  display: grid;
+  grid-template-columns: 52px 1fr 26px;
+  align-items: center;
+  gap: 6px;
+}
+
+.sound__row input[type='range'] {
+  width: 100%;
+  accent-color: var(--gold);
+}
+
+.sound__check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
