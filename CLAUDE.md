@@ -7,15 +7,15 @@ Permanent guidance for anyone (human or AI) working on this codebase. Read this 
 **The Living Realm** (working title) is a browser-based, single-player, 16-bit medieval civilisation simulator. Top-down, zoomed-out, real-time. Inspired by Age of Empires II, The Settlers, Banished and Foundation.
 
 **Design philosophy: "Govern, don't command."**
-The player sets *policies*; autonomous citizens decide what to do. The player never selects, moves or assigns individual citizens and never places buildings by hand. The realm should feel alive, develop organically from its geography, and keep running without constant input — relaxing to watch, challenging to master.
+The player sets *policies* and decides *what to build and where* (the build catalog); autonomous citizens decide what to do, and carry and build everything by hand. The player never selects, moves or assigns individual citizens. The realm should feel alive, develop organically from its geography, and keep running without constant input — relaxing to watch, challenging to master.
 
 **Priorities:** economic development and governance first. Warfare is secondary (security, banditry, defence) and must never become the core loop.
 
 ## Non-negotiable gameplay constraints
 
-1. No direct citizen control. No manual building placement. No unit selection boxes.
+1. No direct citizen control. No unit selection boxes. (Buildings *are* placed by the player, from the build catalog; citizens still do all the work.)
 2. Citizens act through **utility-based AI**. Policies change utility weights and planner thresholds — they never override survival needs (food, warmth, rest, safety).
-3. Buildings are planned and built autonomously by settlement planners.
+3. The player orders buildings (what, where, and in which order); the settlement planner advises on what is needed. Citizens raise every building through the construction life cycle.
 4. Resources **physically exist** in the world and must be physically carried. No global magic stockpile.
 5. Expansion (new settlements) is earned through prosperity and stability.
 6. Settlements develop according to their geography (rivers, forests, hills, coast).
@@ -46,8 +46,8 @@ See ARCHITECTURE.md for detail. The rules that must never be broken:
 - **Respect the fog.** Player-facing queries and UI must not reveal unexplored tiles, and must not show live activity on explored tiles out of sight (`getTileVisibility`). Suitability and advice use explored land only.
 - **Renderers see a `WorldView` and use a `Projection`.** They never take the `Simulation`, never do tile↔pixel maths inline (no `TILE_SIZE` arithmetic outside `src/game/projection` and the classic art painters), and never call a mutating engine function. `renderIndependence.test.ts` must keep passing.
 - **Selection is observation only.** No UI path may move or command an individual citizen.
-- **The player never places buildings.** Every building comes from the settlement planner (`planning/`) and goes through the construction life cycle. Never start construction without reserving the full bill of materials through `reserveSite`. Materials move only in citizens' hands (haul tasks). New building types are entries in `config/buildings.ts`.
-- **Needs must count projects in progress** (planned and under construction), so the planner never answers the same shortage twice.
+- **The player orders buildings; the planner advises.** Player orders go through `planning/placement.ts` (`checkPlacement` explains every refusal, `orderBuilding`, `cancelProject`, `demolishBuilding`, `moveProject`). The planner places buildings itself only when `planning.autoBuild` is on (headless tests, soaks and benchmarks: `new Simulation({ autoBuild: true, … })`). Every building goes through the construction life cycle, in build-queue order (`Building.order`). Never start construction without reserving the full bill of materials through `reserveSite`. Materials move only in citizens' hands (haul tasks). New building types are entries in `config/buildings.ts`.
+- **Needs must count projects in progress** (planned and under construction), so the planner never answers (or advises on) the same shortage twice.
 - **Stock that is reserved is not available.** Use `availableGood` (stockpile minus reservations) whenever deciding whether goods can be used.
 - **Footprint changes invalidate routes through them** (`paths.invalidateTiles`); cost-only changes such as footpaths rely on cache expiry.
 - **Remove citizens only through `population.removeCitizen`** (death or departure) so tasks, cargo, households, partners and counters stay consistent.

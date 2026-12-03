@@ -18,11 +18,12 @@ A single-player, 16-bit medieval civilisation simulator where you **govern rathe
 The player is the realm's governing council. Planned verbs:
 
 - **Policies** — six strategic sliders today (food production, resource gathering, housing & construction, commerce, defence, infrastructure), more in later ages; later also rationing, taxation, expansion stance.
+- **Building** — order buildings from the build catalog and place them on the map; reorder the build queue, cancel unfinished work, pull down finished buildings.
 - **Charters & approvals** — approve proposals raised by the simulation (e.g. "Found a new settlement at Riverbend?", "Commission a granary?").
 - **Edicts** — temporary measures in response to events (quarantine, festival, emergency rations).
 - **Observation tools** — overlays, ledgers, citizen biographies, settlement reports.
 
-Explicitly **not** player verbs: selecting citizens, moving units, assigning jobs to individuals, placing buildings.
+Explicitly **not** player verbs: selecting citizens, moving units, assigning jobs to individuals.
 
 ## Core loop
 
@@ -33,7 +34,7 @@ Observe → read reports and overlays → adjust policies → watch citizens and
 - **Citizens:** needs (hunger, rest, warmth, safety, social, faith/leisure later), skills, age, household. Utility AI picks the best available task each decision; survival needs always win over policy weights.
 - **Tasks:** settlements post work; citizens claim it. Policies scale task priorities.
 - **Resources:** physical nodes (trees, stone, ore, fish, game, fertile soil). Harvesting depletes; some regrow.
-- **Buildings:** autonomous planner scores sites by terrain, proximity to resources/water and current needs; construction needs delivered materials and labour.
+- **Buildings:** the player orders them from the build catalog and places them; the council advises what is needed. Construction needs delivered materials and labour.
 - **Logistics:** stockpiles and haulers; roads emerge from foot traffic and planning.
 - **Population:** births, ageing, death, migration driven by prosperity, housing and happiness.
 - **Health & happiness:** diet variety, housing quality, sanitation, safety, leisure.
@@ -142,11 +143,15 @@ Six policies, each a 0–100 slider expressing **strategic emphasis**, not a wor
 - **Presets:** Survival, Balanced development, Economic growth, Expansion, Security. Each sets all six sliders, including those for systems not yet built, which take effect when those systems arrive.
 - **Ages:** policies belong to historical ages and depend on gameplay systems. Later ages add new policies to the same panel.
 
-## Settlement development (autonomous)
+## Settlement development (the player builds, the council advises)
 
-The player never places buildings. The settlement plans and builds for itself, steered only by policy.
+**The player decides what to build and where.** The build catalog (B) lists every building the realm knows, with its footprint and cost. Pick one and move over the map: the footprint shows green where it may stand and red where it may not, with the reason (trees in the way, soil too poor, no reachable door, too far from a hall, a free tile needed between buildings …), plus the site's quality and, for farms, the soil and field-group effect. Click to order it (Shift-click to place several).
 
-**Needs drive plans.**
+**Citizens still do the work.** An ordered building waits until its whole bill of materials is in store, then citizens haul everything to the site and build it. The **build queue** decides which project claims materials and builders first; the player can move a project up, down or to the front. An unfinished building can be cancelled (everything delivered goes back into store); a finished one can be pulled down for half its cost. The communal hall cannot be removed. Housing & construction (and Infrastructure for wells) still sets how many hands build.
+
+**The council advises.** The settlement planner keeps assessing needs and ranking them, but places nothing: its assessment marks recommended buildings in the catalog (!), fills the Development view and drives the advisors ("order more houses", "build a well near the homes"). In headless soaks and tests the same planner can still build on its own (`autoBuild`).
+
+**Needs (the council's assessment).**
 - Citizens sleeping in the hall want houses.
 - Short food stores want farms; a full larder wants a granary.
 - Nearly full timber and stone stores want a warehouse.
@@ -154,11 +159,11 @@ The player never places buildings. The settlement plans and builds for itself, s
 - High timber or stone demand wants a lumber camp or quarry.
 - A lack of tools wants a workshop.
 
-Each need gets an urgency, and the planner ranks them by urgency × the weight of the policy behind that building. Needs count buildings already planned or under way, so a shortage is never answered twice. The Housing & construction policy sets how many projects run at once (none if it is ignored).
+Each need gets an urgency, and the planner ranks them by urgency × the weight of the policy behind that building. Needs count buildings already planned or under way, so a shortage is never answered twice. The Housing & construction policy weighs housing needs (in auto-build it also sets how many projects run at once).
 
-**Sites grow organically.** Homes gather around the hall and wells, granaries beside the farms, and camps at the forest edge, while quarries keep away from homes. Buildings leave lanes between them (fields may touch), avoid flood-prone riverbanks and steep hills, and keep their doors reachable. Scoring is continuous and slightly jittered, so no two villages look the same. **Symmetry is prized:** a site that lines up with its neighbours' edges or centre lines, or mirrors a building of the same kind across the hall, scores as highly as rich resources, so villages grow in tidy rows and balanced pairs rather than on a rigid grid.
+**Site quality (the catalog's hint, and the planner in auto-build).** Homes gather around the hall and wells, granaries beside the farms, and camps at the forest edge, while quarries keep away from homes. Buildings leave lanes between them (fields may touch), avoid flood-prone riverbanks and steep hills, and keep their doors reachable. Scoring is continuous and slightly jittered, so no two villages look the same. **Symmetry is prized:** a site that lines up with its neighbours' edges or centre lines, or mirrors a building of the same kind across the hall, scores as highly as rich resources, so villages grow in tidy rows and balanced pairs rather than on a rigid grid.
 
-**Farms and fields.** Farms prefer fertile soil but will take ordinary grassland, whose poorer soil yields about a fifth less. Fields that share an edge work as one group: four together share ploughs, hedges and hands and each yields 10 % more, while every farm beyond four crowds the land and costs each 8 %. A path or a free tile between fields (or touching only at a corner) keeps farms independent. The planner builds groups of up to four. Farmers at work walk the furrows of their own field instead of standing at the gate.
+**Farms and fields.** Farms prefer fertile soil but will take ordinary grassland, whose poorer soil yields about a fifth less. Fields that share an edge work as one group: four together share ploughs, hedges and hands and each yields 10 % more, while every farm beyond four crowds the land and costs each 8 %. A path or a free tile between fields (or touching only at a corner) keeps farms independent. The planner never builds a group of more than four; the player may, and pays the crowding penalty. Farmers at work walk the furrows of their own field instead of standing at the gate.
 
 **Building is physical.**
 - A project starts only once the settlement can reserve its whole bill of materials.

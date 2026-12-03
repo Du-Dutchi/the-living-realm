@@ -40,7 +40,7 @@ import { postJob, removeOpenTasksFor, type WorkTask } from '../tasks';
 import { TERRAIN_INFO, type Terrain } from '../world/terrain';
 import { isWalkable } from '../world/WorldMap';
 
-/** Planned projects that can't get their materials within this time are dropped (the planner may retry). */
+/** The planner's projects that can't get their materials within this time are dropped (it may retry). The player's orders wait. */
 export const PLAN_EXPIRY_TICKS = TIME.TICKS_PER_DAY * 8;
 
 /** Can the footprint still be built on (nothing has moved in since planning)? */
@@ -225,16 +225,16 @@ export class ConstructionSystem implements SimSystem {
     if (tick % TIME.TICKS_PER_DAY === 0) this.decay(state);
     if (tick % CONSTRUCTION.INTERVAL_TICKS !== 0) return;
 
-    // Oldest projects claim materials first.
+    // The build queue: projects earlier in it claim materials first (the player may reorder it).
     const projects = state.buildings.filter((b) => b.construction !== null || b.stage === BuildingStage.Complete);
-    projects.sort((a, b) => a.plannedTick - b.plannedTick || a.id - b.id);
+    projects.sort((a, b) => a.order - b.order || a.id - b.id);
 
     for (const b of projects) {
       switch (b.stage) {
         case BuildingStage.Planned: {
-          if (!siteStillFree(state, b) || tick - b.plannedTick > PLAN_EXPIRY_TICKS) {
+          if (!siteStillFree(state, b) || (!b.byPlayer && tick - b.plannedTick > PLAN_EXPIRY_TICKS)) {
             cancelPlanned(state, b);
-            logPlanning(state.planning, tick, `Dropped ${BUILDING_DEFS[b.type].name.toLowerCase()} plan (site or materials unavailable)`);
+            logPlanning(state.planning, tick, `Dropped ${BUILDING_DEFS[b.type].name.toLowerCase()} plan (${b.byPlayer ? 'something now stands on the site' : 'site or materials unavailable'})`);
             continue;
           }
           if (reserveSite(state, b)) {

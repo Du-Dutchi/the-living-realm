@@ -51,7 +51,7 @@ export function EconomyPanel() {
       <section className="section">
         <h3 className="section__title">Production</h3>
         {producers.length === 0 ? (
-          <p className="dim">No farms, camps or workshops yet — the planner builds them as needs arise.</p>
+          <p className="dim">No farms, camps or workshops yet — order them from the build catalog (B).</p>
         ) : (
           <ul className="list">
             {producers.map((b) => {

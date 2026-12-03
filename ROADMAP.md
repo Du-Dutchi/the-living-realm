@@ -75,7 +75,8 @@ Phases are ordered; scope inside each will be refined as we go.
 ## Phase 6.5 — Wellbeing depth
 - [ ] Diet variety, contagion between neighbours, healers
 - [ ] Happiness with stronger behavioural effects (work pace, unrest)
-- [ ] Planner: demolition/relocation, district zoning hints, per-settlement overrides
+- [x] Player building: build catalog, placement checks, build queue, cancel and demolish (the planner advises)
+- [ ] Relocation, district zoning hints, demolition labour
 
 ## Phase 8 — Exploration and fog of war ✅ (v0.8.0)
 - [x] Three-state fog (unexplored, remembered, visible) with incremental visibility and a tile change log

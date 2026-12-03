@@ -17,7 +17,7 @@ export { CodecError, checksum, decode, encode, base64ToBytes, bytesToBase64 } fr
 
 export const SAVE_FORMAT = 'living-realm-save';
 /** Bump when the saved shape changes, and add a migration from the previous version. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 /** Shown in save lists without loading the whole state. */
 export interface SaveSummary {
@@ -60,9 +60,13 @@ export class SaveError extends Error {
  * 1 → 2: wildlife arrived. An older save has none, so the loaded game keeps
  * the herds and flocks of a new world from the same seed (Simulation.importState
  * leaves state the save lacks as built).
+ * 2 → 3: the player orders buildings. Buildings gain a queue order (their id)
+ * and an ordered-by-player flag (false); the planner switches to advice
+ * (Simulation.importState fills these in).
  */
 export const MIGRATIONS: Readonly<Record<number, (save: Record<string, unknown>) => Record<string, unknown>>> = {
   1: (save) => ({ ...save, version: 2 }),
+  2: (save) => ({ ...save, version: 3 }),
 };
 
 /** Keys of the state that are rebuilt rather than saved. */

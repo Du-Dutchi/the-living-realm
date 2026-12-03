@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { PolicyId, SimSnapshot, TilePoint } from '../engine';
+import type { BuildingType, PlacementCheck, PolicyId, SimSnapshot, TilePoint } from '../engine';
 
 /** The management panels, in dock order. */
 export const PANEL_IDS = ['government', 'settlement', 'settlements', 'population', 'resources', 'economy', 'technology', 'hazards', 'map', 'chronicle'] as const;
@@ -54,6 +54,25 @@ export interface GameStore {
   /** Starts (or cancels) choosing a place for a new settlement; the suitability overlay comes on to help. */
   setDesignating: (on: boolean) => void;
   setProposal: (point: TilePoint | null) => void;
+  /** Whether the build catalog is open (B). */
+  buildOpen: boolean;
+  /** Building type being placed on the map (from the catalog), else null. */
+  placing: BuildingType | null;
+  /** The placement check for `placing` at the hovered tile (drawn as a green or red footprint). */
+  placementCheck: PlacementCheck | null;
+  /** A click on the map while placing, waiting for the placement controller to order it. */
+  placeRequest: { readonly x: number; readonly y: number; readonly keep: boolean; readonly seq: number } | null;
+  /** Building selected on the map (its inspector offers cancel, demolish and queue order). */
+  selectedBuildingId: number | null;
+  /** Result of the last build command, shown briefly. */
+  buildMessage: { readonly text: string; readonly ok: boolean; readonly seq: number } | null;
+  setBuildOpen: (open: boolean) => void;
+  /** Starts placing a building type (null stops). */
+  setPlacing: (type: BuildingType | null) => void;
+  setPlacementCheck: (check: PlacementCheck | null) => void;
+  requestPlacement: (x: number, y: number, keep: boolean) => void;
+  selectBuilding: (id: number | null) => void;
+  showBuildMessage: (text: string, ok: boolean) => void;
   /** In-game menu (save, load, settings, quit) and the debug overlay (F3). */
   gameMenuOpen: boolean;
   debugOpen: boolean;
@@ -81,6 +100,12 @@ const FRESH = {
   proposal: null,
   gameMenuOpen: false,
   observing: false,
+  buildOpen: false,
+  placing: null,
+  placementCheck: null,
+  placeRequest: null,
+  selectedBuildingId: null,
+  buildMessage: null,
 } as const;
 
 export const useGameStore = create<GameStore>()((set) => ({
@@ -107,7 +132,7 @@ export const useGameStore = create<GameStore>()((set) => ({
   setSnapshot: (snapshot) => set({ snapshot }),
   setOverloaded: (overloaded) => set({ overloaded }),
   setHoveredTile: (hoveredTile) => set({ hoveredTile }),
-  selectCitizen: (selectedCitizenId) => set({ selectedCitizenId }),
+  selectCitizen: (selectedCitizenId) => set(selectedCitizenId === null ? { selectedCitizenId } : { selectedCitizenId, selectedBuildingId: null }),
   togglePanel: (id) => set((s) => ({ activePanel: s.activePanel === id ? null : id, focusPolicy: null })),
   openPanel: (activePanel) => set({ activePanel, focusPolicy: null }),
   showPolicy: (focusPolicy) => set({ activePanel: 'government', focusPolicy }),
@@ -116,7 +141,19 @@ export const useGameStore = create<GameStore>()((set) => ({
   toggleTrade: () => set((s) => ({ tradeOverlay: !s.tradeOverlay })),
   setTechTree: (techTreeOpen) => set({ techTreeOpen }),
   setViewedSettlement: (viewedSettlementId) => set({ viewedSettlementId }),
-  setDesignating: (designating) => set((s) => ({ designating, proposal: designating ? null : s.proposal, suitabilityOverlay: designating || s.suitabilityOverlay })),
+  buildOpen: false,
+  placing: null,
+  placementCheck: null,
+  placeRequest: null,
+  selectedBuildingId: null,
+  buildMessage: null,
+  setBuildOpen: (buildOpen) => set((s) => ({ buildOpen, placing: buildOpen ? s.placing : null, placementCheck: buildOpen ? s.placementCheck : null })),
+  setPlacing: (placing) => set({ placing, placementCheck: null, designating: false, proposal: null, ...(placing ? { buildOpen: true, selectedBuildingId: null } : {}) }),
+  setPlacementCheck: (placementCheck) => set({ placementCheck }),
+  requestPlacement: (x, y, keep) => set((s) => ({ placeRequest: { x, y, keep, seq: (s.placeRequest?.seq ?? 0) + 1 } })),
+  selectBuilding: (selectedBuildingId) => set(selectedBuildingId === null ? { selectedBuildingId } : { selectedBuildingId, selectedCitizenId: null }),
+  showBuildMessage: (text, ok) => set((s) => ({ buildMessage: { text, ok, seq: (s.buildMessage?.seq ?? 0) + 1 } })),
+  setDesignating: (designating) => set((s) => ({ designating, proposal: designating ? null : s.proposal, suitabilityOverlay: designating || s.suitabilityOverlay, ...(designating ? { placing: null, placementCheck: null } : {}) })),
   setProposal: (proposal) => set({ proposal, designating: false }),
 }));
 

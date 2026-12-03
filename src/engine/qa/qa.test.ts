@@ -125,7 +125,7 @@ function audit(sim: Simulation, days: number, opts: { stuckDays?: number; siteDa
 describe('long-running realms (QA)', () => {
   for (const seed of ['greenvale', 'highmoor', 'riverlands']) {
     it(`${seed}: two years on Standard with every invariant holding`, () => {
-      const sim = new Simulation({ seed, difficulty: 'standard' });
+      const sim = new Simulation({ autoBuild: true, seed, difficulty: 'standard' });
       const a = audit(sim, 80);
       expect(a.violations).toEqual([]);
       // Growth, but not runaway growth.
@@ -135,7 +135,7 @@ describe('long-running realms (QA)', () => {
   }
 
   it('a harsh realm with emergencies in force still conserves every good', () => {
-    const sim = new Simulation({ seed: 'qa-harsh', difficulty: 'harsh' });
+    const sim = new Simulation({ autoBuild: true, seed: 'qa-harsh', difficulty: 'harsh' });
     sim.runTicks(DAY * 30);
     const s = sim.state.settlements[0];
     if (!s) throw new Error('no settlement');
@@ -148,7 +148,7 @@ describe('long-running realms (QA)', () => {
   }, 300_000);
 
   it('a trading, expanding realm conserves goods across settlements and carts', () => {
-    const sim = new Simulation({ seed: 'highmoor', age: 4, difficulty: 'peaceful' });
+    const sim = new Simulation({ autoBuild: true, seed: 'highmoor', age: 4, difficulty: 'peaceful' });
     sim.runTicks(DAY * 80);
     // Wait (up to 30 days) for the timber and stone the new settlement needs.
     let r = sim.approveExpansion(212, 156);
@@ -165,7 +165,7 @@ describe('long-running realms (QA)', () => {
 
 describe('large populations (QA)', () => {
   it('400 people crammed into a young village: goods conserved, nobody stuck, no runaway growth', () => {
-    const sim = new Simulation({ seed: 'qa-crowd', difficulty: 'standard' });
+    const sim = new Simulation({ autoBuild: true, seed: 'qa-crowd', difficulty: 'standard' });
     sim.runTicks(DAY);
     const s = sim.state.settlements[0];
     if (!s) throw new Error('no settlement');

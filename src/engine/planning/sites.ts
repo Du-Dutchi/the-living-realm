@@ -122,11 +122,11 @@ export function reachableFrom(state: SimulationState, start: TilePoint, radius: 
   return mask;
 }
 
-export function createSiteContext(state: SimulationState, analysis: WorldAnalysis, settlementId: number): SiteContext | null {
+/** `radius` overrides the planner's search radius (the player's build range). */
+export function createSiteContext(state: SimulationState, analysis: WorldAnalysis, settlementId: number, radius = searchRadius(state, settlementId)): SiteContext | null {
   const settlement = state.settlements.find((s) => s.id === settlementId);
   const hall = state.buildings.find((b) => b.id === settlement?.storageBuildingId);
   if (!settlement || !hall?.access) return null;
-  const radius = searchRadius(state, settlementId);
   return {
     state,
     analysis,
@@ -157,8 +157,10 @@ function resourceNear(ctx: SiteContext, centre: TilePoint, category: 'wood' | 's
 /**
  * Scores a footprint centred on `centre`, or returns null if the site breaks
  * a hard constraint. Pure apart from reading state; `jitter` is added as-is.
+ * `limitFarmGroups`: the planner never grows a farm group past
+ * FARM_GROUP_MAX; the player may (and pays the crowding penalty).
  */
-export function evaluateSite(ctx: SiteContext, type: BuildingType, centre: TilePoint, jitter = 0): SiteScore | null {
+export function evaluateSite(ctx: SiteContext, type: BuildingType, centre: TilePoint, jitter = 0, limitFarmGroups = true): SiteScore | null {
   const { state } = ctx;
   const { world, occupancy, explored, roads } = state;
   const def = BUILDING_DEFS[type];
@@ -223,7 +225,7 @@ export function evaluateSite(ctx: SiteContext, type: BuildingType, centre: TileP
       const joined = new Set(touching);
       for (const t of touching) for (const g of farmGroup(farms, t)) joined.add(g);
       farmGroupSize = joined.size + 1;
-      if (farmGroupSize > PLANNING.FARM_GROUP_MAX) return null;
+      if (limitFarmGroups && farmGroupSize > PLANNING.FARM_GROUP_MAX) return null;
     } else farmGroupSize = 1;
   }
 

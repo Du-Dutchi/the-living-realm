@@ -26,7 +26,7 @@ function isShore(sim: Simulation, a: Animal): boolean {
 
 describe('wildlife', () => {
   it('a new world has deer, goats, boar and birds, clear of the founding hall', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const w = sim.state.wildlife;
     const species = new Set(w.animals.map((a) => a.species));
     expect(species.has('bird')).toBe(true);
@@ -38,15 +38,15 @@ describe('wildlife', () => {
   });
 
   it('is deterministic for a seed', () => {
-    const a = new Simulation({ seed: SEED });
-    const b = new Simulation({ seed: SEED });
+    const a = new Simulation({ autoBuild: true, seed: SEED });
+    const b = new Simulation({ autoBuild: true, seed: SEED });
     a.runTicks(1500);
     b.runTicks(1500);
     expect(JSON.stringify(a.state.wildlife)).toBe(JSON.stringify(b.state.wildlife));
   }, 60_000);
 
   it('keeps land animals on land, and perched birds mostly by the water', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     let perched = 0;
     let byWater = 0;
     for (let k = 0; k < 40; k++) {
@@ -64,7 +64,7 @@ describe('wildlife', () => {
   }, 60_000);
 
   it('regrows only out of sight, up to the land’s carrying size', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const w = sim.state.wildlife;
     w.animals.length = 0;
     sim.runTicks(WILDLIFE.REGROW_INTERVAL_TICKS - (sim.clock.tick % WILDLIFE.REGROW_INTERVAL_TICKS) - 1);
@@ -80,7 +80,7 @@ describe('wildlife', () => {
   }, 60_000);
 
   it('a hunter takes game home as food', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(20);
     const hunter = sim.state.citizens.find((c) => stageOf(c) === 'adult')!;
     const w = sim.state.wildlife;
@@ -99,7 +99,7 @@ describe('wildlife', () => {
   });
 
   it('a claimed animal is not offered to a second hunter, and is freed when the hunt ends', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const [a, b] = sim.state.citizens.filter((c) => stageOf(c) === 'adult');
     const goat = sim.state.wildlife.animals.find((x) => x.species !== 'bird')!;
     const ctx = { tick: 0, dtSeconds: 0.1, state: sim.state, rng: { next: () => 0.5, int: (x: number) => x, range: (x: number) => x, pick: <T>(x: readonly T[]) => x[0] as T, getState: () => 0, setState: () => {} }, services: sim.services, emit: () => {} };

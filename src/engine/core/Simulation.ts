@@ -59,7 +59,25 @@ import {
   type TradeReport,
 } from '../trade';
 import { PathService, createWorldGrid } from '../pathfinding';
-import { SettlementPlannerSystem, createPlanningState } from '../planning';
+import {
+  SettlementPlannerSystem,
+  buildCatalog,
+  buildQueue,
+  buildQueueView,
+  buildingView,
+  cancelProject,
+  checkPlacement,
+  createPlanningState,
+  demolishBuilding,
+  moveProject,
+  orderBuilding,
+  type BuildingView,
+  type CatalogEntry,
+  type CommandResult,
+  type PlacementCheck,
+  type QueueEntry,
+} from '../planning';
+import type { BuildingType as BuildingTypeT } from '../config/buildings';
 import { buildDevelopmentReport, buildingStatusText, type DevelopmentReport } from '../planning/report';
 import { AdvisorSystem, createAdvisorState, dismissAdvice, type Advice } from '../advisors';
 import { ChronicleSystem, createChronicleState, recordEvent, recordFounding, type ChronicleEntry } from '../chronicle';
@@ -149,6 +167,12 @@ export interface SimulationOptions {
    * wall-clock time itself; without a timer nothing is measured.
    */
   timer?: () => number;
+  /**
+   * The settlement planner places buildings itself (default false: the player
+   * orders every building and the planner only advises). Headless soaks,
+   * tests and benchmarks turn it on to watch a realm develop unattended.
+   */
+  autoBuild?: boolean;
 }
 
 /** Smoothed cost of the simulation (only measured when a timer is supplied). */
@@ -277,7 +301,7 @@ export class Simulation {
       discoveries: createDiscoveryState(features),
       exploration: createExplorationState(),
       changes: new TileChangeLog(),
-      planning: createPlanningState(),
+      planning: createPlanningState(options.autoBuild ?? false),
       expansion: createExpansionState(),
       trade: createTradeState(),
       progress: createProgressState(options.age ?? 1),
@@ -485,6 +509,12 @@ export class Simulation {
         for (const i of net.active) net.tracked[i] = 1;
       } else target[key] = value;
     }
+    // Saves from before the build queue and player orders (format 2).
+    for (const b of this.state.buildings as Array<{ id: number; order?: number; byPlayer?: boolean }>) {
+      if (typeof b.order !== 'number') b.order = b.id;
+      if (typeof b.byPlayer !== 'boolean') b.byPlayer = false;
+    }
+    if (typeof this.state.planning.autoBuild !== 'boolean') this.state.planning.autoBuild = false;
     this.rng.setState(rngState);
     this.clock.restoreTick(tick);
     // Caches and derived services.
@@ -619,6 +649,60 @@ export class Simulation {
     if (colony) this.services.paths.invalidate();
     void ctx;
     return { evaluation, settlementId: colony?.id ?? null };
+  }
+
+  // ── Building (the player's build orders) ────────────────────────────────
+
+  /** Could a building of `type` go with its footprint centred on (x, y)? Changes nothing. */
+  checkPlacement(type: BuildingTypeT, x: number, y: number): PlacementCheck {
+    return checkPlacement(this.state, this.services, type, { x: Math.round(x), y: Math.round(y) });
+  }
+
+  /** Orders a building centred on (x, y); it joins the end of its settlement's build queue. */
+  orderBuilding(type: BuildingTypeT, x: number, y: number): CommandResult {
+    const tick = this.clock.tick;
+    const result = orderBuilding(this.state, this.services, type, { x: Math.round(x), y: Math.round(y) }, tick);
+    if (result.ok && result.id !== undefined) {
+      this.events.emit('buildingPlanned', { id: result.id, type, x: Math.round(x), y: Math.round(y), reason: 'Ordered by you' });
+    }
+    return { ok: result.ok, message: result.message, ...(result.id !== undefined ? { id: result.id } : {}) };
+  }
+
+  /** Cancels an unfinished building (materials delivered so far go back into store). */
+  cancelBuilding(id: number): CommandResult {
+    return cancelProject(this.state, this.services, id, this.clock.tick);
+  }
+
+  /** Pulls down a finished building, recovering part of its materials. */
+  demolishBuilding(id: number): CommandResult {
+    return demolishBuilding(this.state, this.services, id, this.clock.tick);
+  }
+
+  /** Moves an unfinished building in its settlement's build queue. */
+  moveInBuildQueue(id: number, to: 'up' | 'down' | 'first'): CommandResult {
+    return moveProject(this.state, id, to);
+  }
+
+  /** What the player can order at a settlement (default: the capital), with the council's view of each. */
+  getBuildCatalog(settlementId?: number): CatalogEntry[] {
+    const sid = settlementId ?? this.state.settlements[0]?.id ?? -1;
+    return buildCatalog(this.state, sid);
+  }
+
+  /** One building for its inspector (null if it is gone). */
+  getBuildingView(id: number): BuildingView | null {
+    return buildingView(this.state, id);
+  }
+
+  /** A settlement's unfinished buildings in queue order, for display. */
+  getBuildQueueView(settlementId?: number): QueueEntry[] {
+    const sid = settlementId ?? this.state.settlements[0]?.id ?? -1;
+    return buildQueueView(this.state, sid);
+  }
+
+  /** Ids of a settlement's unfinished buildings, in queue order. */
+  getBuildQueue(settlementId: number): number[] {
+    return buildQueue(this.state, settlementId).map((b) => b.id);
   }
 
   // ── Queries (read-only, copy-safe) ─────────────────────────────────────

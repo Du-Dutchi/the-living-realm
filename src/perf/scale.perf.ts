@@ -10,7 +10,7 @@ const SIZES = [12, 50, 100, 200, 400, 800];
 describe('simulation cost by population', () => {
   for (const size of SIZES) {
     it(`${size} citizens`, () => {
-      const sim = new Simulation({ seed: 'perf-a', difficulty: 'peaceful', timer: () => performance.now() });
+      const sim = new Simulation({ autoBuild: true, seed: 'perf-a', difficulty: 'peaceful', timer: () => performance.now() });
       sim.runTicks(DAY);
       const s = sim.state.settlements[0];
       if (!s) throw new Error('no settlement');

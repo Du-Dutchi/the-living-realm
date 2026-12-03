@@ -36,8 +36,8 @@ describe('world generation', () => {
 
 describe('Simulation', () => {
   it('replays identically from the same seed', () => {
-    const a = new Simulation({ seed: 'test-realm' });
-    const b = new Simulation({ seed: 'test-realm' });
+    const a = new Simulation({ autoBuild: true, seed: 'test-realm' });
+    const b = new Simulation({ autoBuild: true, seed: 'test-realm' });
     for (let i = 0; i < 200; i++) {
       a.advance(16);
       b.advance(16);
@@ -48,7 +48,7 @@ describe('Simulation', () => {
   });
 
   it('places a communal hall at the chosen start site', () => {
-    const sim = new Simulation({ seed: 'hall-test' });
+    const sim = new Simulation({ autoBuild: true, seed: 'hall-test' });
     const { buildings, occupancy, startSite, settlements, citizens, world } = sim.state;
     expect(buildings).toHaveLength(1);
     const hall = buildings[0];
@@ -62,7 +62,7 @@ describe('Simulation', () => {
   });
 
   it('emits control events on pause and speed change', () => {
-    const sim = new Simulation({ seed: 1 });
+    const sim = new Simulation({ autoBuild: true, seed: 1 });
     const events: Array<{ paused: boolean; speed: number }> = [];
     sim.events.on('control', (e) => events.push(e));
     sim.pause();

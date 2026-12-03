@@ -60,7 +60,7 @@ describe('historical ages and technologies (data)', () => {
 
 describe('the Settlement Age', () => {
   it('starts with nothing researched and later systems locked', () => {
-    const sim = new Simulation({ seed: 'progress-a' });
+    const sim = new Simulation({ autoBuild: true, seed: 'progress-a' });
     const st = sim.state;
     expect(st.progress.age).toBe(1);
     expect(st.progress.researched).toEqual([]);
@@ -77,7 +77,7 @@ describe('the Settlement Age', () => {
   });
 
   it('scholars at the hall produce knowledge and research completes technologies', () => {
-    const sim = new Simulation({ seed: 'progress-a' });
+    const sim = new Simulation({ autoBuild: true, seed: 'progress-a' });
     sim.runTicks(DAY * 25);
     const p = sim.state.progress;
     expect(p.knowledge).toBeGreaterThan(5);
@@ -88,7 +88,7 @@ describe('the Settlement Age', () => {
 
 describe('research', () => {
   it('follows the council’s priorities: each field answers to a policy', () => {
-    const sim = new Simulation({ seed: 'progress-b' });
+    const sim = new Simulation({ autoBuild: true, seed: 'progress-b' });
     const eff = sim.state.policies.effective as Record<string, number>;
     for (const k of Object.keys(eff)) eff[k] = 0.2;
     eff.research = 3;
@@ -99,7 +99,7 @@ describe('research', () => {
   });
 
   it('spends knowledge on one technology at a time, carries the overflow on and applies the benefit', () => {
-    const sim = new Simulation({ seed: 'progress-b' });
+    const sim = new Simulation({ autoBuild: true, seed: 'progress-b' });
     const st = sim.state;
     const eff = st.policies.effective as Record<string, number>;
     for (const k of Object.keys(eff)) eff[k] = 0.1;
@@ -113,7 +113,7 @@ describe('research', () => {
   });
 
   it('never researches planned technologies, even when their age and prerequisites are reached', () => {
-    const sim = new Simulation({ seed: 'progress-c', age: 5 });
+    const sim = new Simulation({ autoBuild: true, seed: 'progress-c', age: 5 });
     const st = sim.state;
     expect(techState(st, techDef('hunting'))).toBe('planned');
     expect(techState(st, techDef('universities'))).toBe('planned');
@@ -125,7 +125,7 @@ describe('research', () => {
   });
 
   it('a later starting age knows the earlier ages’ technologies and unlocks their systems', () => {
-    const sim = new Simulation({ seed: 'progress-c', age: 3 });
+    const sim = new Simulation({ autoBuild: true, seed: 'progress-c', age: 3 });
     const st = sim.state;
     expect(st.progress.age).toBe(3);
     expect(st.progress.researched).toContain('raised_granaries');
@@ -143,7 +143,7 @@ describe('research', () => {
 
 describe('proclaiming a new age', () => {
   it('needs every requirement met, then a charter, and the charter’s trade-off takes effect', () => {
-    const sim = new Simulation({ seed: 'riverlands' });
+    const sim = new Simulation({ autoBuild: true, seed: 'riverlands' });
     expect(sim.proclaimAge('open_fields').ok).toBe(false);
     let ready = false;
     for (let d = 0; d < 90 && !ready; d++) {
@@ -171,8 +171,8 @@ describe('proclaiming a new age', () => {
   }, 120_000);
 
   it('progress is deterministic from the seed', () => {
-    const a = new Simulation({ seed: 'progress-d' });
-    const b = new Simulation({ seed: 'progress-d' });
+    const a = new Simulation({ autoBuild: true, seed: 'progress-d' });
+    const b = new Simulation({ autoBuild: true, seed: 'progress-d' });
     a.runTicks(DAY * 12);
     b.runTicks(DAY * 12);
     expect(a.state.progress).toEqual(b.state.progress);

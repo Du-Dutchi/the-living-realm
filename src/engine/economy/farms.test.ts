@@ -34,7 +34,7 @@ describe('farm groups', () => {
 
 describe('orderly planning', () => {
   it('scores aligned footprints and mirrored twins as symmetric', () => {
-    const sim = new Simulation({ seed: 'farm-tests' });
+    const sim = new Simulation({ autoBuild: true, seed: 'farm-tests' });
     const ctx = createSiteContext(sim.state, sim.services.analysis, sim.state.settlements[0]!.id)!;
     const hall = sim.state.buildings[0]!;
     const inLine = { x: hall.x, y: hall.y + hall.height + 3, width: 2, height: 2 };
@@ -43,7 +43,7 @@ describe('orderly planning', () => {
   });
 
   it('never plans a farm that would join a group past four', () => {
-    const sim = new Simulation({ seed: 'farm-tests' });
+    const sim = new Simulation({ autoBuild: true, seed: 'farm-tests' });
     sim.runTicks(200 * 40);
     const farms = sim.state.buildings.filter((b) => b.type === 'farm');
     for (const f of farms) expect(farmGroup(farms, f).length + 1).toBeLessThanOrEqual(PLANNING.FARM_GROUP_MAX);

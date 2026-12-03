@@ -1,5 +1,10 @@
 /**
- * Settlement planning module — the autonomous development AI.
+ * Settlement planning module — the development adviser.
+ *
+ * In the game the player orders every building (placement.ts) and the
+ * planner only advises: it reads what the settlement needs and ranks it, for
+ * the council and the build catalog. With `planning.autoBuild` on (headless
+ * soaks, tests and benchmarks) it also places buildings itself.
  *
  * Every PLANNING.INTERVAL_TICKS the planner:
  *   1. reads local conditions into development needs (needs.ts): housing,
@@ -12,7 +17,7 @@
  *   4. records a *planned* building. The construction system takes it from
  *      there once the materials exist.
  *
- * The player never places buildings. Over-building is prevented because every
+ * In auto-build, over-building is prevented because every
  * need counts planned and unfinished buildings, the project limit caps
  * concurrent work, and only one project is started per pass.
  */
@@ -30,6 +35,24 @@ import { logPlanning, type DevelopmentNeed } from './state';
 export { assessNeeds, activeProjects, FOOD_PER_DAY } from './needs';
 export { chooseSite, createSiteContext, evaluateSite, rectGap, reachableFrom, type SiteContext, type SiteScore, type SiteFactors } from './sites';
 export { createPlanningState, logPlanning, type DevelopmentNeed, type PlanningLogEntry, type PlanningState } from './state';
+export {
+  CATALOG_TYPES,
+  buildCatalog,
+  buildQueue,
+  buildQueueView,
+  buildingView,
+  cancelProject,
+  checkPlacement,
+  demolishBuilding,
+  moveProject,
+  orderBuilding,
+  settlementForPlacement,
+  type BuildingView,
+  type CatalogEntry,
+  type CommandResult,
+  type PlacementCheck,
+  type QueueEntry,
+} from './placement';
 
 /** Projects allowed at once for a construction policy weight (0 = build nothing new). */
 export function projectLimit(constructionWeight: number): number {
@@ -108,6 +131,25 @@ export class SettlementPlannerSystem implements SimSystem {
       let projects = active;
       let acted = false;
       let siteContext: ReturnType<typeof createSiteContext> | undefined;
+      if (!state.planning.autoBuild) {
+        // Advice only: note what stands in the way of the most pressing need, place nothing.
+        let looked = false;
+        for (const need of needs) {
+          let blocked: string | null = null;
+          const missing = unobtainableMaterial(state, settlement.id, need.type);
+          if (missing) blocked = `No ${missing === 'wood' ? 'timber' : missing} in store or known nearby`;
+          else if (!looked && need.priority >= PLANNING.MIN_PRIORITY) {
+            // One site search per round, for the top need: can it go anywhere at all?
+            looked = true;
+            siteContext ??= createSiteContext(state, ctx.services.analysis, settlement.id);
+            if (!siteContext || !chooseSite(siteContext, need.type, ctx.rng)) blocked = 'No suitable site found nearby';
+          }
+          result.push({ ...need, blocked });
+        }
+        if (capital) state.planning.needs = result;
+        state.planning.local[settlement.id] = { needs: result, projectLimit: limit };
+        continue;
+      }
       for (const need of needs) {
         if (limit === 0) {
           result.push({ ...need, blocked: 'Construction is not a government priority' });

@@ -219,7 +219,7 @@ describe('gradual adoption', () => {
   });
 
   it('a slider change reaches the AI over about a day, not instantly', () => {
-    const sim = new Simulation({ seed: 'policy-tests' });
+    const sim = new Simulation({ autoBuild: true, seed: 'policy-tests' });
     const before = sim.state.policies.effective.food_production;
     sim.setPolicy('food_production', 100);
     sim.setPolicy('resource_gathering', 0);
@@ -307,7 +307,7 @@ describe('policy in the live AI', () => {
   }
 
   it('emergency survival needs beat even maximum policy emphasis', () => {
-    const sim = new Simulation({ seed: 'policy-tests' });
+    const sim = new Simulation({ autoBuild: true, seed: 'policy-tests' });
     sim.runTicks(30);
     for (const id of POLICY_IDS) sim.state.settlements[0]!.policy.effective[id] = POLICY.MAX_MULTIPLIER;
     const c = sim.state.citizens[0];
@@ -318,7 +318,7 @@ describe('policy in the live AI', () => {
   });
 
   it('work options carry the effective policy weight as their policy factor', () => {
-    const sim = new Simulation({ seed: 'policy-tests' });
+    const sim = new Simulation({ autoBuild: true, seed: 'policy-tests' });
     sim.runTicks(30);
     sim.state.settlements[0]!.policy.effective.food_production = 1.7;
     const c = sim.state.citizens[0];
@@ -333,7 +333,7 @@ describe('policy in the live AI', () => {
     expect(plannedTaskCount('food', 2.5)).toBe(TASKS.MAX_OPEN.food * POLICY.PLANNER_MAX_SCALE);
     expect(plannedTaskCount('stone', 0.2)).toBe(Math.round(TASKS.MAX_OPEN.stone * POLICY.PLANNER_MIN_SCALE));
 
-    const sim = new Simulation({ seed: 'policy-tests' });
+    const sim = new Simulation({ autoBuild: true, seed: 'policy-tests' });
     sim.setPolicy('food_production', 100);
     sim.setPolicy('resource_gathering', 10);
     sim.runTicks(TIME.TICKS_PER_DAY * 2);
@@ -343,7 +343,7 @@ describe('policy in the live AI', () => {
   });
 
   it('projects the workforce towards the slider targets before behaviour catches up', () => {
-    const sim = new Simulation({ seed: 'policy-tests' });
+    const sim = new Simulation({ autoBuild: true, seed: 'policy-tests' });
     sim.runTicks(60);
     sim.setPolicy('food_production', 100);
     sim.setPolicy('resource_gathering', 0);
@@ -354,7 +354,7 @@ describe('policy in the live AI', () => {
   });
 
   it('the governance report flags a looming food shortage', () => {
-    const sim = new Simulation({ seed: 'policy-tests' });
+    const sim = new Simulation({ autoBuild: true, seed: 'policy-tests' });
     const settlement = sim.state.settlements[0];
     if (!settlement) throw new Error('no settlement');
     settlement.stockpile.food = 5;

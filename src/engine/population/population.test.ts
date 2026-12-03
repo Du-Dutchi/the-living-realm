@@ -102,7 +102,7 @@ describe('seasons and climate', () => {
   });
 
   it('regrows picked bushes except in winter', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const { world } = sim.state;
     const bush = world.resource.findIndex((r) => r === ResourceType.WildFood);
     world.resourceAmount[bush] = 0;
@@ -114,7 +114,7 @@ describe('seasons and climate', () => {
   });
 
   it('spoils stored food, much less in a granary and in winter', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const s = settlement(sim);
     s.stockpile.food = 200;
     const summer = foodSpoilage(sim.state, s, midSeason(1));
@@ -127,7 +127,7 @@ describe('seasons and climate', () => {
   });
 
   it('burns firewood daily for every occupied home, falling back to spare timber', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const s = settlement(sim);
     // Run to the end of a winter day; the daily burn happens on the next tick.
     const winterDay = midSeason(3) - (midSeason(3) % DAY);
@@ -165,7 +165,7 @@ describe('citizen needs', () => {
   });
 
   it('thirsty citizens go and drink, and are quenched', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(20);
     const c = sim.state.citizens[0] as Citizen;
     c.thirst = 70;
@@ -181,7 +181,7 @@ describe('citizen needs', () => {
   });
 
   it('a critical thirst outranks a critical hunger', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(5);
     const c = sim.state.citizens[0] as Citizen;
     c.thirst = 95;
@@ -191,7 +191,7 @@ describe('citizen needs', () => {
   });
 
   it('the cold drive people home, where a heated hearth warms them', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(5);
     const c = sim.state.citizens[0] as Citizen;
     c.warmth = WELLBEING.CRITICAL_WARMTH - 1;
@@ -199,7 +199,7 @@ describe('citizen needs', () => {
   });
 
   it('lonely people seek company', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(5);
     const c = sim.state.citizens[0] as Citizen;
     c.social = 0;
@@ -211,7 +211,7 @@ describe('citizen needs', () => {
   });
 
   it('crowding, cold, bad water and age raise the risk of illness', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const c = sim.state.citizens[0] as Citizen;
     const calm = { waterShortage: 0, heating: 1, hallCrowded: false };
     const base = sicknessChance(c, calm, false);
@@ -222,7 +222,7 @@ describe('citizen needs', () => {
   });
 
   it('keeps every need within 0–100 over a season', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     for (let d = 0; d < 10; d++) {
       sim.runTicks(DAY);
       for (const c of sim.state.citizens) {
@@ -239,7 +239,7 @@ describe('citizen needs', () => {
 
 describe('population', () => {
   it('founds households: couples share a family name and home', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const { households, citizens } = sim.state;
     expect(households.length).toBeGreaterThan(0);
     expect(households.reduce((n, h) => n + h.memberIds.length, 0)).toBe(citizens.length);
@@ -253,7 +253,7 @@ describe('population', () => {
   });
 
   it('ages everyone on compressed lifespans', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const c = sim.state.citizens[0] as Citizen;
     const before = c.age;
     sim.runTicks(Math.round(TICKS_PER_AGE_YEAR * 2));
@@ -268,7 +268,7 @@ describe('population', () => {
   });
 
   it('children and elders: children never work, elders less inclined', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const c = sim.state.citizens[0] as Citizen;
     c.age = 8;
     expect(workInclination(c)).toBe(0);
@@ -280,7 +280,7 @@ describe('population', () => {
   });
 
   it('unattached adults can marry and form a household', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const singles = sim.state.citizens.filter((c) => isEligible(c));
     const w = singles.find((c) => c.sex === 'female');
     const m = singles.find((c) => c.sex === 'male');
@@ -292,7 +292,7 @@ describe('population', () => {
   });
 
   it('families get a house of their own; single adults lodge together', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const houses = [addHouse(sim), addHouse(sim), addHouse(sim)];
     assignHousing(sim.state, settlement(sim).id);
     for (const house of houses) {
@@ -305,7 +305,7 @@ describe('population', () => {
   });
 
   it('births need a couple, a spare bed in their own house and decent conditions', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     // In the hall nobody has children.
     sim.runTicks(DAY * 3);
     expect(sim.state.settlements[0]!.metrics.totals.births).toBe(0);
@@ -325,7 +325,7 @@ describe('population', () => {
   });
 
   it('newcomers need a free house, food for the season, stability and warmth', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     expect(immigrationCheck(sim.state, settlement(sim).id, 0).ok).toBe(false); // no empty house
     for (let n = 0; n < 8; n++) addHouse(sim);
     assignHousing(sim.state, settlement(sim).id);
@@ -340,7 +340,7 @@ describe('population', () => {
   });
 
   it('households leave a failing settlement', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY * (EMIGRATION.GRACE_DAYS + 1));
     const latest = sim.state.settlements[0]!.metrics.latest;
     if (!latest) throw new Error('no metrics');
@@ -356,7 +356,7 @@ describe('population', () => {
   });
 
   it('removing a citizen keeps households, partners and tasks consistent', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(30);
     const c = sim.state.citizens.find((x) => x.partnerId !== null) as Citizen;
     const partner = sim.state.citizens.find((x) => x.id === c.partnerId) as Citizen;
@@ -373,7 +373,7 @@ describe('population', () => {
 
 describe('settlement metrics', () => {
   it('computes every metric within range each day', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const w = METRICS.STABILITY_WEIGHTS;
     expect(w.food + w.housing + w.health + w.happiness + w.warmth + w.water).toBeCloseTo(1);
     for (let d = 0; d < 6; d++) {
@@ -392,7 +392,7 @@ describe('settlement metrics', () => {
   });
 
   it('never creates or destroys goods outside the ledger (no duplication)', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const s = settlement(sim);
     const start = { ...s.stockpile };
     for (let d = 0; d < 40; d++) {
@@ -406,7 +406,7 @@ describe('settlement metrics', () => {
   });
 
   it('survives its first year without collapse, and grows', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const deaths: string[] = [];
     sim.events.on('citizenDied', ({ cause }) => deaths.push(cause));
     sim.runTicks(YEAR_TICKS);
@@ -416,7 +416,7 @@ describe('settlement metrics', () => {
   });
 
   it('cannot grow past what its land, food and fuel support', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(YEAR_TICKS * 3);
     const pop = sim.state.citizens.length;
     // Growth is gated by houses, food stores, warmth and stability, far below the safety cap.
@@ -428,8 +428,8 @@ describe('settlement metrics', () => {
   }, 120000);
 
   it('lives identically from the same seed', () => {
-    const a = new Simulation({ seed: SEED });
-    const b = new Simulation({ seed: SEED });
+    const a = new Simulation({ autoBuild: true, seed: SEED });
+    const b = new Simulation({ autoBuild: true, seed: SEED });
     a.runTicks(DAY * 5);
     b.runTicks(DAY * 5);
     expect(a.state.households).toEqual(b.state.households);

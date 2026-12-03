@@ -4,6 +4,27 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### The player builds
+- **Build catalog (B, or the Build button):** every building the realm knows, with its footprint and cost.
+  - Shows how many are built or under way, and whether the materials are in store.
+  - Locked buildings say so.
+  - A **!** marks what the council recommends, and the tooltip gives the reason.
+- **Placing:** pick a building and move over the map.
+  - The footprint shows **green** where it may stand, with its door, and **red** where it may not, with the reason: trees in the way, soil too poor, no reachable door, too far from a hall, a free tile needed between buildings, and so on.
+  - A good site shows its quality; a farm shows its soil and its field-group bonus or penalty.
+  - Click to order (Shift-click to place several); right click or Esc stops.
+- **Citizens still do the work.** An ordered building waits for its whole bill of materials, then citizens haul and build as before. Your orders never expire.
+- **Build queue:** shown in the catalog, it decides which project gets materials and builders first. Move a project up, down or to the front.
+- **Manage any building:** click it on the map.
+  - Unfinished buildings can be cancelled; everything delivered goes back into store.
+  - Finished ones can be pulled down for half their cost (two clicks to confirm).
+  - The communal hall stays.
+- **The council advises instead of building.** The settlement planner still assesses what each settlement needs, but places nothing. Its advice fills the catalog, the Development view and the advisors, who now say "order more houses (B)" or "build a well near the homes".
+- **The player may join more than four fields** (the planner never would), and pays the crowding penalty.
+- Tutorial: a new "Building" page.
+- **Saves:** format 3. Older saves load into the new mode: their buildings join the build queue in age order, and the planner stops building.
+- **Headless soaks and tests** keep the self-building realm with `new Simulation({ autoBuild: true })`. Its decisions are unchanged: same buildings in the same places, same generator position. The digest at tick 1700 for greenvale with auto-build is now `1700:3288951862:4088b746`, because buildings carry a queue order.
+
 ### Farms, fields and orderly villages
 - **Farmers work their fields:** a farmer at work walks the furrows of their own field, row by row and facing along the row, in both views, instead of standing at the gate.
 - **Varied homes and farms in the classic view:** houses come in three designs and farms in two (grain strips or vegetable beds), picked per building. Night glows follow each design's own windows and chimney. The dimetric view already had these variants.

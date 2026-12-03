@@ -153,7 +153,7 @@ const RULES: readonly Rule[] = [
           `At this pace the stores run out ${runsOut}, about ${n0(Math.max(0, -atSpring) / Math.max(1, need))} days short of spring.`,
         recommendation:
           `Raise Food production so more hands work the fields and forage before the frost (${shareText(i, 'food_production')}). ` +
-          `A granary keeps more of the harvest from spoiling.`,
+          `More farms (B, the build catalog) and a granary to keep the harvest from spoiling would help too.`,
         policy: 'food_production',
       };
     },
@@ -236,7 +236,7 @@ const RULES: readonly Rule[] = [
           `with ${underway} houses under way and ${empty} standing empty. ` +
           `Families in the hall cannot have children, newcomers only come to a free house, and a crowded hall spreads illness.`,
         recommendation:
-          `Raise Housing & construction so the planner can run more projects at once (${shareText(i, 'housing_construction')}), and keep timber and stone coming.`,
+          `Order more houses from the build catalog (B), and raise Housing & construction so more hands raise them (${shareText(i, 'housing_construction')}). Keep timber and stone coming.`,
         policy: 'housing_construction',
       };
     },
@@ -299,10 +299,10 @@ const RULES: readonly Rule[] = [
           `Fewer children are born to unwell parents (birth conditions ${pct(birthConditions(i.state, i.settlementId))}).`,
         recommendation:
           water < i.m.population
-            ? `Raise Infrastructure so more wells are dug (${shareText(i, 'infrastructure')}).`
+            ? `Build a well near the homes (B), and raise Infrastructure so it is dug sooner (${shareText(i, 'infrastructure')}).`
             : i.m.warmth < 0.9
               ? `Raise Resource gathering for firewood (${shareText(i, 'resource_gathering')}).`
-              : `Raise Housing & construction to end the crowding (${shareText(i, 'housing_construction')}).`,
+              : `Order more houses (B) to end the crowding, and raise Housing & construction to get them built (${shareText(i, 'housing_construction')}).`,
         policy: water < i.m.population ? 'infrastructure' : i.m.warmth < 0.9 ? 'resource_gathering' : 'housing_construction',
       };
     },
@@ -317,7 +317,7 @@ const RULES: readonly Rule[] = [
         severity: i.m.waterCoverage < 0.7 ? 'critical' : 'warning',
         title: 'Water is running short',
         why: `The river and wells serve about ${water} people; ${i.m.population} live here. Short water makes people unhappy and raises the risk of illness.`,
-        recommendation: `Raise Infrastructure so more wells are dug (${shareText(i, 'infrastructure')}).`,
+        recommendation: `Build a well near the homes (B, the build catalog), and raise Infrastructure so it is dug sooner (${shareText(i, 'infrastructure')}).`,
         policy: 'infrastructure',
       };
     },
@@ -353,7 +353,7 @@ const RULES: readonly Rule[] = [
         severity: 'info',
         title: `Stores are full: ${full.join(', ')}`,
         why: `Storage holds ${full.map((g) => `${n0(s.stockpile[g])}/${cap[g]} ${g}`).join(', ')}. Anything more is wasted, and gatherers of those goods stand idle.`,
-        recommendation: `The planner will want a ${full.includes('food') ? 'granary' : 'warehouse'}; Housing & construction decides how soon (${shareText(i, 'housing_construction')}).`,
+        recommendation: `Build a ${full.includes('food') ? 'granary' : 'warehouse'} (B, the build catalog); Housing & construction decides how soon it is raised (${shareText(i, 'housing_construction')}).`,
         policy: 'housing_construction',
       };
     },
@@ -458,7 +458,7 @@ const EXPLORATION_RULES: readonly Rule[] = [
     },
   },
   {
-    // The planner wants farms but there's no fertile land known nearby.
+    // The council wants farms but there's no fertile land known nearby.
     id: 'explore-farmland',
     check(i) {
       const blocked = (i.state.planning.local[i.settlementId]?.needs ?? []).find((n) => n.type === 'farm' && n.blocked === 'No suitable site found nearby');

@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { Simulation, type CharterId, type DifficultyId, type EmergencyId, type EmergencyResult, type ExpansionEvaluation, type PolicyId, type PresetId, type ProclaimResult, type SimSpeed } from '../engine';
+import { Simulation, type BuildingType, type CommandResult, type CharterId, type DifficultyId, type EmergencyId, type EmergencyResult, type ExpansionEvaluation, type PolicyId, type PresetId, type ProclaimResult, type SimSpeed } from '../engine';
 import { useGameStore } from '../state/gameStore';
 import { CameraBridge } from '../game/CameraBridge';
 import { SimulationDriver } from './SimulationDriver';
@@ -15,7 +15,7 @@ export interface GameSession {
   readonly camera: CameraBridge;
   togglePause(): void;
   setSpeed(speed: SimSpeed): void;
-  /** Government policy — the player's only lever over what citizens do. */
+  /** Government policy — how the player steers what citizens do. */
   setPolicy(id: PolicyId, value: number): void;
   applyPolicyPreset(id: PresetId): void;
   /** A settlement's own value for one policy (null: follow the realm again). */
@@ -23,6 +23,14 @@ export interface GameSession {
   clearSettlementPolicies(settlementId: number): void;
   /** Approve an expedition to found a settlement near (x, y); null id if a requirement is unmet. */
   approveExpansion(x: number, y: number): { evaluation: ExpansionEvaluation; settlementId: number | null };
+  /** Order a building centred on (x, y): it joins its settlement's build queue. */
+  orderBuilding(type: BuildingType, x: number, y: number): CommandResult;
+  /** Cancel an unfinished building (delivered materials go back into store). */
+  cancelBuilding(id: number): CommandResult;
+  /** Pull down a finished building (part of its materials come back). */
+  demolishBuilding(id: number): CommandResult;
+  /** Move an unfinished building in its settlement's build queue. */
+  moveInBuildQueue(id: number, to: 'up' | 'down' | 'first'): CommandResult;
   /** Order or revoke a temporary emergency measure in a settlement. */
   enactEmergency(settlementId: number, id: EmergencyId): EmergencyResult;
   revokeEmergency(settlementId: number, id: EmergencyId): EmergencyResult;
@@ -84,6 +92,26 @@ export function createGameSession(source: SessionSource): GameSession {
     clearSettlementPolicies: (sid) => simulation.clearSettlementPolicies(sid),
     approveExpansion: (x, y) => {
       const result = simulation.approveExpansion(x, y);
+      driver.publishNow();
+      return result;
+    },
+    orderBuilding: (type, x, y) => {
+      const result = simulation.orderBuilding(type, x, y);
+      driver.publishNow();
+      return result;
+    },
+    cancelBuilding: (id) => {
+      const result = simulation.cancelBuilding(id);
+      driver.publishNow();
+      return result;
+    },
+    demolishBuilding: (id) => {
+      const result = simulation.demolishBuilding(id);
+      driver.publishNow();
+      return result;
+    },
+    moveInBuildQueue: (id, to) => {
+      const result = simulation.moveInBuildQueue(id, to);
       driver.publishNow();
       return result;
     },

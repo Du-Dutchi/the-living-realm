@@ -113,7 +113,7 @@ describe('site selection', () => {
   });
 
   it('only chooses valid, reachable, well-spaced sites', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const { world, explored, occupancy } = sim.state;
     for (const type of [BuildingType.House, BuildingType.Well, BuildingType.Warehouse, BuildingType.Workshop]) {
       const b = plan(sim, type);
@@ -135,7 +135,7 @@ describe('site selection', () => {
   });
 
   it('rejects water, occupied and resource tiles', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const ctx = createSiteContext(sim.state, sim.services.analysis, settlement(sim).id);
     if (!ctx) throw new Error('no context');
     const hall = sim.state.buildings[0] as Building;
@@ -153,7 +153,7 @@ describe('site selection', () => {
   });
 
   it('puts farms on fertile soil and lumber camps beside timber', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const { world } = sim.state;
     const farm = plan(sim, BuildingType.Farm);
     let fertility = 0;
@@ -176,7 +176,7 @@ describe('site selection', () => {
   });
 
   it('clusters homes near the hall rather than on a fixed grid', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const hall = sim.state.buildings[0] as Building;
     const houses = [plan(sim, BuildingType.House), plan(sim, BuildingType.House), plan(sim, BuildingType.House)];
     for (const h of houses) expect(Math.hypot(h.x - hall.x, h.y - hall.y)).toBeLessThan(12);
@@ -191,7 +191,7 @@ describe('site selection', () => {
 
 describe('development needs', () => {
   it('a housing shortage generates demand for houses, which planned houses satisfy', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const before = needOf(sim, BuildingType.House);
     expect(before?.urgency).toBeGreaterThan(0.5);
     expect(before?.reason).toMatch(/communal hall/);
@@ -208,7 +208,7 @@ describe('development needs', () => {
   });
 
   it('a food shortage generates urgent demand for farms', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     settlement(sim).stockpile.food = 0;
     expect(needOf(sim, BuildingType.Farm)?.urgency).toBe(1);
     settlement(sim).stockpile.food = 500;
@@ -217,7 +217,7 @@ describe('development needs', () => {
 
   it('insufficient storage generates demand for warehouses and granaries', () => {
     // Granaries need Raised granaries (an Agricultural Age technology).
-    const sim = new Simulation({ seed: SEED, age: 3 });
+    const sim = new Simulation({ autoBuild: true, seed: SEED, age: 3 });
     expect(needOf(sim, BuildingType.Warehouse)).toBeUndefined();
     settlement(sim).stockpile.wood = 140;
     expect(needOf(sim, BuildingType.Warehouse)?.urgency).toBeGreaterThan(0);
@@ -226,7 +226,7 @@ describe('development needs', () => {
   });
 
   it('a water shortage generates demand for wells, which a planned well satisfies', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const pop = sim.state.citizens.length;
     expect(waterCapacity(sim.state, settlement(sim).id, sim.services.analysis)).toBeLessThan(pop);
     expect(needOf(sim, BuildingType.Well)?.urgency).toBeGreaterThan(0.5);
@@ -235,7 +235,7 @@ describe('development needs', () => {
   });
 
   it('high timber demand encourages a lumber camp', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     settlement(sim).stockpile.wood = 0;
     const low = needOf(sim, BuildingType.LumberCamp);
     expect(low?.urgency).toBeGreaterThan(0.5);
@@ -248,7 +248,7 @@ describe('development needs', () => {
 
 describe('construction process', () => {
   it('never reserves a site without the full bill of materials', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const s = settlement(sim);
     s.stockpile.wood = 5;
     s.stockpile.stone = 0;
@@ -268,7 +268,7 @@ describe('construction process', () => {
   });
 
   it('goes planned → site reserved → supplying → constructing → complete → operating, with materials carried by hand', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     setPolicies(sim, { housing_construction: 100 });
     const s = settlement(sim);
     s.stockpile.wood = 60;
@@ -305,7 +305,7 @@ describe('construction process', () => {
   });
 
   it('never lets reservations exceed what is in storage', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     for (let t = 0; t < DAY * 6; t++) {
       sim.runTicks(1);
       for (const g of ['wood', 'stone'] as const) {
@@ -317,7 +317,7 @@ describe('construction process', () => {
   });
 
   it('prevents excessive construction: projects stay within the policy limit and homes within need', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     for (let day = 0; day < 12; day++) {
       for (let t = 0; t < DAY; t += 10) {
         sim.runTicks(10);
@@ -331,7 +331,7 @@ describe('construction process', () => {
   });
 
   it('repairs worn buildings through the same pipeline', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY * 2);
     const hall = sim.state.buildings[0] as Building;
     hall.condition = CONSTRUCTION.REPAIR_BELOW - 1;
@@ -357,7 +357,7 @@ describe('construction and government policy', () => {
   });
 
   it('builds nothing new when construction is not a priority', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     setPolicies(sim, { housing_construction: 0, infrastructure: 0 });
     sim.runTicks(DAY * 3);
     expect(sim.state.buildings).toHaveLength(1);
@@ -365,13 +365,13 @@ describe('construction and government policy', () => {
   });
 
   it('policy weights reorder what the planner wants first', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     setPolicies(sim, { food_production: 100, housing_construction: 10, infrastructure: 10 });
     sim.runTicks(PLANNING.INTERVAL_TICKS);
     const first = sim.state.planning.needs[0];
     expect(first?.type).toBe('farm');
 
-    const sim2 = new Simulation({ seed: SEED });
+    const sim2 = new Simulation({ autoBuild: true, seed: SEED });
     setPolicies(sim2, { food_production: 10, housing_construction: 100, infrastructure: 10 });
     sim2.runTicks(PLANNING.INTERVAL_TICKS);
     expect(sim2.state.planning.needs[0]?.type).toBe('house');
@@ -382,7 +382,7 @@ describe('construction and government policy', () => {
 
 describe('organic footpaths', () => {
   function tinyState() {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     return { sim, state: { world: sim.state.world, occupancy: sim.state.occupancy, roads: createPathNetwork(sim.state.world.width * sim.state.world.height) } };
   }
 
@@ -434,7 +434,7 @@ describe('organic footpaths', () => {
   });
 
   it('settlements wear real footpaths into the ground over time', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY * 8);
     let paths = 0;
     for (const l of sim.state.roads.level) if (l >= PathLevel.Footpath) paths++;
@@ -446,7 +446,7 @@ describe('organic footpaths', () => {
 
 describe('autonomous development (no player input)', () => {
   it('a settlement plans, builds and uses a range of buildings on its own and keeps everyone alive', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const deaths: string[] = [];
     sim.events.on('citizenDied', ({ name }) => deaths.push(name));
     // 30 days: since Phase 8 a scout is out for much of the first month, so the
@@ -465,7 +465,7 @@ describe('autonomous development (no player input)', () => {
   });
 
   it('once Improved tools is known it also builds a workshop that makes tools', () => {
-    const sim = new Simulation({ seed: SEED, age: 3 });
+    const sim = new Simulation({ autoBuild: true, seed: SEED, age: 3 });
     // Scholars take a share of the labour, so the workshop opens around day 30.
     sim.runTicks(DAY * 40);
     expect(sim.state.buildings.some((b) => b.type === 'workshop' && b.stage === 'operating')).toBe(true);
@@ -473,8 +473,8 @@ describe('autonomous development (no player input)', () => {
   });
 
   it('develops identically from the same seed', () => {
-    const a = new Simulation({ seed: SEED });
-    const b = new Simulation({ seed: SEED });
+    const a = new Simulation({ autoBuild: true, seed: SEED });
+    const b = new Simulation({ autoBuild: true, seed: SEED });
     a.runTicks(DAY * 3);
     b.runTicks(DAY * 3);
     expect(a.state.buildings).toEqual(b.state.buildings);

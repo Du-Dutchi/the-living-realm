@@ -22,7 +22,8 @@ const PANEL_KEYS: Readonly<Record<string, PanelId>> = {
  * Esc close the open panel (then the inspector), F centre on the observed citizen, V the settlement suitability overlay, and panel keys:
  * [ / ] previous / next settlement, N plan a new settlement,
  * G government, O settlement, L settlements, P population, R resources, E economy, T technology, Z hazards, M map, C chronicle,
- * U observation mode (the interface steps aside; U or Esc brings it back).
+ * U observation mode (the interface steps aside; U or Esc brings it back),
+ * B the build catalog.
  */
 export function useKeyboardShortcuts(session: GameSession): void {
   useEffect(() => {
@@ -47,7 +48,7 @@ export function useKeyboardShortcuts(session: GameSession): void {
         return;
       }
       // While observing, panel keys stay quiet (the panels are hidden); time and camera keys still work.
-      if (ui.observing && (PANEL_KEYS[e.code] || e.code === 'KeyN' || e.code === 'KeyV' || e.code === 'KeyX')) return;
+      if (ui.observing && (PANEL_KEYS[e.code] || e.code === 'KeyN' || e.code === 'KeyV' || e.code === 'KeyX' || e.code === 'KeyB')) return;
 
       if (e.code === 'Space') {
         e.preventDefault();
@@ -67,6 +68,11 @@ export function useKeyboardShortcuts(session: GameSession): void {
         store.setDesignating(!store.designating);
         return;
       }
+      if (e.code === 'KeyB') {
+        const store = useGameStore.getState();
+        store.setBuildOpen(!store.buildOpen);
+        return;
+      }
       if (e.code === 'KeyV') {
         useGameStore.getState().toggleSuitability();
         return;
@@ -84,6 +90,9 @@ export function useKeyboardShortcuts(session: GameSession): void {
         // Close the open panel first, then stop observing a citizen.
         const store = useGameStore.getState();
         if (store.techTreeOpen) store.setTechTree(false);
+        else if (store.placing) store.setPlacing(null);
+        else if (store.buildOpen) store.setBuildOpen(false);
+        else if (store.selectedBuildingId !== null) store.selectBuilding(null);
         else if (store.designating) store.setDesignating(false);
         else if (store.proposal) store.setProposal(null);
         else if (store.activePanel) store.openPanel(null);

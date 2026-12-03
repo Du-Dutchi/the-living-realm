@@ -20,6 +20,12 @@ export interface PlanningLogEntry {
 
 /** The planner's memory (part of saved state). */
 export interface PlanningState {
+  /**
+   * When true the planner places buildings itself (headless soaks, tests and
+   * benchmarks). In the game it is false: the player orders every building
+   * and the planner only advises.
+   */
+  autoBuild: boolean;
   /** Latest assessment, highest priority first. */
   needs: DevelopmentNeed[];
   lastAssessedTick: number;
@@ -33,8 +39,8 @@ export interface PlanningState {
 
 export const PLANNING_LOG_SIZE = 20;
 
-export function createPlanningState(): PlanningState {
-  return { needs: [], lastAssessedTick: -1, projectLimit: 0, log: [], local: {} };
+export function createPlanningState(autoBuild = false): PlanningState {
+  return { autoBuild, needs: [], lastAssessedTick: -1, projectLimit: 0, log: [], local: {} };
 }
 
 export function logPlanning(state: PlanningState, tick: number, message: string): void {

@@ -29,7 +29,7 @@ export type {
   TradeReport,
 } from './trade';
 export { FOOTPATHS, TRADE, TAX, ROADS } from './config/balance';
-export type { DevelopmentNeed } from './planning';
+export type { BuildingView, CatalogEntry, CommandResult, DevelopmentNeed, PlacementCheck, QueueEntry } from './planning';
 export type { MetricsSample, SettlementMetrics } from './wellbeing/metrics';
 export { ADVISOR_INFO, type Advice, type AdviceSeverity, type AdvisorRole } from './advisors';
 export type { ChronicleCategory, ChronicleEntry, ChronicleSeverity } from './chronicle';

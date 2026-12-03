@@ -11,7 +11,7 @@ const capital = (sim: Simulation): Settlement => sim.state.settlements[0] as Set
 
 /** A settled realm after a few days, with its live hazard inputs. */
 function settled(seed = 'hazard-a', days = 6, difficulty: 'peaceful' | 'gentle' | 'standard' | 'harsh' = 'peaceful') {
-  const sim = new Simulation({ seed, difficulty });
+  const sim = new Simulation({ autoBuild: true, seed, difficulty });
   sim.runTicks(DAY * days);
   const base = hazardInputs(sim.state, capital(sim), sim.clock.tick) as HazardInputs;
   expect(base).not.toBeNull();
@@ -76,7 +76,7 @@ describe('cascades', () => {
   });
 
   it('an event changes the rest of the simulation through its effects', () => {
-    const sim = new Simulation({ seed: 'hazard-b', difficulty: 'peaceful' });
+    const sim = new Simulation({ autoBuild: true, seed: 'hazard-b', difficulty: 'peaceful' });
     sim.runTicks(DAY * 6);
     const id = capital(sim).id;
     expect(hazardEffects(sim.state, id).farmYield).toBe(1);
@@ -91,7 +91,7 @@ describe('cascades', () => {
 
 describe('warnings before events', () => {
   it('never strikes without a warning of at least the difficulty’s warning period', () => {
-    const sim = new Simulation({ seed: 'highmoor', difficulty: 'harsh' });
+    const sim = new Simulation({ autoBuild: true, seed: 'highmoor', difficulty: 'harsh' });
     const warn = DIFFICULTIES.harsh.warningDays * DAY;
     const seen = new Set<number>();
     let checked = 0;
@@ -114,7 +114,7 @@ describe('warnings before events', () => {
   }, 120_000);
 
   it('the advisors warn about a risk at warning level, and about an event under way', () => {
-    const sim = new Simulation({ seed: 'hazard-a', difficulty: 'peaceful' });
+    const sim = new Simulation({ autoBuild: true, seed: 'hazard-a', difficulty: 'peaceful' });
     sim.runTicks(DAY * 6);
     const s = capital(sim);
     s.stockpile.food = 0;
@@ -133,7 +133,7 @@ describe('warnings before events', () => {
 
 describe('difficulty', () => {
   const eventsIn = (difficulty: 'peaceful' | 'gentle' | 'harsh'): number => {
-    const sim = new Simulation({ seed: 'highmoor', difficulty });
+    const sim = new Simulation({ autoBuild: true, seed: 'highmoor', difficulty });
     sim.runTicks(DAY * 150);
     return sim.state.hazards.totals.events;
   };
@@ -157,7 +157,7 @@ describe('difficulty', () => {
 
 describe('emergency measures', () => {
   it('have effects, a daily price and a limited term', () => {
-    const sim = new Simulation({ seed: 'hazard-c', difficulty: 'peaceful' });
+    const sim = new Simulation({ autoBuild: true, seed: 'hazard-c', difficulty: 'peaceful' });
     sim.runTicks(DAY * 6);
     const s = capital(sim);
     expect(sim.enactEmergency(s.id, 'food_rationing').ok).toBe(true);
@@ -182,7 +182,7 @@ describe('emergency measures', () => {
   }, 60_000);
 
   it('lapse when they cannot be paid for, can be revoked, and some need a market', () => {
-    const sim = new Simulation({ seed: 'hazard-c', difficulty: 'peaceful' });
+    const sim = new Simulation({ autoBuild: true, seed: 'hazard-c', difficulty: 'peaceful' });
     sim.runTicks(DAY * 6);
     const s = capital(sim);
     expect(sim.enactEmergency(s.id, 'disaster_recovery').ok).toBe(true);
@@ -206,7 +206,7 @@ describe('emergency measures', () => {
 
   it('evacuation keeps people out of harm’s way in a flood', () => {
     const run = (evacuate: boolean): number => {
-      const sim = new Simulation({ seed: 'riverlands', difficulty: 'peaceful' });
+      const sim = new Simulation({ autoBuild: true, seed: 'riverlands', difficulty: 'peaceful' });
       sim.runTicks(DAY * 6);
       const s = capital(sim);
       if (evacuate) sim.enactEmergency(s.id, 'evacuation');
@@ -222,7 +222,7 @@ describe('emergency measures', () => {
 describe('recovery and decline', () => {
   /** A settlement hit by an outbreak and a famine at once, then governed well or badly. */
   const crisis = (govern: (sim: Simulation, sid: number) => void) => {
-    const sim = new Simulation({ seed: 'hazard-a', difficulty: 'harsh' });
+    const sim = new Simulation({ autoBuild: true, seed: 'hazard-a', difficulty: 'harsh' });
     sim.runTicks(DAY * 30);
     const s = capital(sim);
     const popBefore = sim.state.citizens.length;
@@ -266,7 +266,7 @@ describe('recovery and decline', () => {
   }, 300_000);
 
   it('a condition ends once its causes are dealt with', () => {
-    const sim = new Simulation({ seed: 'hazard-b', difficulty: 'peaceful' });
+    const sim = new Simulation({ autoBuild: true, seed: 'hazard-b', difficulty: 'peaceful' });
     sim.runTicks(DAY * 8);
     const s = capital(sim);
     s.stockpile.food = 0;
@@ -282,8 +282,8 @@ describe('recovery and decline', () => {
   }, 60_000);
 
   it('is deterministic from the seed, and changing difficulty only changes hazards', () => {
-    const a = new Simulation({ seed: 'hazard-d', difficulty: 'harsh' });
-    const b = new Simulation({ seed: 'hazard-d', difficulty: 'harsh' });
+    const a = new Simulation({ autoBuild: true, seed: 'hazard-d', difficulty: 'harsh' });
+    const b = new Simulation({ autoBuild: true, seed: 'hazard-d', difficulty: 'harsh' });
     a.runTicks(DAY * 60);
     b.runTicks(DAY * 60);
     expect(a.state.hazards.history).toEqual(b.state.hazards.history);

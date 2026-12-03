@@ -35,8 +35,8 @@ function readEverything(view: WorldView, cursor: { value: number }): number {
 
 describe('rendering never changes the simulation (graphics Phase 01)', () => {
   it('the same seed gives the same realm whether or not a renderer reads it every tick', () => {
-    const headless = new Simulation({ seed: 'render-check', difficulty: 'harsh' });
-    const drawn = new Simulation({ seed: 'render-check', difficulty: 'harsh' });
+    const headless = new Simulation({ autoBuild: true, seed: 'render-check', difficulty: 'harsh' });
+    const drawn = new Simulation({ autoBuild: true, seed: 'render-check', difficulty: 'harsh' });
     const view = createWorldView(drawn);
     const cursor = { value: 0 };
     let reads = 0;
@@ -52,8 +52,8 @@ describe('rendering never changes the simulation (graphics Phase 01)', () => {
   }, 300_000);
 
   it('the digest tells different realms apart', () => {
-    const a = new Simulation({ seed: 'render-check' });
-    const b = new Simulation({ seed: 'render-check' });
+    const a = new Simulation({ autoBuild: true, seed: 'render-check' });
+    const b = new Simulation({ autoBuild: true, seed: 'render-check' });
     a.runTicks(DAY);
     b.runTicks(DAY + 1);
     expect(stateDigest(a)).not.toBe(stateDigest(b));

@@ -110,6 +110,9 @@ export class WorldScene extends Phaser.Scene {
   /** Settlement name labels by settlement id, and markers for expedition sites and the proposed site. */
   private readonly labels = new Map<number, Phaser.GameObjects.Text>();
   private markers: Phaser.GameObjects.Graphics | null = null;
+  /** The building being placed (green or red footprint) and the selected building's outline. */
+  private ghost: Phaser.GameObjects.Graphics | null = null;
+  private ghostKey = '';
   /** Merchants' carts (always shown) and the trade-route overlay (X). */
   private carts: Phaser.GameObjects.Graphics | null = null;
   private routes: Phaser.GameObjects.Graphics | null = null;
@@ -161,6 +164,8 @@ export class WorldScene extends Phaser.Scene {
       .setDepth(25);
     this.createSuitabilityOverlay();
     this.markers = this.add.graphics().setDepth(21);
+    // Above the fog (30), so a placement reads clearly over remembered land too.
+    this.ghost = this.add.graphics().setDepth(31);
     this.carts = this.add.graphics().setDepth(9.5);
     this.routes = this.add.graphics().setDepth(22);
     this.syncSettlementLabels();
@@ -208,6 +213,7 @@ export class WorldScene extends Phaser.Scene {
     this.props?.update(deltaMs, this.propsDirty);
     this.propsDirty = false;
     this.drawCarts();
+    this.drawPlacement();
     this.updateRouteOverlay(deltaMs);
     this.updateSeasonTint(deltaMs);
     this.animateTiles(deltaMs);
@@ -869,6 +875,51 @@ export class WorldScene extends Phaser.Scene {
     g.fillTriangle(x + size / 2 + 1, y - 10, x + size / 2 + 8, y - 7, x + size / 2 + 1, y - 4);
   }
 
+  // ── Building placement ─────────────────────────────────────────────────
+
+  /**
+   * The footprint of the building being placed, green where it may go and
+   * red where it may not (the reason shows in the placement hint), with its
+   * door; and a gold outline round the selected building.
+   */
+  private drawPlacement(): void {
+    const g = this.ghost;
+    if (!g) return;
+    const ui = useGameStore.getState();
+    const check = ui.placing ? ui.placementCheck : null;
+    const selected = ui.selectedBuildingId === null ? undefined : this.simulation.state.buildings.find((b) => b.id === ui.selectedBuildingId);
+    const key = `${check ? `${check.type}:${check.x}:${check.y}:${check.ok}:${check.access?.x}:${check.access?.y}` : '-'}|${selected ? `${selected.id}:${selected.stage}` : '-'}`;
+    if (key === this.ghostKey) return;
+    this.ghostKey = key;
+    g.clear();
+    const line = this.iso ? 3 : 1.5;
+    if (selected) {
+      const pts = this.projection.footprintCorners(selected.x, selected.y, selected.width, selected.height);
+      g.lineStyle(line + 1, 0xf2c14e, 0.95);
+      g.strokePoints(pts as unknown as Phaser.Math.Vector2[], true);
+    }
+    if (!check) return;
+    const colour = check.ok ? 0x7fd36a : 0xe0574a;
+    const pts = this.projection.footprintCorners(check.x, check.y, check.width, check.height);
+    g.fillStyle(colour, 0.32);
+    g.fillPoints(pts as unknown as Phaser.Math.Vector2[], true);
+    g.lineStyle(line, colour, 0.95);
+    g.strokePoints(pts as unknown as Phaser.Math.Vector2[], true);
+    if (check.access) {
+      const door = this.projection.footprintCorners(check.access.x, check.access.y, 1, 1);
+      g.lineStyle(line, 0xf2f2f2, 0.9);
+      g.strokePoints(door as unknown as Phaser.Math.Vector2[], true);
+    }
+  }
+
+  /** The building whose footprint covers a tile (planned ones too), if any. */
+  private buildingAt(tx: number, ty: number): number | null {
+    for (const b of this.simulation.state.buildings) {
+      if (tx >= b.x && tx < b.x + b.width && ty >= b.y && ty < b.y + b.height) return b.id;
+    }
+    return null;
+  }
+
   // ── Camera & input ─────────────────────────────────────────────────────
 
   /** The hall of the settlement being viewed (the capital by default). */
@@ -926,6 +977,18 @@ export class WorldScene extends Phaser.Scene {
       if (!controller || !this.citizens || pointer.getDistance() > CLICK_SLOP_PX) return;
       const p = controller.screenToWorld(pointer.x, pointer.y);
       const store = useGameStore.getState();
+      if (store.placing) {
+        // Right click puts the building back; left click orders it (Shift keeps placing).
+        if (pointer.button === 2) {
+          store.setPlacing(null);
+          return;
+        }
+        const { world } = this.simulation.state;
+        const { x: tx, y: ty } = this.projection.tileAt(p.x, p.y);
+        const shift = (pointer.event as MouseEvent | undefined)?.shiftKey ?? false;
+        if (tx >= 0 && ty >= 0 && tx < world.width && ty < world.height) store.requestPlacement(tx, ty, shift);
+        return;
+      }
       if (store.designating) {
         // Choosing where a new settlement should go: the council judges the spot.
         const { world } = this.simulation.state;
@@ -935,7 +998,16 @@ export class WorldScene extends Phaser.Scene {
         return;
       }
       const radius = PICK_RADIUS_PX / Math.max(0.5, this.cameras.main.zoom);
-      useGameStore.getState().selectCitizen(this.citizens.pick(p.x, p.y, radius));
+      const citizen = this.citizens.pick(p.x, p.y, radius);
+      if (citizen !== null) {
+        store.selectCitizen(citizen);
+        return;
+      }
+      // No one there: a building under the cursor is selected (its inspector offers cancel, demolish, queue order).
+      const t = this.projection.tileAt(p.x, p.y);
+      const building = this.buildingAt(t.x, t.y);
+      store.selectCitizen(null);
+      store.selectBuilding(building);
     });
     this.input.on('gameout', () => this.setHovered(-1));
     this.input.on('wheel', (pointer: Phaser.Input.Pointer, _objects: unknown, _dx: number, dy: number) => {

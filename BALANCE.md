@@ -234,7 +234,18 @@ Values for unavailable policies are stored and take effect when those systems sh
 
 Labour is in work points: a builder of building skill 0.5 adds 1 per tick (0.6×–1.4× by skill, + up to 25 % with tools).
 
+## Player building (`PLACEMENT`)
+
+| Constant | Value | Notes |
+|---|---|---|
+| `RADIUS` | 30 tiles | the player may place a settlement's buildings within this distance of its hall (the nearest hall in range owns the building) |
+| `DEMOLISH_REFUND` | 0.5 | share of a finished building's cost recovered when it is pulled down (half that again for a derelict one); cancelling returns everything delivered |
+
+Player orders never expire. Placement uses the planner's hard site rules (below) except the farm-group limit: the player may join more than four fields and pays the crowding penalty. The build queue (`Building.order`) decides which project reserves materials first.
+
 ## Planning (`PLANNING`)
+
+In the game the planner only advises (`planning.autoBuild` false); its project limit, expiry and site choice apply in auto-build (tests, soaks, benchmarks).
 
 | Constant | Value | Notes |
 |---|---|---|
@@ -820,6 +831,7 @@ Simulation cost per tick, measured with `npm run perf` (Node; budget 100 ms at 1
 A save is about 270 KB compressed and takes about 55 ms to build; a load takes about 250 ms.
 
 ## Change log
+- 2026-12-04 — Player building: `PLACEMENT.RADIUS` 30 and `PLACEMENT.DEMOLISH_REFUND` 0.5 added; the planner advises unless `autoBuild` is on; construction runs in build-queue order; player orders never expire.
 - 2026-12-04 — Farms and layout: farms allowed on ordinary grassland (`minFertility` 0.45 → 0.3; poorer soil yields about a fifth less through the fertility term). `PRODUCTION.FARM_GROUP_SIZE`, `FARM_GROUP_BONUS`, `FARM_CROWDING_PENALTY`, `FARM_CROWDING_FLOOR` added. `PLANNING.SITE_WEIGHTS.symmetry` 0.25, `SYMMETRY_RADIUS` and `FARM_GROUP_MAX` added. Rain ambience gain 0.2 → 0.1 (audio only).
 - 2026-12-04 — Wildlife and hunting: `WILDLIFE` and `HUNTING` added. Tuning: the hunt score first matched foraging (× 1.1) and lost to every food task that had waited, so it was given full urgency and a meat factor. Flee distances fell from 3–6 to 2.5–3.5 because animals fled before anyone could see them (citizens see 4 tiles). Bird meat went from 2 to 4. Starting herds may appear from 11 tiles of the hall, down from 14.
 - 2026-12-03 — Phase 14 (optimisation): `NEEDS.MOOD_UPDATE_TICKS` = 5 (happiness and shelter targets are recomputed every 5 ticks per citizen, moving 5 ticks' drift at once; steps no longer overshoot the target).

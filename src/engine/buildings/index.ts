@@ -2,10 +2,11 @@
  * Buildings module.
  *
  * Placed building records, their life-cycle stage, construction/repair state
- * and the tile occupancy grid. Buildings are never placed by the player: the
- * communal hall is placed at founding, everything else by the settlement
- * planner (src/engine/planning) and raised by citizens through the
- * construction system (src/engine/construction).
+ * and the tile occupancy grid. The communal hall is placed at founding; everything
+ * else is ordered by the player from the build catalog (src/engine/planning/
+ * placement.ts), or by the settlement planner when auto-build is on (headless
+ * soaks and tests), and raised by citizens through the construction system
+ * (src/engine/construction).
  *
  * Life cycle:
  *   planned → site_reserved → supplying → constructing → complete → operating
@@ -90,6 +91,10 @@ export interface Building {
   readonly reason: string;
   /** Planner priority when it was chosen. */
   readonly priority: number;
+  /** Place in the build queue: unfinished projects claim materials and builders lowest first. */
+  order: number;
+  /** Ordered by the player (never expires while it waits for materials). */
+  readonly byPlayer: boolean;
 }
 
 /** Tile under the centre of a building's footprint. */
@@ -198,6 +203,7 @@ export interface NewBuildingParams {
   tick: number;
   reason: string;
   priority: number;
+  byPlayer?: boolean;
 }
 
 /** Creates a building record. Does not touch the occupancy grid. */
@@ -221,6 +227,8 @@ export function createBuilding(params: NewBuildingParams): Building {
     completedTick: operating ? params.tick : null,
     reason: params.reason,
     priority: params.priority,
+    order: params.id,
+    byPlayer: params.byPlayer ?? false,
   };
 }
 

@@ -108,7 +108,7 @@ describe('visibility map', () => {
 
 describe('fog of war in the simulation', () => {
   it('starts with the founders’ surroundings known and the rest of the realm unexplored', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(11); // viewers take their places on the first ticks
     const h = hall(sim);
     const { width } = sim.state.world;
@@ -122,7 +122,7 @@ describe('fog of war in the simulation', () => {
   });
 
   it('conceals everything about unexplored tiles', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const { world, explored } = sim.state;
     let i = explored.findIndex((v, k) => v === 0 && (world.resourceAmount[k] as number) > 0);
     if (i < 0) i = explored.indexOf(0);
@@ -136,7 +136,7 @@ describe('fog of war in the simulation', () => {
   });
 
   it('remembers explored land out of sight without revealing what happens there now', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY * 2);
     const { world } = sim.state;
     let i = -1;
@@ -156,7 +156,7 @@ describe('fog of war in the simulation', () => {
   });
 
   it('reports changed tiles to renderers as sight moves, rather than the whole map', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const start = sim.tileChangesSince(0).cursor;
     sim.runTicks(20);
     const changes = sim.tileChangesSince(start);
@@ -186,14 +186,14 @@ describe('discoveries', () => {
   }
 
   it('records a feature once enough of it has been seen, shared at once when found near home', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const d = discoverOne(sim, { citizenId: null, name: null, away: false });
     expect(d.shared).toBe(true);
     expect(sim.getDiscoveries().some((v) => v.id === d.id)).toBe(true);
   });
 
   it('keeps a scout’s findings pending until they return, and loses them if they die', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const scout = sim.state.citizens[0];
     if (!scout) throw new Error('no citizen');
     const a = discoverOne(sim, { citizenId: scout.id, name: scout.name, away: true });
@@ -211,7 +211,7 @@ describe('discoveries', () => {
 
   it('gives every feature a distinct, natural name', () => {
     for (const seed of [SEED, 'construction-a', 'advisor-tests']) {
-      const sim = new Simulation({ seed });
+      const sim = new Simulation({ autoBuild: true, seed });
       const names = sim.services.features.components.map((c) => c.name);
       expect(new Set(names).size).toBe(names.length);
       expect(names.filter((n) => /\d/.test(n))).toEqual([]);
@@ -223,7 +223,7 @@ describe('discoveries', () => {
 
 describe('scouting expeditions', () => {
   it('sends scouts with rations to the frontier; they chart new land and come home', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const startExplored = sim.getSnapshot().explored;
     let sawRations = false;
     for (let t = 0; t < DAY * 16; t += 20) {
@@ -238,7 +238,7 @@ describe('scouting expeditions', () => {
   });
 
   it('sends nobody while Exploration has no priority', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     setPolicyNow(sim, 'exploration', 0);
     sim.runTicks(DAY * 8);
     expect(sim.state.exploration.expeditionsSent).toBe(0);
@@ -246,7 +246,7 @@ describe('scouting expeditions', () => {
   });
 
   it('never sends a small settlement’s people out in numbers', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     setPolicyNow(sim, 'exploration', 100);
     let most = 0;
     for (let d = 0; d < 6; d++) {
@@ -259,7 +259,7 @@ describe('scouting expeditions', () => {
   });
 
   it('sets out on no new expeditions in winter', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const winter = 3 * TIME.DAYS_PER_SEASON * DAY;
     sim.runTicks(winter + DAY);
     const starts: number[] = [];
@@ -273,7 +273,7 @@ describe('scouting expeditions', () => {
 
   it('is deterministic', () => {
     const run = () => {
-      const sim = new Simulation({ seed: SEED });
+      const sim = new Simulation({ autoBuild: true, seed: SEED });
       sim.runTicks(DAY * 6);
       return { explored: Array.from(sim.state.explored).join(''), found: sim.state.discoveries.list.map((d) => `${d.name}@${d.tick}`) };
     };
@@ -285,7 +285,7 @@ describe('scouting expeditions', () => {
 
 describe('settlement suitability', () => {
   it('rates explored land only', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const scores = sim.getSuitability();
     const { explored } = sim.state;
     let rated = 0;
@@ -303,7 +303,7 @@ describe('settlement suitability', () => {
   });
 
   it('ignores unexplored resources when judging a site', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const all = new SuitabilityModel(sim.state.world, null);
     const known = new SuitabilityModel(sim.state.world, sim.state.explored);
     // Near the edge of what is known, the full-knowledge model sees more around it.
@@ -323,7 +323,7 @@ describe('settlement suitability', () => {
 
 describe('exploration advice', () => {
   it('the chancellor speaks up when exploration is neglected and most of the land is unknown', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     setPolicyNow(sim, 'exploration', 0);
     sim.runTicks(DAY * 11);
     reviewAdvice(sim.state, sim.services, sim.clock.tick);

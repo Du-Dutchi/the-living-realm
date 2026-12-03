@@ -8,9 +8,19 @@ export function TimeControls() {
   const paused = useGameStore((s) => s.snapshot?.paused ?? false);
   const speed = useGameStore((s) => s.snapshot?.speed ?? 1);
   const overloaded = useGameStore((s) => s.overloaded);
+  const buildOpen = useGameStore((s) => s.buildOpen);
 
   return (
     <div className="time-controls panel" role="toolbar" aria-label="Simulation speed">
+      <button
+        type="button"
+        className={`btn btn--build ${buildOpen ? 'is-active' : ''}`}
+        aria-pressed={buildOpen}
+        onClick={() => useGameStore.getState().setBuildOpen(!buildOpen)}
+        title="Build catalog: order buildings and manage the build queue (B)"
+      >
+        ⚒ Build
+      </button>
       <button
         type="button"
         className={`btn btn--play ${paused ? 'is-paused' : ''}`}

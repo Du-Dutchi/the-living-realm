@@ -22,7 +22,7 @@ function review(sim: Simulation): void {
 
 describe('civilisation chronicle', () => {
   it('opens with the founding, located at the settlement', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const first = sim.getChronicle()[0];
     expect(first?.category).toBe('founding');
     expect(first?.severity).toBe('positive');
@@ -31,7 +31,7 @@ describe('civilisation chronicle', () => {
   });
 
   it('records new buildings (the first of each type as an achievement), with where they stand', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY * 12);
     const built = sim.getChronicle().filter((e) => e.category === 'building' || (e.category === 'achievement' && e.title.startsWith('The first')));
     expect(built.length).toBeGreaterThan(0);
@@ -42,7 +42,7 @@ describe('civilisation chronicle', () => {
   });
 
   it('records seasons once each, in order', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY * 41);
     const seasons = sim.getChronicle().filter((e) => e.category === 'season').map((e) => e.title.split(' ')[0]);
     expect(seasons).toEqual(['Spring', 'Summer', 'Autumn', 'Winter', 'Spring']);
@@ -50,7 +50,7 @@ describe('civilisation chronicle', () => {
   }, 30000); // a 41-day run: near the 5 s default when the suite runs in parallel
 
   it('records a shortage when it starts and when it ends — not every day in between', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY * 2);
     // Empty the stores just before each dawn reading, for several days running.
     for (let d = 0; d < 6; d++) {
@@ -67,7 +67,7 @@ describe('civilisation chronicle', () => {
   });
 
   it('coalesces a day of policy changes into one entry', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(10);
     for (const v of [60, 70, 80, 90]) sim.setPolicy('food_production', v);
     sim.setPolicy('resource_gathering', 30);
@@ -79,7 +79,7 @@ describe('civilisation chronicle', () => {
   });
 
   it('records births and deaths with fitting severity, and population milestones once', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.events.emit('citizenBorn', { id: 999, name: 'Test Child', motherId: -1 });
     sim.events.emit('citizenDied', { id: 998, name: 'Old Tom', cause: 'old age' });
     sim.events.emit('citizenDied', { id: 997, name: 'Poor Will', cause: 'starvation' });
@@ -94,7 +94,7 @@ describe('civilisation chronicle', () => {
   });
 
   it('keeps at most MAX_ENTRIES, dropping the oldest', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     for (let n = 0; n < CHRONICLE.MAX_ENTRIES + 25; n++) chronicle(sim.state, n, { category: 'history', severity: 'info', title: `Entry ${n}` });
     const log = sim.getChronicle();
     expect(log).toHaveLength(CHRONICLE.MAX_ENTRIES);
@@ -106,7 +106,7 @@ describe('civilisation chronicle', () => {
 
 describe('government advisors', () => {
   it('explain why a problem is happening, with figures, and recommend a policy', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY * 5 - 10);
     settlement(sim).stockpile.food = 2;
     sim.runTicks(10); // fresh metrics at the day's end, before foragers refill the stores
@@ -120,7 +120,7 @@ describe('government advisors', () => {
   });
 
   it('warn when housing is approaching its limit, and why it matters', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY + 10);
     review(sim);
     const housing = sim.getAdvice().find((a) => a.id === 'housing');
@@ -130,7 +130,7 @@ describe('government advisors', () => {
   });
 
   it('warn when timber or stone cannot meet construction demand', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY * 2);
     const s = settlement(sim);
     s.stockpile.wood = 0;
@@ -144,7 +144,7 @@ describe('government advisors', () => {
   });
 
   it('suggest more agricultural priority when food is insecure and under-prioritised', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.setPolicy('food_production', 10);
     sim.runTicks(DAY * 2);
     settlement(sim).stockpile.food = 10;
@@ -155,7 +155,7 @@ describe('government advisors', () => {
   });
 
   it('can be dismissed, and stay quiet for SNOOZE_DAYS', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY + 10);
     review(sim);
     const first = sim.getAdvice()[0];
@@ -169,7 +169,7 @@ describe('government advisors', () => {
   });
 
   it('are ordered most severe first and never repeat a concern', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY * 6);
     const advice = sim.getAdvice();
     const order = { critical: 0, warning: 1, info: 2 } as const;
@@ -179,7 +179,7 @@ describe('government advisors', () => {
   });
 
   it('do not flood the player: few raisings over a season, with cooldowns between', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const raised: string[] = [];
     let previous = new Set<string>();
     for (let q = 0; q < 4 * 40; q++) {
@@ -201,7 +201,7 @@ describe('government advisors', () => {
 
 describe('management reports', () => {
   it('explain the status bar figures', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY * 3);
     const r = sim.getStatusReport();
     expect(r.population.total).toBe(sim.state.citizens.length);
@@ -217,7 +217,7 @@ describe('management reports', () => {
   });
 
   it('show the next age with live progress and clearly mark systems not yet in the game', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY * 2);
     const p = sim.getProgressReport();
     expect(p.age.id).toBe('settlement');
@@ -232,7 +232,7 @@ describe('management reports', () => {
   });
 
   it('lists citizens in brief for the population panel', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const list = sim.getCitizenList();
     expect(list).toHaveLength(sim.state.citizens.length);
     expect(list.every((c) => c.household.length > 0 && c.stage === 'adult')).toBe(true);

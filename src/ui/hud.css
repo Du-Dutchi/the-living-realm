@@ -1773,3 +1773,191 @@ span.policy__local {
   opacity: 1;
   color: var(--ink);
 }
+
+/* ── Build catalog, placement hint and building inspector ─────────────────── */
+
+/* Bottom left, beside the dock: clear of the map's centre, the tile details and the minimap. */
+.build-catalog {
+  position: absolute;
+  left: calc(var(--gap) * 2 + var(--dock-w));
+  bottom: calc(44px + 54px);
+  width: min(820px, calc(100vw - var(--dock-w) - 600px));
+  max-height: 34vh;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  pointer-events: auto;
+  z-index: 15;
+}
+
+.build-catalog__head {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.build-catalog__head .btn {
+  margin-left: auto;
+}
+
+/* One row of cards, scrolling sideways, so the map above stays clear. */
+.build-catalog__grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 132px;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+
+.build-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 5px 7px;
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  background: var(--wood-light);
+  border: 2px solid var(--wood-dark);
+  cursor: pointer;
+}
+
+.build-card:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.build-card.is-active {
+  outline: 2px solid #f2c14e;
+  outline-offset: -2px;
+}
+
+.build-card.is-locked {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.build-card__name {
+  font-weight: 700;
+}
+
+.build-card__flag {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 5px;
+  font-size: 10px;
+  color: #1a120a;
+  background: #f2c14e;
+  border-radius: 6px;
+}
+
+.build-card__meta {
+  font-size: 11px;
+}
+
+.build-card__short {
+  color: #c97a5a;
+}
+
+.build-cost {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.build-cost__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.build-queue {
+  overflow-y: auto;
+  min-height: 0;
+  max-height: 96px;
+}
+
+.build-queue__list {
+  margin: 2px 0 0;
+  padding-left: 20px;
+}
+
+.build-queue__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 1px 0;
+}
+
+.build-queue__stage {
+  flex: 1;
+}
+
+.build-queue__actions {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.build-queue__actions .btn {
+  min-width: 24px;
+  height: 22px;
+  padding: 0 4px;
+}
+
+.btn--build {
+  min-width: 72px;
+}
+
+.build-hint {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 560px;
+  padding: 5px 12px;
+  pointer-events: none;
+  z-index: 30;
+  text-align: center;
+}
+
+.build-hint--bad {
+  border-color: #a8433a;
+}
+
+.build-hint__note {
+  display: block;
+  opacity: 0.85;
+}
+
+.build-hint__note--bad {
+  color: #e8907f;
+}
+
+.building-inspector {
+  padding: 8px 10px;
+  font-size: 11px;
+  overflow-y: auto;
+}
+
+.building-inspector p {
+  margin: 4px 0;
+}
+
+.building-inspector__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.btn--danger {
+  color: #fff4e8;
+  background: #8e3a2e;
+}
+
+.hud--observe .build-catalog,
+.hud--observe .build-hint {
+  display: none;
+}

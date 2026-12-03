@@ -51,7 +51,7 @@ describe('codec', () => {
 
 describe('save games', () => {
   const played = (): Simulation => {
-    const sim = new Simulation({ seed: 'save-a', difficulty: 'harsh' });
+    const sim = new Simulation({ autoBuild: true, seed: 'save-a', difficulty: 'harsh' });
     sim.runTicks(DAY * 32 + 57);
     return sim;
   };
@@ -102,8 +102,28 @@ describe('save games', () => {
     expect(loaded.state.hazards.history).toEqual(sim.state.hazards.history);
   }, 180_000);
 
+  it('a format 2 game (before player building) loads with a build queue and the planner advising', () => {
+    const sim = new Simulation({ autoBuild: true, seed: 'save-c', difficulty: 'peaceful' });
+    sim.runTicks(DAY * 6);
+    const exported = sim.exportState();
+    const old = exported.state as { buildings: Array<Record<string, unknown>>; planning: Record<string, unknown> };
+    for (const b of old.buildings) {
+      delete b.order;
+      delete b.byPlayer;
+    }
+    delete old.planning.autoBuild;
+    const loaded = new Simulation({ seed: 'save-c', difficulty: 'peaceful' });
+    loaded.importState(old, exported.tick, exported.rng);
+    expect(loaded.state.planning.autoBuild).toBe(false);
+    expect(loaded.state.buildings.length).toBeGreaterThan(1);
+    for (const b of loaded.state.buildings) expect(b).toMatchObject({ order: b.id, byPlayer: false });
+    const before = loaded.state.buildings.length;
+    loaded.runTicks(DAY * 2);
+    expect(loaded.state.buildings.length).toBeLessThanOrEqual(before);
+  }, 120_000);
+
   it('detect damaged, foreign, newer and mismatched saves without loading anything', () => {
-    const sim = new Simulation({ seed: 'save-b', difficulty: 'peaceful' });
+    const sim = new Simulation({ autoBuild: true, seed: 'save-b', difficulty: 'peaceful' });
     sim.runTicks(DAY * 2);
     const good = roundTrip(createSave(sim, '0.14.0', NOW));
     expect(() => validateSave(good)).not.toThrow();

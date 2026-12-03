@@ -6,8 +6,8 @@ const PAGES: ReadonlyArray<{ title: string; body: readonly string[] }> = [
     title: 'Govern, don’t command',
     body: [
       'You are the realm’s government, not its foreman. Citizens decide for themselves what to do: gather, farm, build, rest, eat, keep warm.',
-      'You never move a person or place a building. Settlement planners build what each settlement needs, and citizens carry every log, stone and sack by hand.',
-      'Your levers are policies, emergency measures, the charters of each new age, and where to found new settlements.',
+      'You never move a person. You decide what to build and where (B opens the build catalog), and citizens carry every log, stone and sack by hand to raise it.',
+      'Your levers are buildings, policies, emergency measures, the charters of each new age, and where to found new settlements.',
     ],
   },
   {
@@ -16,6 +16,14 @@ const PAGES: ReadonlyArray<{ title: string; body: readonly string[] }> = [
       'Drag the map or use W A S D to pan; scroll to zoom; H returns home. The minimap (bottom right) jumps anywhere you have explored.',
       'Click a citizen to follow them and see why they chose what they are doing. Hover a tile for its details.',
       'Space pauses; 1–4 set the speed. The simulation keeps the same pace whatever your frame rate.',
+    ],
+  },
+  {
+    title: 'Building',
+    body: [
+      'Press B (or the Build button) for the build catalog. Pick a building, then click the map: green means it may go there, red says why not. Shift-click places several; right click or Esc stops.',
+      'An ordered building waits until its whole bill of timber and stone is in store, then citizens haul it to the site and build. The build queue decides which project goes first.',
+      'Click any building to manage it: move it up the queue, cancel it (materials come back), or pull down a finished one for half its cost. The council marks what it thinks is needed with a !.',
     ],
   },
   {

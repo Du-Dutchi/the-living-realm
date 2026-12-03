@@ -39,7 +39,7 @@ function storageOf(sim: Simulation) {
 }
 
 describe('founding settlers', () => {
-  const sim = new Simulation({ seed: SEED });
+  const sim = new Simulation({ autoBuild: true, seed: SEED });
   const settlers = sim.state.citizens;
 
   it('creates 12 adults with unique ids and names', () => {
@@ -87,7 +87,7 @@ describe('task board reservations', () => {
   });
 
   it('never posts two tasks on one tile, and only on explored tiles near storage', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY);
     const { board, explored, world } = sim.state;
     // Jobs at a building (scholars at the hall) share its door; field tasks never share a tile.
@@ -106,7 +106,7 @@ describe('task board reservations', () => {
   });
 
   it('keeps reservations consistent: one holder per task, holder is actually working it', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     for (let tick = 0; tick < DAY * 3; tick++) {
       sim.runTicks(1);
       const holders = new Map<number, number>();
@@ -122,7 +122,7 @@ describe('task board reservations', () => {
   });
 
   it('never offers a citizen a task reserved by someone else', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY);
     const [a, b] = sim.state.citizens as [Citizen, Citizen];
     const task = sim.state.board.tasks[0];
@@ -139,7 +139,7 @@ describe('gathering', () => {
   let before: { wood: number; stone: number; timber: number };
 
   beforeAll(() => {
-    sim = new Simulation({ seed: SEED });
+    sim = new Simulation({ autoBuild: true, seed: SEED });
     // Gathering on its own: no game about to lure hunters on one-off chases (wildlife.test.ts covers hunting).
     sim.state.wildlife.animals.length = 0;
     const { world } = sim.state;
@@ -197,7 +197,7 @@ describe('gathering', () => {
 
 describe('survival behaviour', () => {
   it('drops work to eat when hunger becomes critical, and recovers', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(60);
     const c = sim.state.citizens.find((x) => x.action.kind === 'work');
     if (!c) throw new Error('no worker found');
@@ -217,7 +217,7 @@ describe('survival behaviour', () => {
   });
 
   it('rests when exhausted, even with work available', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(60);
     const c = sim.state.citizens[0] as Citizen;
     c.energy = NEEDS.CRITICAL_ENERGY - 5;
@@ -233,7 +233,7 @@ describe('survival behaviour', () => {
   });
 
   it('forages wild food directly when storage is empty', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const settlement = sim.state.settlements[0];
     if (!settlement) throw new Error('no settlement');
     settlement.stockpile.food = 0;
@@ -246,7 +246,7 @@ describe('survival behaviour', () => {
   });
 
   it('policy cannot suppress survival: eating still wins with every policy at zero', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     for (const id of POLICY_IDS) setPolicyNow(sim, id, 0);
     const c = sim.state.citizens[0] as Citizen;
     c.hunger = 90;
@@ -255,7 +255,7 @@ describe('survival behaviour', () => {
   });
 
   it('starves to death without food, releasing its task and announcing the death', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const deaths: string[] = [];
     sim.events.on('citizenDied', (e) => deaths.push(e.cause));
     const c = sim.state.citizens[0] as Citizen;
@@ -270,7 +270,7 @@ describe('survival behaviour', () => {
 
 describe('policy and stability', () => {
   it('a policy at zero means its labour is never worked', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     setPolicyNow(sim, 'resource_gathering', 0);
     sim.runTicks(DAY * 3);
     expect(sim.state.settlements[0]?.stockpile.wood).toBe(0);
@@ -280,7 +280,7 @@ describe('policy and stability', () => {
 
   it('emphasising a policy shifts labour towards it', () => {
     const run = (food: number, resources: number) => {
-      const sim = new Simulation({ seed: SEED });
+      const sim = new Simulation({ autoBuild: true, seed: SEED });
       setPolicyNow(sim, 'food_production', food);
       setPolicyNow(sim, 'resource_gathering', resources);
       sim.runTicks(DAY * 3);
@@ -294,7 +294,7 @@ describe('policy and stability', () => {
   });
 
   it('citizens commit to activities instead of flip-flopping', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY * 4);
     const switches = sim.state.citizens.map((c) => c.stats.switches);
     const mean = switches.reduce((a, b) => a + b, 0) / switches.length;
@@ -303,7 +303,7 @@ describe('policy and stability', () => {
   });
 
   it('every citizen ends up with a reasoned decision on record', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(DAY);
     for (const c of sim.state.citizens) {
       expect(c.lastDecision).not.toBeNull();
@@ -316,7 +316,7 @@ describe('policy and stability', () => {
 
 describe('world harvesting', () => {
   it('clears a forest tile to grassland when its last timber is taken', () => {
-    const sim = new Simulation({ seed: SEED });
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
     const { world } = sim.state;
     const i = world.resource.findIndex((r) => r === ResourceType.Timber);
     const revision = sim.state.mapRevision;

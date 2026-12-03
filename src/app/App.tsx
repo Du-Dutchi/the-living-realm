@@ -1,5 +1,7 @@
 import { PhaserGame } from '../game/PhaserGame';
 import { CitizenInspector } from '../ui/components/CitizenInspector';
+import { BuildCatalog, PlacementHint } from '../ui/components/BuildCatalog';
+import { BuildingInspector } from '../ui/components/BuildingInspector';
 import { Minimap } from '../ui/components/Minimap';
 import { StatusFooter } from '../ui/components/StatusFooter';
 import { TileInspector } from '../ui/components/TileInspector';
@@ -24,7 +26,8 @@ import { useSettingsStore } from '../state/settingsStore';
  *   top     status bar
  *   left    dock of management panels + the open panel's drawer
  *   right   the advisors' council, with the citizen inspector below it
- *   bottom  tile details and minimap (right), time controls (centre), hints
+ *   bottom  tile details and minimap (right), time controls (centre) with the
+ *           build catalog above them, hints
  */
 export function App({ session }: { session: GameSession }) {
   useKeyboardShortcuts(session);
@@ -51,11 +54,14 @@ export function App({ session }: { session: GameSession }) {
           <div className="right-column">
             <Council />
             <CitizenInspector />
+            <BuildingInspector />
           </div>
           <div className="bottom-right">
             <TileInspector />
             <Minimap />
           </div>
+          <BuildCatalog />
+          <PlacementHint />
           <ExpansionDialog />
           <TechTree />
           <TimeControls />

@@ -5,8 +5,8 @@ import { useGameStore, viewedSettlement } from '../../state/gameStore';
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 
 /**
- * Settlement development (observation only — the player never places
- * buildings): what the planner thinks the settlement needs and why, the
+ * Settlement development: what the council thinks the settlement needs and
+ * why (the player orders buildings from the build catalog, B), the
  * projects under way and how far along they are, the buildings in use, and
  * capacities.
  */
@@ -20,10 +20,10 @@ export function DevelopmentView() {
     <div className="development">
       <div className="gov-section">
         <div className="gov-section__title">
-          Needs <span className="dev-dim">(planner, ranked by urgency × policy)</span>
+          Needs <span className="dev-dim">(the council's advice, ranked by urgency × policy · order from the build catalog, B)</span>
         </div>
         {r.needs.length === 0 ? (
-          <p className="dev-dim dev-empty">No pressing needs. The planner reassesses every half day.</p>
+          <p className="dev-dim dev-empty">No pressing needs. The council reassesses every half day.</p>
         ) : (
           <ul className="dev-needs">
             {r.needs.map((n) => (
@@ -44,7 +44,7 @@ export function DevelopmentView() {
 
       <div className="gov-section">
         <div className="gov-section__title">
-          Projects ({r.projects.filter((p) => p.kind === 'build').length}/{r.projectLimit} allowed)
+          Projects ({r.projects.filter((p) => p.kind === 'build').length})
         </div>
         {r.projects.length === 0 ? (
           <p className="dev-dim dev-empty">Nothing under construction.</p>
@@ -116,7 +116,7 @@ export function DevelopmentView() {
 
       {r.log.length > 0 && (
         <div className="gov-section">
-          <div className="gov-section__title">Planner log</div>
+          <div className="gov-section__title">Building log</div>
           <ul className="dev-log">
             {r.log.map((l, i) => (
               <li key={`${l.tick}-${i}`}>

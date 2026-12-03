@@ -9,7 +9,7 @@ import { addSettlers } from '../engine/scenarios';
 const SIZE = 800;
 
 it(`profile ${SIZE} citizens`, async () => {
-  const sim = new Simulation({ seed: 'perf-a', difficulty: 'peaceful' });
+  const sim = new Simulation({ autoBuild: true, seed: 'perf-a', difficulty: 'peaceful' });
   sim.runTicks(200);
   const s = sim.state.settlements[0];
   addSettlers(sim.state, s.id, SIZE - sim.state.citizens.length, sim.state.seed, sim.clock.tick);

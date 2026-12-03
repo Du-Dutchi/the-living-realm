@@ -14,7 +14,7 @@ describe('save and load cost', () => {
     ['day 10, 400 people', 10, 388],
   ] as const) {
     it(label, () => {
-      const sim = new Simulation({ seed: 'perf-save', difficulty: 'standard' });
+      const sim = new Simulation({ autoBuild: true, seed: 'perf-save', difficulty: 'standard' });
       sim.runTicks(DAY);
       const s = sim.state.settlements[0];
       if (s && extra > 0) addSettlers(sim.state, s.id, extra, sim.state.seed, sim.clock.tick);

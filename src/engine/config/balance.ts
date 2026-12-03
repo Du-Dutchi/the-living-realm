@@ -281,6 +281,14 @@ export const PATHFINDING = {
  * Settlement planning (the autonomous development AI). Building definitions
  * themselves live in config/buildings.ts.
  */
+/** The player's build orders (planning/placement.ts). */
+export const PLACEMENT = {
+  /** Tiles from a settlement's hall within which the player may place its buildings. */
+  RADIUS: 30,
+  /** Share of a finished building's cost recovered when it is pulled down. */
+  DEMOLISH_REFUND: 0.5,
+} as const;
+
 export const PLANNING = {
   /** How often the planner reassesses development needs. */
   INTERVAL_TICKS: 100,

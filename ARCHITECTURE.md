@@ -51,7 +51,7 @@
 | `settlements/` | ✅ basic | Settlement record + name generation; pooled stockpile, ledger, deposit/take/return helpers |
 | `resources/` | ✅ | Resource types and placement data; goods (food, wood, stone, tools) |
 | `buildings/` | ✅ | Placed buildings, life-cycle stages, construction/repair state, occupancy, door finding, capacities. Catalogue in `config/buildings.ts` |
-| `planning/` | ✅ | Settlement planner: needs (`needs.ts`), site scoring (`sites.ts`), `SettlementPlannerSystem`, development report |
+| `planning/` | ✅ | Player build orders (`placement.ts`: placement checks, order, cancel, demolish, build queue, catalog), settlement planner (needs `needs.ts`, site scoring `sites.ts`, `SettlementPlannerSystem`: advice, or placement with `autoBuild`), development report |
 | `construction/` | ✅ | `ConstructionSystem`: reservation, haul/build jobs, completion, decay and repairs |
 | `infrastructure/` | ✅ footpaths | Traffic, footpath formation/fading, road levels (upgrade API for later), `FootpathSystem` |
 | `citizens/` | ✅ | Citizen entity, settler generation, `NeedsSystem`, `CitizenActionSystem` (movement, work, carry, deposit, eat, rest, explore, idle), `CitizenView` |
@@ -185,13 +185,15 @@ Tick order in Phase 4 was `PolicySystem → NeedsSystem → TaskPlannerSystem �
 
 `PolicySystem → NeedsSystem → SettlementPlannerSystem → ConstructionSystem → ProductionSystem → TaskPlannerSystem → CitizenAISystem → CitizenActionSystem → FootpathSystem → ImmigrationSystem → LedgerSystem`
 
+- **Player orders** (`planning/placement.ts`, called between ticks through `Simulation.orderBuilding` and friends): `checkPlacement` applies the planner's hard site rules with a reason for every refusal (the player may exceed the planner's four-farm group limit), then `orderBuilding` records a `planned` building with `byPlayer: true` at the end of its settlement's build queue. `cancelProject` returns delivered materials, `demolishBuilding` returns `PLACEMENT.DEMOLISH_REFUND` of the cost; both free the footprint (`invalidateTiles`), drop open jobs and rehouse residents. Taken jobs end themselves when their citizen finds the building gone. `moveProject` swaps `Building.order`.
 - **SettlementPlannerSystem** (every 100 ticks):
   1. `assessNeeds` produces raw needs.
   2. `prioritise` sets priority = urgency × effective policy weight.
-  3. If there are fewer active projects than `projectLimit(construction weight)`, it plans the best need on `chooseSite`'s top site, as a `planned` building with no footprint yet.
-  4. It records every need, with its blocker, in `state.planning`.
-- **ConstructionSystem** (every 10 ticks, oldest project first):
-  - `planned`: reserve the site (stamp the footprint, find the door, reserve the full bill) only when every material is free. Otherwise wait. Drop the plan after 8 days or if the site became unusable.
+  3. Advice (the game, `planning.autoBuild` false): note blockers (unobtainable materials; one site search for the top need) and place nothing.
+  4. Auto-build (tests and soaks): if there are fewer active projects than `projectLimit(construction weight)`, it plans the best need on `chooseSite`'s top site, as a `planned` building with no footprint yet.
+  5. It records every need, with its blocker, in `state.planning` (the catalog and advisors read it).
+- **ConstructionSystem** (every 10 ticks, in build-queue order: `Building.order`, then id):
+  - `planned`: reserve the site (stamp the footprint, find the door, reserve the full bill) only when every material is free. Otherwise wait. Drop a planner's plan after 8 days; any plan is dropped if the site became unusable. The player's orders never expire.
   - `supplying`: top up any lost reservation and keep haul jobs open, one per load and at most 3 per site.
   - `constructing`: once everything is delivered, keep build jobs open, one per builder slot.
   - `complete`: apply effects (`assignHousing`, `buildingCompleted` event) and start operating.
@@ -442,7 +444,7 @@ Saving over a slot keeps the previous version; `loadGame` falls back to it when 
 18. **Relative, not absolute, policy.** Sliders are normalised so they express emphasis, not headcounts. The multiplier scale (even split = 1) keeps the AI's absolute score ranges, and therefore the balance against needs and idling, stable as policies are added across ages.
 19. **Unavailable policies are excluded from normalisation** rather than silently absorbing share, so the player's real levers always sum to 100 %.
 20. **Projection reuses the live scoring function** instead of a separate model, so the panel's forecast and real behaviour can't disagree.
-21. **The planner proposes; the construction system disposes.** Planning stores intent only (no footprint, no goods). Commitment happens all at once when the materials exist, so a plan never blocks land or hoards stock it can't use.
+21. **Orders propose; the construction system disposes** (player orders and the planner's alike). Planning stores intent only (no footprint, no goods). Commitment happens all at once when the materials exist, so a plan never blocks land or hoards stock it can't use.
 22. **Pooled storage with physical drop-off points.** Goods are carried to and from real buildings, but count against one settlement stockpile. That gives physical hauling and capacity now, without the inventory-routing problem; per-building inventories come with logistics.
 23. **Needs count projects in progress**, so the planner reacts to shortages exactly once. A hard project limit from policy and one plan per pass stop runaway building.
 24. **Footpaths are an emergent cost layer, not a construction**, so they need no planner. Road levels above footpath are reserved for the Infrastructure system, and the decay logic never touches them.
@@ -467,7 +469,7 @@ Saving over a slot keeps the previous version; `loadGame` falls back to it when 
 - Illness doesn't spread between people; there's no diet variety.
 - Households keep a larder abstractly (food is drawn from the pooled stock at home).
 - Storage is pooled: goods are dropped at the nearest store, but there's no carting between stores, and a workshop draws inputs from the pool without fetching them.
-- The planner never demolishes or relocates. A dropped plan is retried only when the need comes back.
+- Demolition is instant (no labour) and refunds a fixed share; nothing is relocated. In auto-build, a dropped plan is retried only when the need comes back.
 - Farm work is a generic shift; there are no planting/harvest cycles or crop types.
 - Expeditions reach about 80 tiles from home; the realm beyond needs new settlements. Danger only steers route choice; nothing on an expedition can hurt a scout yet (no wildlife or bandits).
 - Merchants and settlers don't exist yet, so only citizens, scouts and buildings reveal land.
