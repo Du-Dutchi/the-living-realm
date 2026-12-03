@@ -4,6 +4,16 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Graphics overhaul — Phase 09: Interface refinement (tag `graphics-p09`)
+- **Interface size:** 85%, 100%, 115% or 130%, in the sound and effects pop-over. The whole HUD scales and the map does not. Tooltips stay aligned at every size.
+- **Observation mode (U):** the interface steps aside so you can watch the realm. Only the dimmed time controls and a small badge remain; U or Esc brings the interface back. Time and camera keys keep working.
+- **Polish:**
+  - timber panels with a thin bronze inlay and a soft shadow;
+  - titles in a book face;
+  - larger tooltips with a bronze rule;
+  - a gold focus ring for keyboard users.
+- **Unchanged:** the layout, controls and icons, the simulation and saves.
+
 ### Graphics overhaul — Phase 08: Lighting and atmosphere (tag `graphics-p08`)
 - **Nights in the dimetric view:** windows glow, chimneys smoke and the hall's campfire burns before its door. Each glow sits on a window the building art actually painted (anchors are recorded as each building is painted), whatever the building's variant, age or construction stage.
 - **Weather and seasonal particles** (rain, snow, leaves, petals) are scaled to the dimetric world.

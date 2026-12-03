@@ -15,6 +15,9 @@ import { useAutosave } from './useAutosave';
 import { GameMenu } from '../ui/menu/GameMenu';
 import { DebugOverlay } from '../ui/menu/DebugOverlay';
 import { Notice } from '../ui/menu/Notice';
+import { useEffect } from 'react';
+import { useGameStore } from '../state/gameStore';
+import { useSettingsStore } from '../state/settingsStore';
 
 /**
  * Screen layout (the world map stays the backdrop and main focus):
@@ -26,12 +29,22 @@ import { Notice } from '../ui/menu/Notice';
 export function App({ session }: { session: GameSession }) {
   useKeyboardShortcuts(session);
   useAutosave(session);
+  const uiScale = useSettingsStore((s) => s.uiScale);
+  const observing = useGameStore((s) => s.observing);
+  useEffect(() => {
+    document.documentElement.style.setProperty('--ui-scale', String(uiScale));
+  }, [uiScale]);
 
   return (
     <GameSessionContext.Provider value={session}>
       <div className="app">
         <PhaserGame simulation={session.simulation} cameraBridge={session.camera} />
-        <div className="hud">
+        <div className={observing ? 'hud hud--observe' : 'hud'}>
+          {observing && (
+            <button type="button" className="observe-badge panel" onClick={() => useGameStore.getState().setObserving(false)} title="Show the interface again (U or Esc)">
+              Observing · U to return
+            </button>
+          )}
           <StatusBar />
           <Dock />
           <PanelDrawer />

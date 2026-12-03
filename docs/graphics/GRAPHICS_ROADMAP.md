@@ -12,7 +12,7 @@ The source plan is in this folder (`01-…` to `10-…`). Each phase ends with t
 | 06 | Citizen graphics | ✅ done (`graphics-p06`) | Animation matches the task; no sliding or wrong facing; occlusion works; performance measured |
 | 07 | Environmental detail | ✅ done (`graphics-p07`) | Varied forests and farms; depletion visible; decorations do not affect the simulation; culling |
 | 08 | Lighting and atmosphere | ✅ done (`graphics-p08`) | Clear day, readable night; the fog hides activity; performance measured |
-| 09 | Interface refinement | planned | All controls work; UI scaling; keyboard shortcuts; several desktop sizes |
+| 09 | Interface refinement | ✅ done (`graphics-p09`) | All controls work; UI scaling; keyboard shortcuts; several desktop sizes |
 
 Phase reports are in `reports/`, screenshots in `screenshots/`.
 

@@ -21,7 +21,8 @@ const PANEL_KEYS: Readonly<Record<string, PanelId>> = {
  * Global hotkeys: Space pause, 1–4 speed, H / Home return to the settlement,
  * Esc close the open panel (then the inspector), F centre on the observed citizen, V the settlement suitability overlay, and panel keys:
  * [ / ] previous / next settlement, N plan a new settlement,
- * G government, O settlement, L settlements, P population, R resources, E economy, T technology, Z hazards, M map, C chronicle.
+ * G government, O settlement, L settlements, P population, R resources, E economy, T technology, Z hazards, M map, C chronicle,
+ * U observation mode (the interface steps aside; U or Esc brings it back).
  */
 export function useKeyboardShortcuts(session: GameSession): void {
   useEffect(() => {
@@ -40,6 +41,13 @@ export function useKeyboardShortcuts(session: GameSession): void {
         if (e.code === 'Escape') ui.setGameMenu(false);
         return;
       }
+
+      if (e.code === 'KeyU' || (e.code === 'Escape' && ui.observing)) {
+        ui.setObserving(!ui.observing);
+        return;
+      }
+      // While observing, panel keys stay quiet (the panels are hidden); time and camera keys still work.
+      if (ui.observing && (PANEL_KEYS[e.code] || e.code === 'KeyN' || e.code === 'KeyV' || e.code === 'KeyX')) return;
 
       if (e.code === 'Space') {
         e.preventDefault();

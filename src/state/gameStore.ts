@@ -59,6 +59,9 @@ export interface GameStore {
   debugOpen: boolean;
   setGameMenu: (open: boolean) => void;
   toggleDebug: () => void;
+  /** Observation mode (U): the interface steps aside so the realm can be watched. */
+  observing: boolean;
+  setObserving: (on: boolean) => void;
   /** Back to a fresh state for a new or loaded game. */
   resetForNewGame: () => void;
 }
@@ -77,6 +80,7 @@ const FRESH = {
   designating: false,
   proposal: null,
   gameMenuOpen: false,
+  observing: false,
 } as const;
 
 export const useGameStore = create<GameStore>()((set) => ({
@@ -84,6 +88,8 @@ export const useGameStore = create<GameStore>()((set) => ({
   debugOpen: false,
   setGameMenu: (gameMenuOpen) => set({ gameMenuOpen }),
   toggleDebug: () => set((s) => ({ debugOpen: !s.debugOpen })),
+  observing: false,
+  setObserving: (observing) => set({ observing }),
   resetForNewGame: () => set({ ...FRESH }),
   snapshot: null,
   overloaded: false,

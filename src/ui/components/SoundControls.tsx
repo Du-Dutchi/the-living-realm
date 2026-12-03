@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { audio } from '../../audio/AudioEngine';
-import { useSettingsStore } from '../../state/settingsStore';
+import { UI_SCALES, useSettingsStore } from '../../state/settingsStore';
 
 /**
  * Starts sound on the first click or key press (browsers block audio until
@@ -66,6 +66,16 @@ export function SoundControls() {
           </label>
           <label className="sound__check">
             <input type="checkbox" checked={s.muted} onChange={(e) => s.setMuted(e.target.checked)} /> Mute all
+          </label>
+          <label className="sound__check">
+            Interface size{' '}
+            <select value={s.uiScale} onChange={(e) => s.setUiScale(Number(e.target.value))} aria-label="Interface size">
+              {UI_SCALES.map((v) => (
+                <option key={v} value={v}>
+                  {Math.round(v * 100)}%
+                </option>
+              ))}
+            </select>
           </label>
           <label className="sound__check">
             Visual quality{' '}

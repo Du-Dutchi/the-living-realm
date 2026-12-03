@@ -1679,3 +1679,97 @@ span.policy__local {
   align-items: center;
   gap: 6px;
 }
+
+/* ── Interface refinement (graphics Phase 09) ────────────────────────────── */
+
+:root {
+  --ui-scale: 1;
+  --bronze: #b08a4a;
+  --bronze-dark: #6a4e26;
+  --font-title: 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif;
+}
+
+/* Interface size: the whole HUD zooms; the map underneath does not. */
+.hud {
+  zoom: var(--ui-scale);
+}
+
+/* Timber panels with a thin bronze inlay and a soft drop to lift them off the map. */
+.panel {
+  background:
+    linear-gradient(180deg, rgba(255, 230, 180, 0.05), rgba(0, 0, 0, 0.08)),
+    var(--wood);
+  box-shadow:
+    inset 0 0 0 1px var(--bronze-dark),
+    inset 0 0 0 2px var(--wood-light),
+    inset 0 1px 0 3px rgba(255, 220, 160, 0.06),
+    0 3px 0 rgba(0, 0, 0, 0.45),
+    0 6px 14px rgba(0, 0, 0, 0.25);
+}
+
+/* Titles in a book face; figures and body text stay in the monospace. */
+.drawer__title,
+.council__title,
+.status-bar__name,
+.tooltip__title {
+  font-family: var(--font-title);
+  letter-spacing: 0.03em;
+}
+
+.drawer__title {
+  font-size: 16px;
+}
+
+.status-bar__name {
+  font-size: 16px;
+}
+
+/* Tooltips read as a note on parchment-edged wood: bronze top rule, a little more air. */
+.tooltip {
+  font-size: 12px;
+  border-top: 2px solid var(--bronze);
+  box-shadow:
+    inset 0 0 0 1px var(--bronze-dark),
+    0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+/* Clear keyboard focus everywhere in the HUD. */
+.hud button:focus-visible,
+.hud select:focus-visible,
+.hud input:focus-visible,
+.hud [tabindex]:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 1px;
+}
+
+/* Observation mode (U): the interface steps aside; only the clock stays. */
+.hud--observe > :not(.time-controls):not(.observe-badge):not(.game-notice):not(.game-menu-backdrop) {
+  display: none;
+}
+
+.hud--observe .time-controls {
+  opacity: 0.55;
+  transition: opacity 0.2s;
+}
+
+.hud--observe .time-controls:hover {
+  opacity: 1;
+}
+
+.observe-badge {
+  position: absolute;
+  top: var(--gap);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 11px;
+  color: var(--ink-dim);
+  cursor: pointer;
+  opacity: 0.75;
+}
+
+.observe-badge:hover {
+  opacity: 1;
+  color: var(--ink);
+}
