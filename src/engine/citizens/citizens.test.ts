@@ -60,7 +60,7 @@ describe('founding settlers', () => {
         expect(v).toBeGreaterThanOrEqual(0);
         expect(v).toBeLessThanOrEqual(100);
       }
-      expect(Object.keys(c.skills).sort()).toEqual(['building', 'crafting', 'farming', 'foraging', 'mining', 'scouting', 'woodcutting']);
+      expect(Object.keys(c.skills).sort()).toEqual(['building', 'crafting', 'farming', 'foraging', 'learning', 'mining', 'scouting', 'woodcutting']);
       expect(c.homeId).toBe(hall?.id);
       expect(c.inventory).toEqual({ good: null, amount: 0, capacity: SETTLERS.CARRY_CAPACITY, forBuilding: null });
       expect(c.occupation).toBe('settler');
@@ -90,11 +90,12 @@ describe('task board reservations', () => {
     const sim = new Simulation({ seed: SEED });
     sim.runTicks(DAY);
     const { board, explored, world } = sim.state;
-    const tiles = board.tasks.map((t) => t.tileIndex);
+    // Jobs at a building (scholars at the hall) share its door; field tasks never share a tile.
+    const tiles = board.tasks.filter((t) => t.kind !== 'operate').map((t) => t.tileIndex);
     expect(new Set(tiles).size).toBe(tiles.length);
     const storage = storageOf(sim);
     // Gathering only (scout tasks deliberately point at the unexplored frontier).
-    for (const t of board.tasks.filter((x) => x.kind !== 'scout')) {
+    for (const t of board.tasks.filter((x) => x.kind !== 'scout' && x.kind !== 'operate')) {
       expect(explored[t.tileIndex]).toBe(1);
       expect(Math.hypot(t.x - storage.x, t.y - storage.y)).toBeLessThanOrEqual(TASKS.WORK_RADIUS);
       expect(world.resourceAmount[t.tileIndex]).toBeGreaterThan(0);

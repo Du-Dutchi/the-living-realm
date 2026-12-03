@@ -4,6 +4,28 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.11.0] — 2026-12-03 — Phase 11: Historical ages and technology
+
+### Added
+- **Five historical ages:** Settlement, Agricultural, Commercial, Kingdom and Imperial, each with a focus, a list of what it opens, and configurable requirements: population, days of food, daily output, stability, knowledge, technologies of the current age, road tiles of a given grade and settlements.
+- **Proclamation with a charter.** When every requirement is met the Chancellor says so; the player proclaims the age from the Technology panel and chooses one of two exclusive charters (Open fields or Craft villages; Free markets or Guild charters; Crown administration or Chartered towns; Imperial bureaucracy or Patronage of learning). The choice is permanent and recorded in the chronicle.
+- **Knowledge and research.** Scholars study at the communal hall and in the new **Scriptorium**; every day's production adds a little knowledge. Research runs one technology at a time, chosen by the council's priorities (each field follows a policy), with no direct picking. Completed technologies are recorded in the chronicle (new *Knowledge* category).
+- **Research policy** (labour category `research`), in every preset.
+- **35 technologies.** Their effects are summed into modifiers for yields, crafting, knowledge, building speed, spoilage, fuel, skills, happiness, tax tolerance, tolls, merchants, road costs, expedition range and settlements governed.
+- **Planned technologies:** hunting, livestock, mills, fortifications, castles, professional guards, hospitals, schools, universities, cultural institutions and diplomacy are shown with the reason they are planned, and cannot be researched.
+- **Technology panel** rewritten: current age and charters, knowledge rate, research progress and estimate, research priorities by field, next-age requirements with progress bars, the Proclaim button with charter choice, and the five ages with what each opens (known, to come, planned).
+- **Technology tree:** a full-screen view with one band per age, prerequisite lines, colour by state, progress bars and a details pane (benefit, prerequisites, age, why locked or planned).
+- Chancellor advice: *ready to proclaim* and *only learning stands in the way*.
+- `SimulationOptions.age` starts a game (or test) in a later age, with the earlier ages' technologies known.
+- Scholar occupation, `learning` skill, *Studying* activity and icon; Scriptorium sprite.
+
+### Changed
+- Granaries need Raised granaries; workshops and the Industry policy need Improved tools; markets, merchants and the Trade policy need Markets and merchants; coin, taxes and paid road works need Currency; bridges need Bridge building; improved and paved roads need Improved roads and Advanced engineering.
+- The number of settlements the realm can govern is capped by age and technology (a new founding requirement), and the expedition route limit grows with Settlement charters.
+- Tax rate is 0 until Currency is known; the gold chip shows "—" until then.
+- Policy requirements: Trade needs the Commercial Age, Industry the Agricultural Age, Defence the Kingdom Age (Defence stays planned).
+- Status report `age` uses the new ages; the old fixed progress section is gone.
+
 ## [0.10.0] — 2026-12-03 — Phase 10: A connected regional economy
 
 ### Added

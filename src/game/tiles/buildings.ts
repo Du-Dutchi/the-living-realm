@@ -209,6 +209,38 @@ function paintMarket(ctx: Ctx, w: number): void {
   px(ctx, '#2a1a0e', w - 7, 27, 2, 2);
 }
 
+/** Scriptorium: a small stone hall with a slate roof, tall windows and a lectern by the door. */
+function paintScriptorium(ctx: Ctx): void {
+  px(ctx, '#8f7a50', 2, 25, 28, 6);
+  px(ctx, SHADOW, 5, 12, 23, 17);
+  // Stone walls, coursed.
+  px(ctx, '#9a948a', 4, 12, 22, 15);
+  for (let row = 0; row < 5; row++) {
+    px(ctx, '#7c766c', 4, 14 + row * 3, 22, 1);
+    for (let k = 0; k < 4; k++) px(ctx, '#7c766c', 5 + ((k * 6 + row * 3) % 20), 12 + row * 3, 1, 2);
+  }
+  // Slate roof.
+  for (let row = 0; row < 9; row++) {
+    const inset = Math.max(0, 8 - row);
+    px(ctx, row % 2 === 0 ? '#4a5260' : '#5c6574', 2 + inset, 3 + row, 26 - inset * 2, 1);
+  }
+  px(ctx, '#3a404c', 14, 1, 2, 3); // ridge cross
+  px(ctx, '#3a404c', 13, 2, 4, 1);
+  // Tall arched windows, lit.
+  for (const x of [7, 19]) {
+    px(ctx, '#2a2420', x, 15, 3, 7);
+    px(ctx, '#e8c860', x + 1, 16, 1, 5);
+  }
+  // Door.
+  px(ctx, '#3a2412', 13, 19, 4, 8);
+  px(ctx, '#5a3a22', 14, 20, 2, 7);
+  // Lectern with an open book.
+  px(ctx, '#6a4426', 27, 22, 1, 6);
+  px(ctx, '#6a4426', 25, 21, 5, 1);
+  px(ctx, '#efe4c8', 25, 20, 5, 1);
+  px(ctx, '#3a2a1a', 27, 20, 1, 1);
+}
+
 /** Paints the finished building for a type, sized to its footprint. */
 export function createBuildingCanvas(type: BuildingType): HTMLCanvasElement {
   const def = BUILDING_DEFS[type];
@@ -250,6 +282,9 @@ export function createBuildingCanvas(type: BuildingType): HTMLCanvasElement {
       break;
     case BuildingType.Market:
       paintMarket(ctx, w);
+      break;
+    case BuildingType.Scriptorium:
+      paintScriptorium(ctx);
       break;
   }
   return canvas;

@@ -20,6 +20,7 @@ import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { ResourceType } from '../resources';
 import { availableGood } from '../economy';
 import { consumeGoods, type Settlement } from '../settlements';
+import { modifiers } from '../progress';
 
 const SEASON_COUNT = 4;
 
@@ -89,7 +90,7 @@ export function foodSpoilage(state: SimulationState, settlement: Settlement, tic
   const stock = settlement.stockpile.food;
   if (stock <= 0) return 0;
   const protectedFood = Math.min(stock, granaryCapacity(state, settlement.id)) * FOOD.GRANARY_PROTECTION;
-  return (stock - protectedFood) * bySeason(FOOD.SPOILAGE_PER_DAY, tick);
+  return (stock - protectedFood) * bySeason(FOOD.SPOILAGE_PER_DAY, tick) * Math.max(0, 1 + modifiers(state).spoilage);
 }
 
 /** Homes (houses or the hall) with at least one resident. */
@@ -101,7 +102,7 @@ export function occupiedDwellings(state: SimulationState, settlementId: number):
 
 /** Firewood the settlement burns per day in this season. */
 export function dailyFuelNeed(state: SimulationState, settlementId: number, tick: number): number {
-  return occupiedDwellings(state, settlementId) * bySeason(FUEL.PER_HOME_PER_DAY, tick);
+  return occupiedDwellings(state, settlementId) * bySeason(FUEL.PER_HOME_PER_DAY, tick) * Math.max(0.2, 1 + modifiers(state).fuelUse);
 }
 
 export class ClimateSystem implements SimSystem {

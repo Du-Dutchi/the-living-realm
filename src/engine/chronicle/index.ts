@@ -39,6 +39,7 @@ export type ChronicleCategory =
   | 'expedition'
   | 'expansion'
   | 'trade'
+  | 'knowledge'
   | 'history';
 
 export interface ChronicleEntry {

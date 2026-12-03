@@ -101,6 +101,7 @@ describe('priority normalisation', () => {
         PolicyId.Industry,
         PolicyId.Infrastructure,
         PolicyId.Exploration,
+        PolicyId.Research,
         PolicyId.Taxation,
       ].sort(),
     );
@@ -118,6 +119,7 @@ describe('policy registry', () => {
       'defence',
       'infrastructure',
       'exploration',
+      'research',
       'taxation',
     ]);
     for (const d of POLICY_DEFS) {
@@ -142,8 +144,8 @@ describe('policy registry', () => {
     const futureFeatures = new Set([...IMPLEMENTED_FEATURES, Feature.Military]);
     const values = { ...createPolicyState().values };
     const shares = policyShares(values, futureFeatures);
-    // Eight labour policies at 50 each (Taxation is a rate and takes no share).
-    expect(shares.defence).toBeCloseTo(1 / 8);
+    // Nine labour policies at 50 each (Taxation is a rate and takes no share).
+    expect(shares.defence).toBeCloseTo(1 / 9);
     expect(targetMultipliers(values, futureFeatures).defence).toBeCloseTo(1);
   });
 
@@ -186,7 +188,7 @@ describe('presets', () => {
     applyPreset(state, 'survival');
     expect(state.presetId).toBe('survival');
     const shares = policyShares(state.values);
-    expect(shares.food_production).toBeGreaterThan(0.45);
+    expect(shares.food_production).toBeGreaterThan(0.4);
     for (const id of POLICY_IDS) if (id !== 'food_production') expect(shares[id]).toBeLessThan(shares.food_production);
     setPolicyValue(state, 'food_production', 10);
     expect(state.presetId).toBeNull();

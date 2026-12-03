@@ -22,6 +22,7 @@ export const BuildingType = {
   Granary: 'granary',
   Workshop: 'workshop',
   Market: 'market',
+  Scriptorium: 'scriptorium',
 } as const;
 export type BuildingType = (typeof BuildingType)[keyof typeof BuildingType];
 export const ALL_BUILDING_TYPES = Object.values(BuildingType) as readonly BuildingType[];
@@ -39,7 +40,9 @@ export type Production =
       readonly output: 'tools';
       readonly amount: number;
       readonly workTicks: number;
-    };
+    }
+  /** Scholars study here: each shift of `workTicks` adds `knowledge` to the realm's research. */
+  | { readonly kind: 'study'; readonly scholars: number; readonly knowledge: number; readonly workTicks: number };
 
 export interface TerrainRequirement {
   /** Every footprint tile must be one of these. */
@@ -116,7 +119,8 @@ export const BUILDING_DEFS: Readonly<Record<BuildingType, BuildingDef>> = {
     storage: { food: 200, wood: 150, stone: 150, tools: 40, firewood: 100 },
     housing: 12,
     water: 0,
-    production: null,
+    // Elders keep what is known: the first scholars study at the hall.
+    production: { kind: 'study', scholars: 2, knowledge: 1.5, workTicks: 100 },
     terrain: { allowed: [...OPEN_GROUND], minSuitability: 60 },
     policy: PolicyId.HousingConstruction,
     affinity: [],
@@ -329,6 +333,28 @@ export const BUILDING_DEFS: Readonly<Record<BuildingType, BuildingDef>> = {
     avoid: [BuildingType.Quarry],
     plannable: true,
     maintenance: { wood: 3 },
+  },
+  [BuildingType.Scriptorium]: {
+    type: BuildingType.Scriptorium,
+    name: 'Scriptorium',
+    description: 'Desks, ink and shelves of records: two scholars copy, compare and work out what the realm should learn next.',
+    width: 2,
+    height: 2,
+    cost: { wood: 25, stone: 15 },
+    buildWork: 300,
+    builders: 2,
+    labour: 'construction',
+    workers: 0,
+    storage: {},
+    housing: 0,
+    water: 0,
+    production: { kind: 'study', scholars: 2, knowledge: 2.5, workTicks: 100 },
+    terrain: { allowed: [...OPEN_GROUND], minSuitability: 50 },
+    policy: PolicyId.Research,
+    affinity: [BuildingType.CommunalHall],
+    avoid: [BuildingType.Quarry, BuildingType.LumberCamp],
+    plannable: true,
+    maintenance: { wood: 2, stone: 1 },
   },
 };
 

@@ -210,7 +210,7 @@ describe('management reports', () => {
     expect(r.goods.find((g) => g.good === 'food')?.daysOfSupply).not.toBeNull();
     expect(r.gold.treasury).toBeGreaterThan(0);
     expect(r.gold.taxes).not.toBeNull();
-    expect(r.age.name).toBe('Age of Founding');
+    expect(r.age.name).toBe('Settlement Age');
     expect(r.stability.components.reduce((n, c) => n + c.weight, 0)).toBeCloseTo(1);
     // Happiness factors explain the gap between the base and the average mood (moods drift, so roughly).
     expect(r.happiness.factors.every((f) => Math.abs(f.points) >= 0.5)).toBe(true);
@@ -220,14 +220,15 @@ describe('management reports', () => {
     const sim = new Simulation({ seed: SEED });
     sim.runTicks(DAY * 2);
     const p = sim.getProgressReport();
-    expect(p.current.id).toBe('founding');
-    expect(p.next?.id).toBe('village');
-    const pop = p.requirements.find((q) => q.label.startsWith('Population'));
-    expect(pop?.progress).toBe(`${sim.state.citizens.length} / 60`);
-    const system = p.requirements.find((q) => q.label.includes('Technology system'));
-    expect(system?.met).toBe(false);
-    expect(system?.progress).toBe('not yet in the game');
-    expect(p.technologies.length).toBeGreaterThan(3);
+    expect(p.age.id).toBe('settlement');
+    expect(p.next?.id).toBe('agricultural');
+    const pop = p.next?.requirements.find((q) => q.kind === 'population');
+    expect(pop?.progress).toBe(`${sim.state.citizens.length} / 22`);
+    expect(p.ready).toBe(false);
+    const hunting = p.techs.find((t) => t.id === 'hunting');
+    expect(hunting?.state).toBe('planned');
+    expect(hunting?.planned).toMatch(/not|no /i);
+    expect(p.techs.length).toBeGreaterThan(30);
   });
 
   it('lists citizens in brief for the population panel', () => {

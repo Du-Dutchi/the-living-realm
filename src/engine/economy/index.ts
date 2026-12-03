@@ -13,6 +13,7 @@
  * until a hauler picks them up, but nothing else may use them: `availableGood`
  * is the stockpile minus every reservation.
  */
+import { modifiers } from '../progress';
 import { BUILDING_DEFS, BuildingStage, acceptsGood, isOperational, storageCapacity, sumOver, type Building } from '../buildings';
 import { HOUSING, PRODUCTION, TIME } from '../config/balance';
 import { tickToCalendar } from '../core/calendar';
@@ -291,7 +292,8 @@ export function farmYield(state: SimulationState, farm: Building, tick: number):
   const production = BUILDING_DEFS[farm.type].production;
   if (production?.kind !== 'farm') return 0;
   const season = PRODUCTION.FARM_SEASON[tickToCalendar(tick).seasonIndex] ?? 1;
-  return Math.max(1, Math.round(production.yield * (PRODUCTION.FARM_FERTILITY_BASE + footprintFertility(state, farm)) * season));
+  const known = 1 + modifiers(state).farmYield;
+  return Math.max(1, Math.round(production.yield * (PRODUCTION.FARM_FERTILITY_BASE + footprintFertility(state, farm)) * season * known));
 }
 
 /** Can a workshop start a batch (inputs available and unreserved)? */
@@ -324,12 +326,12 @@ export class ProductionSystem implements SimSystem {
     for (const b of state.buildings) {
       const def = BUILDING_DEFS[b.type];
       const production = def.production;
-      if (!production || (production.kind !== 'farm' && production.kind !== 'craft')) continue;
-      const category = production.kind === 'farm' ? 'farming' : 'crafting';
+      if (!production || (production.kind !== 'farm' && production.kind !== 'craft' && production.kind !== 'study')) continue;
+      const category = production.kind === 'farm' ? 'farming' : production.kind === 'craft' ? 'crafting' : 'research';
       const weight = labourWeight(policyOf(state, b.settlementId), category);
       const mine = state.board.tasks.filter((t) => t.kind === 'operate' && t.buildingId === b.id);
       const working = isOperational(b) && b.access !== null && weight > 0.02;
-      const wanted = working ? def.workers : 0;
+      const wanted = working ? (production.kind === 'study' ? production.scholars : def.workers) : 0;
       // Remove surplus open jobs (the building broke down, or policy ignores the work).
       let excess = mine.length - wanted;
       for (const t of mine) {

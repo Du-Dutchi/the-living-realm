@@ -63,7 +63,16 @@ import { buildDevelopmentReport, buildingStatusText, type DevelopmentReport } fr
 import { AdvisorSystem, createAdvisorState, dismissAdvice, type Advice } from '../advisors';
 import { ChronicleSystem, createChronicleState, recordEvent, recordFounding, type ChronicleEntry } from '../chronicle';
 import { ClimateSystem, dailyFuelNeed, temperatureAt } from '../climate';
-import { buildProgressReport, buildStatusReport, type ProgressReport, type StatusReport } from '../reports';
+import { buildStatusReport, type StatusReport } from '../reports';
+import {
+  ProgressSystem,
+  buildProgressReport,
+  createProgressState,
+  proclaimAge,
+  type CharterId,
+  type ProclaimResult,
+  type ProgressReport,
+} from '../progress';
 import { waterCapacity } from '../economy';
 import { PopulationSystem, birthConditions, foundHouseholds, immigrationCheck } from '../population';
 import { MetricsSystem, createMetricsState, type MetricsSample, type MetricsState, type SettlementMetrics } from '../wellbeing/metrics';
@@ -109,6 +118,8 @@ import type { SimEvents, SimServices, SimSnapshot, SimSystem, SimulationState, T
 
 export interface SimulationOptions {
   seed: number | string;
+  /** Historical age to start in (1–5; default 1). Earlier ages' technologies are known. Scenarios and tests. */
+  age?: number;
 }
 
 export interface CitizenSummary {
@@ -222,6 +233,7 @@ export class Simulation {
       planning: createPlanningState(),
       expansion: createExpansionState(),
       trade: createTradeState(),
+      progress: createProgressState(options.age ?? 1),
       roadworks: createRoadWorksState(),
       mapRevision: 0,
       nextEntityId: 1,
@@ -305,6 +317,7 @@ export class Simulation {
       new PopulationSystem(),
       new ExpansionSystem(),
       new TradeSystem(abandonAction),
+      new ProgressSystem(),
       new LedgerSystem(),
       new MetricsSystem((state, id) => waterCapacity(state, id, this.services.analysis)),
       new ChronicleSystem(),
@@ -626,9 +639,16 @@ export class Simulation {
     return buildStatusReport(this.state, this.services.analysis, this.clock.tick, this.settlementFor(settlementId)?.id);
   }
 
-  /** Historical ages and technologies, with unlock requirements. */
+  /** Ages, knowledge, research and the technology tree. */
   getProgressReport(): ProgressReport {
-    return buildProgressReport(this.state, this.clock.tick);
+    return buildProgressReport(this.state);
+  }
+
+  /** Proclaims the next age with one of its charters (only once every requirement is met). */
+  proclaimAge(charterId: CharterId): ProclaimResult {
+    const result = proclaimAge(this.state, charterId, this.clock.tick);
+    if (result.ok) this.syncLocalPolicies();
+    return result;
   }
 
   /** Everything the settlement panel shows: metrics, history, population, climate. */

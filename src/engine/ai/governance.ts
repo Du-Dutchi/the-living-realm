@@ -7,6 +7,7 @@
  *   the projection can't drift from actual behaviour).
  * - Settlement statistics and consequence warnings.
  */
+import { featureSource, unlockedFeatures } from '../progress';
 import type { Citizen } from '../citizens/types';
 import { NEEDS, POLICY, TIME } from '../config/balance';
 import { housingStatus, settlementCapacity, waterCapacity } from '../economy';
@@ -38,6 +39,7 @@ export const WORKFORCE_BUCKET_LABELS: Readonly<Record<WorkforceBucket, string>> 
   defence: 'Defence',
   infrastructure: 'Infrastructure',
   exploration: 'Exploration',
+  research: 'Research',
   personal_needs: 'Eating & resting',
   idle: 'Idle',
 };
@@ -150,7 +152,7 @@ function optionBucket(o: CandidateOption): WorkforceBucket {
  * critical today stay in "personal needs"; mild needs are compared normally.
  */
 export function projectWorkforce(ctx: TickContext, settlementId: number = ctx.state.settlements[0]?.id ?? -1): Workforce {
-  const targets = targetMultipliers(policyOf(ctx.state, settlementId).values);
+  const targets = targetMultipliers(policyOf(ctx.state, settlementId).values, unlockedFeatures(ctx.state));
   const weightOf = (category: keyof typeof LABOUR_POLICY): number => targets[LABOUR_POLICY[category]];
   const projected = emptyWorkforce();
   for (const c of ctx.state.citizens) {
@@ -208,7 +210,7 @@ export function policyWarnings(
   settlementId: number = state.settlements[0]?.id ?? -1,
 ): PolicyWarning[] {
   const warnings: PolicyWarning[] = [];
-  const shares = policyShares(policyOf(state, settlementId).values);
+  const shares = policyShares(policyOf(state, settlementId).values, unlockedFeatures(state));
   const pop = Math.max(1, stats.population);
 
   if (stats.foodDays < POLICY.FOOD_WARNING_DAYS) {
@@ -261,7 +263,7 @@ export function policyWarnings(
 /** 0..1 — how close effective multipliers are to their targets. */
 export function policyAdoption(state: SimulationState, settlementId: number = state.settlements[0]?.id ?? -1): number {
   const policy = policyOf(state, settlementId);
-  const targets = targetMultipliers(policy.values);
+  const targets = targetMultipliers(policy.values, unlockedFeatures(state));
   let gap = 0;
   let span = 0;
   for (const id of POLICY_IDS) {
@@ -284,7 +286,7 @@ export function buildGovernanceReport(ctx: TickContext, explored: number, settle
     overrides: { ...(settlement?.policyOverrides ?? {}) },
     realmValues: { ...state.policies.values },
     realmPresetId: state.policies.presetId,
-    policies: describePolicyEntries(policy),
+    policies: describePolicyEntries(policy, unlockedFeatures(state), (f) => featureSource(f)),
     presetId: policy.presetId,
     adoption,
     workforce,

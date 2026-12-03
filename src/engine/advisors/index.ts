@@ -12,6 +12,7 @@
  *   · concerns are reviewed every ADVISORS.INTERVAL_TICKS, not every tick,
  *     and the panel shows only the most severe few.
  */
+import { AGES, readyForNextAge, requirementStatus, unlockedFeatures } from '../progress';
 import { BUILDING_DEFS } from '../buildings';
 import { dailyFuelNeed, occupiedDwellings } from '../climate';
 import { ADVISORS, CLIMATE, EXPANSION, FUEL, PRODUCTION, TASKS, TIME } from '../config/balance';
@@ -559,7 +560,49 @@ const EXPANSION_RULES: readonly Rule[] = [
   },
 ];
 
-export const ADVISOR_RULE_IDS: readonly string[] = [...RULES, ...EXPLORATION_RULES, ...EXPANSION_RULES].map((r) => r.id);
+/** Civilisation progress: raised for the capital only (it speaks for the realm). */
+const PROGRESS_RULES: readonly Rule[] = [
+  {
+    id: 'age-ready',
+    check(i) {
+      if (i.settlementId !== i.state.settlements[0]?.id) return null;
+      const next = readyForNextAge(i.state);
+      if (!next) return null;
+      const [a, b] = next.charters.map((id) => id.replace(/_/g, ' '));
+      return {
+        advisor: 'chancellor',
+        severity: 'info',
+        title: `The realm is ready to proclaim the ${next.name}`,
+        why: `Every requirement of the ${next.name} is met: ${next.focus.toLowerCase()}.`,
+        recommendation: `Open the Technology panel (T), proclaim the new age and choose its charter${a && b ? ` (${a} or ${b})` : ''}.`,
+        policy: null,
+      };
+    },
+  },
+  {
+    id: 'age-knowledge',
+    check(i) {
+      if (i.settlementId !== i.state.settlements[0]?.id) return null;
+      const next = AGES[i.state.progress.age];
+      if (!next) return null;
+      const status = requirementStatus(i.state, next);
+      const unmet = status.filter((r) => !r.met);
+      // Only when learning is what holds the realm back.
+      if (unmet.length === 0 || !unmet.every((r) => r.kind === 'knowledge' || r.kind === 'technologies')) return null;
+      if (i.shares.research >= 0.12) return null;
+      return {
+        advisor: 'chancellor',
+        severity: 'info',
+        title: `Only learning stands between us and the ${next.name}`,
+        why: `${unmet.map((r) => `${r.label} ${r.progress}`).join('; ')}. ${shareText(i, 'research' as PolicyId)}.`,
+        recommendation: 'Raise the Research priority so more people study at the hall and scriptoria.',
+        policy: 'research',
+      };
+    },
+  },
+];
+
+export const ADVISOR_RULE_IDS: readonly string[] = [...RULES, ...EXPLORATION_RULES, ...EXPANSION_RULES, ...PROGRESS_RULES].map((r) => r.id);
 
 const REALM_RULES: ReadonlySet<string> = new Set(['explore-site', 'explore-neglected']);
 
@@ -590,10 +633,10 @@ export function reviewAdvice(state: SimulationState, services: Pick<SimServices,
       m,
       season: cal.seasonIndex,
       daysLeftInSeason: TIME.DAYS_PER_SEASON - cal.day + (1 - cal.dayProgress),
-      shares: policyShares(settlement.policy.values),
+      shares: policyShares(settlement.policy.values, unlockedFeatures(state)),
       exploredShare,
     };
-    for (const rule of [...RULES, ...EXPLORATION_RULES, ...EXPANSION_RULES]) {
+    for (const rule of [...RULES, ...EXPLORATION_RULES, ...EXPANSION_RULES, ...PROGRESS_RULES]) {
       if (REALM_RULES.has(rule.id) && settlement.id !== capitalId) continue;
       const id = adviceId(rule.id, settlement.id, capitalId);
       const was = previous.get(id);

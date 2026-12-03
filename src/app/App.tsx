@@ -4,6 +4,7 @@ import { Minimap } from '../ui/components/Minimap';
 import { StatusFooter } from '../ui/components/StatusFooter';
 import { TileInspector } from '../ui/components/TileInspector';
 import { ExpansionDialog } from '../ui/components/ExpansionDialog';
+import { TechTree } from '../ui/components/TechTree';
 import { TimeControls } from '../ui/components/TimeControls';
 import { Council } from '../ui/hud/Council';
 import { Dock, PanelDrawer } from '../ui/hud/Dock';
@@ -38,6 +39,7 @@ export function App({ session }: { session: GameSession }) {
             <Minimap />
           </div>
           <ExpansionDialog />
+          <TechTree />
           <TimeControls />
           <StatusFooter />
         </div>

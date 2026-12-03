@@ -2,7 +2,7 @@
 
 A browser-based, single-player, 16-bit medieval civilisation simulator. **Govern, don't command.**
 
-> Working title. Phase 10 (a connected regional economy) — see [ROADMAP.md](ROADMAP.md).
+> Working title. Phase 11 (historical ages and technology) — see [ROADMAP.md](ROADMAP.md).
 
 ## Run it locally
 

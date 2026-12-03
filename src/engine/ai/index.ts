@@ -30,6 +30,7 @@
  * REASSESS_INTERVAL ticks, and the current activity's score gets a
  * COMMITMENT_BONUS so citizens don't flip between near-equal options.
  */
+import { RESEARCH, researchable } from '../progress';
 import { BUILDING_DEFS, fullyDelivered, type Building } from '../buildings';
 import {
   abandonAction,
@@ -201,6 +202,11 @@ export function nearestWaterPoint(state: SimulationState, analysis: { nearestDri
 }
 
 /** Demand for tools: high when citizens lack them, 0 when stores are full. */
+/** How much the realm wants scholars at work: much while something can be researched, little otherwise. */
+export function studyDemand(state: SimulationState): number {
+  return state.progress.research || researchable(state).length > 0 ? RESEARCH.STUDY_DEMAND : RESEARCH.STUDY_DEMAND_IDLE;
+}
+
 export function toolDemand(state: SimulationState, settlementId: number, tick = 0): number {
   return memo(`t:${settlementId}`, tick, () => computeToolDemand(state, settlementId, tick));
 }
@@ -536,6 +542,23 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
         case 'operate': {
           if (!building) continue;
           const production = BUILDING_DEFS[building.type].production;
+          if (production?.kind === 'study') {
+            // Scholars: no load to carry; the shift is the whole job.
+            const skillLevel = c.skills.learning;
+            const tripTiles = octile(here, site);
+            inputs = {
+              ...common,
+              demand: studyDemand(state),
+              needs: staminaFactor(c, tripTiles, production.workTicks / (0.6 + 0.8 * skillLevel)),
+              skillLevel,
+              tripTiles,
+              amount: 1,
+              yieldPerTrip: 1,
+            };
+            kind = 'operate';
+            verb = building.type === 'scriptorium' ? 'Study at the scriptorium' : 'Study with the elders at the hall';
+            break;
+          }
           if (!production || (production.kind !== 'farm' && production.kind !== 'craft')) continue;
           const output = production.kind === 'farm' ? 'food' : production.output;
           if (production.kind === 'craft' && !canCraft(state, building)) continue;

@@ -7,6 +7,7 @@
  * citizen AI and task planner read. Policies never assign individuals and
  * never touch survival needs.
  */
+import { unlockedFeatures } from '../progress';
 import type { SimSystem, TickContext } from '../core/types';
 import { clampPolicyValue, easeTowards, normalisePolicies, sharesToMultipliers } from './normalise';
 import {
@@ -56,31 +57,31 @@ export const POLICY_PRESETS: readonly PolicyPreset[] = [
     id: PresetId.Survival,
     name: 'Survival',
     description: 'Everything into food and the bare essentials.',
-    values: { food_production: 90, resource_gathering: 35, housing_construction: 25, trade: 10, industry: 10, defence: 20, infrastructure: 10, exploration: 15, taxation: 15 },
+    values: { food_production: 90, resource_gathering: 35, housing_construction: 25, trade: 10, industry: 10, defence: 20, infrastructure: 10, exploration: 15, research: 15, taxation: 15 },
   },
   {
     id: PresetId.Balanced,
     name: 'Balanced development',
     description: 'Even emphasis across the realm.',
-    values: { food_production: 50, resource_gathering: 50, housing_construction: 50, trade: 50, industry: 50, defence: 50, infrastructure: 50, exploration: 50, taxation: 30 },
+    values: { food_production: 50, resource_gathering: 50, housing_construction: 50, trade: 50, industry: 50, defence: 50, infrastructure: 50, exploration: 50, research: 50, taxation: 30 },
   },
   {
     id: PresetId.EconomicGrowth,
     name: 'Economic growth',
     description: 'Materials, trade and roads; food kept adequate.',
-    values: { food_production: 45, resource_gathering: 75, housing_construction: 50, trade: 80, industry: 70, defence: 15, infrastructure: 60, exploration: 40, taxation: 35 },
+    values: { food_production: 45, resource_gathering: 75, housing_construction: 50, trade: 80, industry: 70, defence: 15, infrastructure: 60, exploration: 40, research: 35, taxation: 35 },
   },
   {
     id: PresetId.Expansion,
     name: 'Expansion',
     description: 'Build, explore and push outwards.',
-    values: { food_production: 55, resource_gathering: 70, housing_construction: 85, trade: 30, industry: 35, defence: 30, infrastructure: 70, exploration: 85, taxation: 25 },
+    values: { food_production: 55, resource_gathering: 70, housing_construction: 85, trade: 30, industry: 35, defence: 30, infrastructure: 70, exploration: 85, research: 30, taxation: 25 },
   },
   {
     id: PresetId.Security,
     name: 'Security',
     description: 'Watchmen and stores against hard times.',
-    values: { food_production: 60, resource_gathering: 40, housing_construction: 40, trade: 20, industry: 30, defence: 90, infrastructure: 35, exploration: 25, taxation: 40 },
+    values: { food_production: 60, resource_gathering: 40, housing_construction: 40, trade: 20, industry: 30, defence: 90, infrastructure: 35, exploration: 25, research: 25, taxation: 40 },
   },
 ];
 
@@ -202,10 +203,11 @@ export class PolicySystem implements SimSystem {
   readonly id = 'policies.easing';
 
   update({ state }: TickContext): void {
-    easeTowards(state.policies.effective, targetMultipliers(state.policies.values));
+    const features = unlockedFeatures(state);
+    easeTowards(state.policies.effective, targetMultipliers(state.policies.values, features));
     for (const s of state.settlements) {
       syncLocalPolicy(state.policies, s.policy, s.policyOverrides);
-      easeTowards(s.policy.effective, targetMultipliers(s.policy.values));
+      easeTowards(s.policy.effective, targetMultipliers(s.policy.values, features));
     }
   }
 }
@@ -240,13 +242,27 @@ const FEATURE_NAMES: Readonly<Record<Feature, string>> = {
   roads: 'roads',
   exploration: 'exploration',
   industry: 'industry',
+  research: 'research',
+  taxation: 'currency',
+  bridges: 'bridges',
 };
 
-export function describePolicyEntries(state: PolicyState, defs: readonly PolicyDef[] = POLICY_DEFS): PolicyEntryView[] {
-  const shares = policyShares(state.values);
-  const targets = targetMultipliers(state.values);
+/**
+ * The policy panel's entries. `features` are the realm's unlocked features;
+ * `unlockedBy` names the technology that unlocks a feature, for the reason
+ * shown on a policy that is not available yet.
+ */
+export function describePolicyEntries(
+  state: PolicyState,
+  features: ReadonlySet<Feature> = IMPLEMENTED_FEATURES,
+  unlockedBy: (f: Feature) => string | null = () => null,
+  defs: readonly PolicyDef[] = POLICY_DEFS,
+): PolicyEntryView[] {
+  const shares = policyShares(state.values, features);
+  const targets = targetMultipliers(state.values, features);
   return defs.map((d) => {
-    const available = isPolicyAvailable(d);
+    const available = isPolicyAvailable(d, features);
+    const source = available ? null : unlockedBy(d.requires);
     return {
       id: d.id,
       name: d.name,
@@ -254,7 +270,11 @@ export function describePolicyEntries(state: PolicyState, defs: readonly PolicyD
       whenHigh: d.whenHigh,
       whenLow: d.whenLow,
       available,
-      unavailableReason: available ? null : `Requires ${FEATURE_NAMES[d.requires]} — not yet in the game`,
+      unavailableReason: available
+        ? null
+        : !IMPLEMENTED_FEATURES.has(d.requires)
+          ? `Requires ${FEATURE_NAMES[d.requires]} — not yet in the game (planned)`
+          : `Unlocked by researching ${source ?? FEATURE_NAMES[d.requires]}`,
       value: state.values[d.id],
       share: shares[d.id],
       kind: d.kind ?? 'labour',

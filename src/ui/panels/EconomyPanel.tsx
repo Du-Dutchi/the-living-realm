@@ -63,7 +63,9 @@ export function EconomyPanel() {
                     ? `${p.category === 'wood' ? 'timber' : 'stone'} (+25% yields nearby)`
                     : p?.kind === 'craft'
                       ? 'tools from timber and stone'
-                      : '';
+                      : p?.kind === 'study'
+                        ? `knowledge (${p.scholars} scholars)`
+                        : '';
               return (
                 <li key={b.type}>
                   <strong>

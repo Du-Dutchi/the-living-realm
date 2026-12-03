@@ -350,6 +350,10 @@ export function createActivityIconsCanvas(activities: readonly string[]): { canv
         o(2, 5, 7, 2, '#3a3532'); o(4, 7, 3, 2, '#3a3532'); o(3, 9, 5, 1, '#3a3532'); o(2, 4, 6, 1, '#6e6660');
         o(7, 2, 1, 1, '#f2c45a'); o(8, 1, 1, 1, '#e08a50');
         break;
+      case 'studying':
+        // An open book.
+        o(1, 3, 4, 6, '#efe4c8'); o(6, 3, 4, 6, '#efe4c8'); o(5, 3, 1, 7, '#6b4a2b'); o(2, 5, 2, 1, '#6e6660'); o(7, 5, 2, 1, '#6e6660'); o(2, 7, 2, 1, '#6e6660'); o(7, 7, 2, 1, '#6e6660');
+        break;
       case 'collecting_firewood':
         // Bundle of sticks.
         o(2, 6, 7, 1, '#8a5a2a'); o(2, 4, 7, 1, '#9a6a34'); o(2, 8, 7, 1, '#7a4f1c'); o(4, 3, 1, 7, '#c9a46a'); o(7, 3, 1, 7, '#c9a46a');

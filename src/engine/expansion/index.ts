@@ -33,6 +33,7 @@ import { Activity } from '../citizens/types';
 import { availableGood, emptyHouses, housingStatus } from '../economy';
 import { surveyAround } from '../exploration';
 import { createLocalPolicy } from '../policies';
+import { ageDef, maxSettlements, modifiers } from '../progress';
 import { householdMembers } from '../population/households';
 import { ALL_GOODS, GOOD_NAMES, ResourceType, emptyStockpile, type Good } from '../resources';
 import { consumeGoods, depositGoods, foundSettlement, generateSettlementName, type Settlement } from '../settlements';
@@ -203,6 +204,13 @@ export function evaluateExpansion(
     (a, b) => Math.hypot(a.center.x - designated.x, a.center.y - designated.y) - Math.hypot(b.center.x - designated.x, b.center.y - designated.y),
   )[0];
   const supplies = { ...EXPANSION.SUPPLIES };
+  const cap = maxSettlements(state);
+  need(
+    'realm-size',
+    'A realm able to govern another settlement',
+    state.settlements.length < cap,
+    `${state.settlements.length} of ${cap} settlements the ${ageDef(state.progress.age).name} can hold together`,
+  );
 
   // Site and land.
   const chosen = chooseColonySite(state, scores, designated);
@@ -264,11 +272,12 @@ export function evaluateExpansion(
       if (p.rough > 6) risks.push(`${p.rough} tiles of hills and thick forest`);
     }
   }
+  const maxRoute = Math.round(EXPANSION.MAX_ROUTE_TILES * (1 + modifiers(state).range));
   need(
     'route',
     'A route the settlers can walk',
-    routeTiles !== null && routeTiles <= EXPANSION.MAX_ROUTE_TILES,
-    routeTiles === null ? 'No walkable route from the home settlement' : `${routeTiles} tiles, about ${travelDays} days on the road (limit ${EXPANSION.MAX_ROUTE_TILES} tiles)`,
+    routeTiles !== null && routeTiles <= maxRoute,
+    routeTiles === null ? 'No walkable route from the home settlement' : `${routeTiles} tiles, about ${travelDays} days on the road (limit ${maxRoute} tiles)`,
   );
 
   // The home settlement.

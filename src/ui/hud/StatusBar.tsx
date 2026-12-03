@@ -205,12 +205,15 @@ export function StatusBar() {
         <Chip
           icon="gold"
           label="Gold"
-          value={`${r.gold.treasury}`}
-          sub={r.gold.taxes !== null ? `${signed((r.gold.taxes ?? 0) + (r.gold.trade ?? 0) - (r.gold.works ?? 0))}/d` : undefined}
-          state={r.gold.treasury < 5 ? 'warn' : undefined}
+          value={r.gold.coinage ? `${r.gold.treasury}` : '—'}
+          sub={r.gold.coinage && r.gold.taxes !== null ? `${signed((r.gold.taxes ?? 0) + (r.gold.trade ?? 0) - (r.gold.works ?? 0))}/d` : undefined}
+          state={!r.gold.coinage ? 'locked' : r.gold.treasury < 5 ? 'warn' : undefined}
           tip={() => (
             <>
               <TipTitle>Gold in the treasury</TipTitle>
+              {!r.gold.coinage && (
+                <p className="tooltip__text">No coin yet: the realm barters. Taxes, treasuries and paid road works arrive with Currency (Commercial Age).</p>
+              )}
               <p className="tooltip__text">
                 Coin held in this settlement's chest. Taxes ({Math.round(r.gold.taxRate * 100)}% of production) fill it; buying imports, roads and bridges
                 empty it. Coin only travels in a merchant's purse.

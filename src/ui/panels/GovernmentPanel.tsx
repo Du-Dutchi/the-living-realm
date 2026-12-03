@@ -13,6 +13,7 @@ export const BUCKET_COLOURS: Readonly<Record<WorkforceBucket, string>> = {
   defence: '#7d7d92',
   infrastructure: '#5f8a3a',
   exploration: '#8a5ac0',
+  research: '#4a7fc0',
   personal_needs: '#4f9aa0',
   idle: '#5a5048',
 };
@@ -26,6 +27,7 @@ export const BUCKET_ORDER: readonly WorkforceBucket[] = [
   'defence',
   'infrastructure',
   'exploration',
+  'research',
   'personal_needs',
   'idle',
 ];

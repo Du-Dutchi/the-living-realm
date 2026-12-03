@@ -26,7 +26,7 @@ export const PANELS: Readonly<Record<PanelId, PanelMeta>> = {
   population: { title: 'Population', subtitle: 'People, households, births and deaths', icon: 'population', key: 'P', render: () => <PopulationPanel /> },
   resources: { title: 'Resources', subtitle: 'Stores, supply and use', icon: 'resources', key: 'R', render: () => <ResourcesPanel /> },
   economy: { title: 'Economy', subtitle: 'Labour, production and trade', icon: 'economy', key: 'E', render: () => <EconomyPanel /> },
-  technology: { title: 'Technology', subtitle: 'Ages and knowledge to come', icon: 'technology', key: 'T', render: () => <TechnologyPanel /> },
+  technology: { title: 'Technology', subtitle: 'Ages, knowledge and research', icon: 'technology', key: 'T', render: () => <TechnologyPanel /> },
   map: { title: 'World map', subtitle: 'The known realm', icon: 'map', key: 'M', render: () => <WorldMapPanel /> },
   chronicle: { title: 'Chronicle', subtitle: 'The history of the settlement', icon: 'chronicle', key: 'C', render: () => <ChroniclePanel /> },
 };

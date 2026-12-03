@@ -288,6 +288,22 @@ Queries added: `getStatusReport`, `getProgressReport`, `getAdvice`, `getChronicl
 
 **Queries.** `Simulation.getTradeReport`, `getRouteOverlay`, `getRoadWorks` and `disruptTradeRoute`.
 
+## Civilisation progress (Phase 11)
+
+**Data.** `config/progress.ts` holds the ages (requirements, unlock lists, settlement caps, charters), 35 technologies (category, cost, prerequisites, benefit text and what they grant: `effects`, `features`, `buildings`, `roadLevel`, or a `planned` reason) and the charters. `progress/index.ts` re-exports it and owns all logic.
+
+**State.** `state.progress` (`ProgressState`): current age, researched ids, the research in hand (`techId`, `points`), lifetime knowledge, today's gain and the smoothed daily rate, chosen charters, the tick each age began, and `version`, bumped whenever a technology or charter is gained.
+
+**Derived values.** `modifiers`, `unlockedFeatures`, `buildingUnlocked`, `maxRoadLevel` and `maxSettlements` are derived from the state and memoised in a `WeakMap` per `version`, so the many hooks pay nothing per tick. Hooks: farm, forage and gathering yields and crafting (`citizens/actions.ts`, `economy`), building and road-work rate, skill practice, spoilage and fuel (`climate`), mood (`citizens/needs.ts`: tax tolerance, happiness, home comfort), tolls and merchant numbers (`trade`), road grade cap, bridges and costs (`infrastructure/roadworks.ts`), the planner (`planning/needs.ts` filters by `buildingUnlocked`), expansion (settlement cap, route range), taxes (`taxRate` is 0 without Currency) and policy availability (`PolicySystem`, `policyShares` and `describePolicyEntries` take the unlocked feature set).
+
+**Knowledge.** The communal hall and the scriptorium have a `study` production. `ProductionSystem` posts `operate` jobs in the `research` labour category, the AI scores them by the `learning` skill and `studyDemand`, and a finished shift calls `gainKnowledge(studyYield(...))`. `gainKnowledge` adds to the totals, starts research if idle (`chooseResearch`: field policy weight ÷ cost^0.5), and completes technologies, carrying any overflow on.
+
+**`ProgressSystem`** (after `TradeSystem`, daily at tick 90): learning by doing from yesterday's goods, the smoothed rate, research start, and a one-time chronicle notice when the next age is ready. `proclaimAge(state, charterId, tick)` checks the requirements (`requirementStatus` over `realmMeasures`) and the charter, then advances the age.
+
+**Queries and commands.** `Simulation.getProgressReport()` (`ProgressReport`: ages with requirement status, unlocks and charters; technologies as `TechView` with state, progress, priority and reason locked; field weights; modifiers) and `Simulation.proclaimAge(charterId)`, exposed through `GameSession.proclaimAge`.
+
+**UI.** `TechnologyPanel` (drawer) and `TechTree` (overlay toggled by `techTreeOpen` in the store; Esc closes it first). The tree's layout puts each age in a band and shifts a technology one column right for each prerequisite in the same age; positions are memoised by the technology list, while states refresh with the simulation.
+
 ## Key decisions
 
 1. **Headless engine enforced by the compiler.** `tsconfig.engine.json` compiles `src/engine` with only the ES library — any DOM/Node/Phaser reference fails `npm run typecheck`. This keeps the path to a Web Worker open.

@@ -114,8 +114,8 @@ export function readMarket(state: SimulationState, s: Settlement, tick: number, 
  * many as keep its own price above that cost (prices fall as stock rises),
  * so towns trade until prices differ by no more than the cost of carting.
  */
-export function buyableUnits(m: MarketReading, stock: number, good: Good, unitCost: number): number {
-  const pt = unitCost / (1 - TRADE.MARKET_TOLL);
+export function buyableUnits(m: MarketReading, stock: number, good: Good, unitCost: number, toll: number = TRADE.MARKET_TOLL): number {
+  const pt = unitCost / (1 - toll);
   if (m.price[good] <= pt) return 0;
   const rel = clamp(pt / TRADE.BASE_PRICE[good], TRADE.PRICE_MIN, TRADE.PRICE_MAX);
   // price = base × (target / stock) ^ e   ⇒   stock = target × (base / price) ^ (1 / e)

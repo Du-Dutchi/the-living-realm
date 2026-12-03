@@ -72,9 +72,9 @@ function plan(sim: Simulation, type: BuildingType): Building {
 // ── Catalogue ──────────────────────────────────────────────────────────────
 
 describe('building catalogue', () => {
-  it('defines the ten founding-age buildings', () => {
+  it('defines the eleven buildings', () => {
     expect([...ALL_BUILDING_TYPES].sort()).toEqual(
-      ['communal_hall', 'farm', 'granary', 'house', 'lumber_camp', 'market', 'quarry', 'warehouse', 'well', 'workshop'].sort(),
+      ['communal_hall', 'farm', 'granary', 'house', 'lumber_camp', 'market', 'quarry', 'scriptorium', 'warehouse', 'well', 'workshop'].sort(),
     );
   });
 
@@ -94,10 +94,11 @@ describe('building catalogue', () => {
       expect(Object.values(d.maintenance).reduce((a, b) => a + (b ?? 0), 0)).toBeGreaterThan(0); // upkeep
       for (const t of d.terrain.allowed) expect(TERRAIN_INFO[t].walkable && !TERRAIN_INFO[t].isWater).toBe(true);
       // Production buildings employ workers; others need none.
-      if (d.production && d.production.kind !== 'gather_base') expect(d.workers).toBeGreaterThan(0);
+      if (d.production?.kind === 'study') expect(d.production.scholars).toBeGreaterThan(0);
+      else if (d.production && d.production.kind !== 'gather_base') expect(d.workers).toBeGreaterThan(0);
     }
     expect(BUILDING_DEFS.communal_hall.plannable).toBe(false);
-    expect(ALL_BUILDING_TYPES.filter((t) => BUILDING_DEFS[t].plannable)).toHaveLength(9);
+    expect(ALL_BUILDING_TYPES.filter((t) => BUILDING_DEFS[t].plannable)).toHaveLength(10);
   });
 });
 
@@ -215,7 +216,8 @@ describe('development needs', () => {
   });
 
   it('insufficient storage generates demand for warehouses and granaries', () => {
-    const sim = new Simulation({ seed: SEED });
+    // Granaries need Raised granaries (an Agricultural Age technology).
+    const sim = new Simulation({ seed: SEED, age: 3 });
     expect(needOf(sim, BuildingType.Warehouse)).toBeUndefined();
     settlement(sim).stockpile.wood = 140;
     expect(needOf(sim, BuildingType.Warehouse)?.urgency).toBeGreaterThan(0);
@@ -456,9 +458,18 @@ describe('autonomous development (no player input)', () => {
     expect(deaths).toEqual([]);
     expect(sim.state.citizens.length).toBeGreaterThanOrEqual(12);
     expect(housingStatus(sim.state, settlement(sim).id).housed).toBeGreaterThan(0);
-    // Farms and workshop actually produced.
+    // Farms produced and scholars studied; a workshop must wait for Improved tools.
     expect(settlement(sim).ledger.produced.food).toBeGreaterThan(0);
-    expect(settlement(sim).ledger.produced.tools).toBeGreaterThan(0);
+    expect(sim.state.progress.knowledge).toBeGreaterThan(0);
+    expect(sim.state.buildings.some((b) => b.type === 'workshop')).toBe(false);
+  });
+
+  it('once Improved tools is known it also builds a workshop that makes tools', () => {
+    const sim = new Simulation({ seed: SEED, age: 3 });
+    // Scholars take a share of the labour, so the workshop opens around day 30.
+    sim.runTicks(DAY * 40);
+    expect(sim.state.buildings.some((b) => b.type === 'workshop' && b.stage === 'operating')).toBe(true);
+    expect(settlement(sim).stockpile.tools).toBeGreaterThan(0);
   });
 
   it('develops identically from the same seed', () => {

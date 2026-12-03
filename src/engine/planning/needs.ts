@@ -9,6 +9,7 @@ import { BUILDING_DEFS, BuildingType, sumOver, type Building } from '../building
 import { bySeason } from '../climate';
 import { FOOD, IMMIGRATION, NEEDS, PLANNING, TIME, TRADE, WORK } from '../config/balance';
 import { labourWeight, policyOf } from '../policies';
+import { buildingUnlocked } from '../progress';
 import type { SimulationState, WorldAnalysis } from '../core/types';
 import { emptyHouses, housingStatus, isFamilyHousehold, isHouse, pendingMaterialNeeds, toolCoverage, waterCapacity } from '../economy';
 import type { Good } from '../resources';
@@ -131,7 +132,15 @@ export function assessNeeds(state: SimulationState, settlementId: number, analys
     needs.push({ type: BuildingType.Market, urgency: 0.45, reason: `A market and carts to trade with ${partners === 1 ? 'the other settlement' : `${partners} other settlements`}` });
   }
 
-  return needs.filter((n) => BUILDING_DEFS[n.type].plannable && n.urgency > 0);
+  // Learning: a scriptorium per ~40 people once the council values research.
+  const learning = clamp(labourWeight(policyOf(state, settlementId), 'research'), 0, 2);
+  const scriptoria = count(BuildingType.Scriptorium);
+  const wantedScriptoria = Math.max(1, Math.floor((pop * Math.max(0.5, learning)) / 40));
+  if (learning > 0.2 && pop >= 20 && scriptoria < wantedScriptoria) {
+    needs.push({ type: BuildingType.Scriptorium, urgency: 0.2 + 0.15 * learning, reason: scriptoria === 0 ? 'Scholars need a scriptorium to copy and study texts' : 'Research priority: more scholars at their desks' });
+  }
+
+  return needs.filter((n) => BUILDING_DEFS[n.type].plannable && n.urgency > 0 && buildingUnlocked(state, n.type));
 }
 
 /** Houses whose door is more than PLANNING.WELL_REACH tiles from a well (any stage) or a riverbank. */

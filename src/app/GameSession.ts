@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import { Simulation, type ExpansionEvaluation, type PolicyId, type PresetId, type SimSpeed } from '../engine';
+import { Simulation, type CharterId, type ExpansionEvaluation, type PolicyId, type PresetId, type ProclaimResult, type SimSpeed } from '../engine';
 import { useGameStore } from '../state/gameStore';
 import { CameraBridge } from '../game/CameraBridge';
 import { SimulationDriver } from './SimulationDriver';
@@ -23,6 +23,8 @@ export interface GameSession {
   clearSettlementPolicies(settlementId: number): void;
   /** Approve an expedition to found a settlement near (x, y); null id if a requirement is unmet. */
   approveExpansion(x: number, y: number): { evaluation: ExpansionEvaluation; settlementId: number | null };
+  /** Proclaim the next historical age with one of its two charters. */
+  proclaimAge(charterId: CharterId): ProclaimResult;
   /** Look at a settlement: panels show its figures and the camera goes there. */
   viewSettlement(id: number): void;
   /** Step to the next (+1) or previous (−1) settlement. */
@@ -72,6 +74,11 @@ export function createGameSession(seed: number | string): GameSession {
     clearSettlementPolicies: (sid) => simulation.clearSettlementPolicies(sid),
     approveExpansion: (x, y) => {
       const result = simulation.approveExpansion(x, y);
+      driver.publishNow();
+      return result;
+    },
+    proclaimAge: (charterId) => {
+      const result = simulation.proclaimAge(charterId);
       driver.publishNow();
       return result;
     },

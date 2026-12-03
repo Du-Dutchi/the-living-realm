@@ -193,6 +193,25 @@ The realm begins knowing only what the founders surveyed: a few dozen tiles arou
 - **Many settlements, one government.** Realm policies apply everywhere; any settlement may set its own value for a policy (a quarry town that puts gathering first, say). The player compares settlements in the Settlements panel and steps between them with [ and ]; every other panel describes the settlement in view.
 - **Specialisation and migration.** What a settlement becomes follows from its land: fertile valleys farm, forest towns fell timber, settlements near outcrops quarry. Households move, on foot, to settlements with clearly better work, housing, food and quality of life, which gradually balances the realm without any micromanagement.
 
+## Civilisation progress (Phase 11)
+
+The realm moves through five historical ages. Each one has a focus and asks the player a different question. Progress comes from what the realm achieves, not from what it spends.
+
+| Age | Focus | What opens | Decision it asks |
+|---|---|---|---|
+| I. Settlement Age | Survival and permanent settlement | Gathering, basic farming, wooden houses, the communal store and warehouses, wells, footpaths and dirt roads, scholars at the hall | Feed, house and warm a dozen people before winter |
+| II. Agricultural Age | Food security and population growth | Crop rotation, raised granaries, improved tools and workshops, better housing, specialised workers, writing and scriptoria, bridges | **Open fields** (more grain, less foraging) or **Craft villages** (better gathering and faster learning of skills) |
+| III. Commercial Age | Specialisation and regional expansion | Currency and treasuries, taxation, markets and merchants, trade routes, improved roads, guild workshops, bookkeeping, settlement charters | **Free markets** (no tolls, more merchants, less tax tolerated) or **Guild charters** (more tools and knowledge, fewer merchants) |
+| IV. Kingdom Age | Administration, security, public services | Regional administration, advanced engineering and paved roads | **Crown administration** (taxes tolerated, people less happy) or **Chartered towns** (happier, faster building) |
+| V. Imperial Age | Large-scale civilisation | Advanced manufacturing, large-scale infrastructure, advanced commerce, advanced regional governance | **Imperial bureaucracy** (four more settlements) or **Patronage of learning** (much faster research, happier people) |
+
+- **Earned, not bought.** The next age can be proclaimed only when the realm meets every requirement: people, days of food in store, daily output, stability, knowledge gathered, technologies of the current age, roads of a given standard and (later) a number of settlements. The Technology panel shows each one with live progress.
+- **Proclaiming is a decision.** When everything is met, the Chancellor says so. The player proclaims the age from the Technology panel and must choose one of its two charters. The other is closed for good. A charter is a permanent trade-off, not a bonus.
+- **Strategy changes with the age, not just the numbers.** Coin, taxes and paid road works do not exist before Currency. Markets and trade wait for Markets and merchants, granaries for Raised granaries, workshops and the Industry policy for Improved tools, bridges for Bridge building. Better road grades need Improved roads and Advanced engineering. The number of settlements the realm can govern grows by age (2, 3, 3, 5, 8) and through technologies and charters, so expansion has to be planned around administration.
+- **Knowledge and research.** Scholars study at the communal hall (two places) and in scriptoria (two more each, once Writing is known). Every day's goods also teach a little (learning by doing). The scholars research one technology at a time, choosing the cheapest, most wanted one by the council's priorities. Each field follows a policy: agriculture (Food production), industry (Industry, or Resource gathering before it exists), commerce (Trade, Taxation), civic life (Housing and construction), engineering (Infrastructure), learning (the new **Research** policy). The Research policy also decides how many people study rather than work.
+- **Planned, never faked.** Hunting, livestock, mills, fortifications, castles, professional guards, hospitals, schools, universities, cultural institutions and diplomacy appear in the tree and the age lists marked *planned*, with the reason. They cannot be researched and change nothing until those systems exist.
+- **The tree.** The technology tree (button in the Technology panel) shows every technology in its age, with prerequisite lines, state (known, researching, available, locked, planned), research progress, benefit and the age it needs.
+
 ## A connected economy (Phase 10)
 
 - **Goods are somewhere.** Every unit of food, timber, stone, firewood or tools is either in a settlement's stores or on a cart. Gold is the same: a settlement's treasury, or a merchant's purse. Nothing teleports.
@@ -202,7 +221,11 @@ The realm begins knowing only what the founders surveyed: a few dozen tiles arou
 - **Roads grow from use.** Footpaths wear in where people walk. Where traffic and trade are heavy, the settlement upgrades them to dirt, improved and paved roads, paid from its own timber, stone and gold. It bridges fords that matter. Better roads mean faster carts, wider markets and busier roads.
 - **The player governs the economy** through policy only: Trade (how readily surpluses are sold), Industry (workshops and crafting), Infrastructure (how soon roads are improved) and Taxation (revenue against happiness). The Economy panel and the trade overlay show what is happening and why.
 
-## Current state (Phase 10)
+## Current state (Phase 11)
+
+Everything from Phase 10, plus civilisation progress: five historical ages with measured requirements, proclamation with an exclusive charter per age, knowledge from scholars and from work, policy-driven research over 35 technologies (11 marked planned), the Research policy, the scriptorium, gating of buildings, features, road grades and settlement numbers by technology and age, the Technology panel and the technology tree.
+
+## Previous state (Phase 10)
 
 Everything from Phase 9, plus the regional economy: treasuries and taxes, markets and prices, merchants, carts and trade routes, disruption, road upgrades and bridges, the Trade, Industry and Taxation policies, the Economy panel and the trade overlay.
 

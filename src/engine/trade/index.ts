@@ -39,7 +39,8 @@ import type { SimServices, SimSystem, SimulationState, TickContext } from '../co
 import type { Citizen } from '../citizens/types';
 import { settlementCapacity } from '../economy';
 import { pathCostFactor } from '../infrastructure';
-import { labourWeight, policyOf, policyRate, PolicyId } from '../policies';
+import { Feature, labourWeight, policyOf, policyRate, PolicyId } from '../policies';
+import { featureUnlocked, modifiers } from '../progress';
 import { ALL_GOODS, emptyStockpile, GOOD_NAMES, type Good } from '../resources';
 import { takeGoods, type Settlement } from '../settlements';
 import { stageOf } from '../wellbeing/metrics';
@@ -114,6 +115,11 @@ function routeDirection(route: TradeRoute, fromId: number): 'ab' | 'ba' {
   return route.a === fromId ? 'ab' : 'ba';
 }
 
+/** Market dues on a sale (TRADE.MARKET_TOLL, lowered by Free Markets). */
+export function marketToll(state: SimulationState): number {
+  return TRADE.MARKET_TOLL * Math.max(0, 1 + modifiers(state).tradeToll);
+}
+
 function haulCost(route: TradeRoute): number {
   return 2 * route.travelDays * TRADE.DAILY_HAUL_COST;
 }
@@ -124,7 +130,7 @@ export function merchantLimit(state: SimulationState, s: Settlement): number {
   if (w <= 0.05) return 0;
   let pop = 0;
   for (const c of state.citizens) if (c.settlementId === s.id) pop++;
-  return Math.max(1, Math.floor((pop / TRADE.CITIZENS_PER_MERCHANT) * Math.min(2, w)));
+  return Math.max(1, Math.floor((pop / TRADE.CITIZENS_PER_MERCHANT) * Math.min(2, w) * Math.max(0.2, 1 + modifiers(state).merchants)));
 }
 
 export function merchantsOut(state: SimulationState, settlementId: number): number {
@@ -149,8 +155,8 @@ export function exportPull(state: SimulationState, settlementId: number, good: G
     if (!m?.hasMarket) continue;
     const unitCost = here.price[good] + haulCost(r) / TRADE.CART_CAPACITY + TRADE.MIN_UNIT_MARGIN;
     const other = settlement(state, otherId);
-    if (!other || buyableUnits(m, other.stockpile[good] + inTransitTo(state, otherId, good), good, unitCost) < TRADE.MIN_LOAD) continue;
-    const margin = m.price[good] * (1 - TRADE.MARKET_TOLL) - here.price[good] - haulCost(r) / TRADE.CART_CAPACITY;
+    if (!other || buyableUnits(m, other.stockpile[good] + inTransitTo(state, otherId, good), good, unitCost, marketToll(state)) < TRADE.MIN_LOAD) continue;
+    const margin = m.price[good] * (1 - marketToll(state)) - here.price[good] - haulCost(r) / TRADE.CART_CAPACITY;
     best = Math.max(best, Math.min(1, margin / Math.max(0.1, here.price[good])));
   }
   return best;
@@ -308,6 +314,7 @@ function floods(ctx: TickContext): void {
 
 /** Tax rate (0..MAX_RATE) in force at a settlement. */
 export function taxRate(state: SimulationState, settlementId: number): number {
+  if (!featureUnlocked(state, Feature.Taxation)) return 0;
   return policyRate(policyOf(state, settlementId), PolicyId.Taxation) * TAX.MAX_RATE;
 }
 
@@ -385,13 +392,13 @@ export function bestOffer(state: SimulationState, from: Settlement, tick: number
       const sellPrice = mTo.price[g];
       const buyPrice = mFrom.price[g];
       const perUnitHaul = haulCost(route) / TRADE.CART_CAPACITY;
-      const lack = buyableUnits(mTo, to.stockpile[g] + inTransitTo(state, toId, g), g, buyPrice + perUnitHaul + TRADE.MIN_UNIT_MARGIN);
+      const lack = buyableUnits(mTo, to.stockpile[g] + inTransitTo(state, toId, g), g, buyPrice + perUnitHaul + TRADE.MIN_UNIT_MARGIN, marketToll(state));
       if (lack < TRADE.MIN_LOAD) continue;
       if (barred(state, from, to, g, tick)) continue;
       const room = Math.max(0, cap[g] - to.stockpile[g] - inTransitTo(state, toId, g));
       const amount = Math.floor(Math.min(spare, lack, TRADE.CART_CAPACITY, room, coin / Math.max(0.01, sellPrice)));
       if (amount < TRADE.MIN_LOAD) continue;
-      const unitMargin = sellPrice * (1 - TRADE.MARKET_TOLL) - buyPrice - haulCost(route) / amount;
+      const unitMargin = sellPrice * (1 - marketToll(state)) - buyPrice - haulCost(route) / amount;
       if (unitMargin < TRADE.MIN_UNIT_MARGIN) continue;
       if (!best || unitMargin * amount > best.unitMargin * best.amount) {
         best = { route, from, to, good: g, amount, buyPrice, sellPrice, unitMargin: r2(unitMargin) };
@@ -496,7 +503,7 @@ export function arriveAtMarket(state: SimulationState, sh: Shipment, tick: numbe
     const sold = Math.floor(Math.min(have, room, dest.treasury / Math.max(0.01, price)));
     if (sold <= 0) continue;
     const pay = r2(sold * price);
-    const dues = r2(pay * TRADE.MARKET_TOLL);
+    const dues = r2(pay * marketToll(state));
     sh.cargo[g] -= sold;
     dest.stockpile[g] += sold;
     dest.treasury = r2(dest.treasury - pay + dues);
@@ -523,7 +530,7 @@ export function arriveAtMarket(state: SimulationState, sh: Shipment, tick: numbe
     const homeCap = settlementCapacity(state, home.id);
     const options = ALL_GOODS.map((g) => {
       const spare = Math.min(mDest.surplus[g], dest.stockpile[g]);
-      const lack = buyableUnits(mHome, home.stockpile[g] + inTransitTo(state, home.id, g), g, mDest.price[g] + TRADE.MIN_UNIT_MARGIN);
+      const lack = buyableUnits(mHome, home.stockpile[g] + inTransitTo(state, home.id, g), g, mDest.price[g] + TRADE.MIN_UNIT_MARGIN, marketToll(state));
       const room = Math.max(0, homeCap[g] - home.stockpile[g]);
       const price = mDest.price[g];
       const amount = Math.floor(Math.min(spare, lack, space, room, sh.purse / Math.max(0.01, price)));

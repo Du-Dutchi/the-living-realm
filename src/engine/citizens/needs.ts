@@ -17,7 +17,8 @@
  * Deaths go through population's `removeCitizen`.
  */
 import { HOUSING, NEEDS, WELLBEING, CLIMATE, POPULATION, TAX, TIME } from '../config/balance';
-import { policyOf, policyRate, PolicyId } from '../policies';
+import { policyOf, policyRate, PolicyId, Feature } from '../policies';
+import { featureUnlocked, modifiers } from '../progress';
 import { bySeason, coldness } from '../climate';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { housingStatus, isHouse, waterCapacity } from '../economy';
@@ -35,6 +36,7 @@ const WORK_ACTIVITIES: ReadonlySet<Activity> = new Set<Activity>([
   Activity.Constructing,
   Activity.Farming,
   Activity.Crafting,
+  Activity.Studying,
 ]);
 
 function energyDrain(c: Citizen): number {
@@ -69,6 +71,12 @@ export interface MoodContext {
   readonly hallCrowded: boolean;
   /** Tax rate in force (0..TAX.MAX_RATE). */
   readonly taxRate?: number;
+  /** Extra tax rate tolerated before people grumble (technologies, charters). */
+  readonly taxTolerance?: number;
+  /** Flat happiness from charters and technologies. */
+  readonly bonus?: number;
+  /** Extra happiness of living in a house of one’s own (better housing). */
+  readonly homeComfort?: number;
 }
 
 const CALM: MoodContext = { waterShortage: 0, heating: 1, hallCrowded: false };
@@ -84,9 +92,10 @@ export function happinessFactors(c: Citizen, housed = false, mood: MoodContext =
     ['Loneliness', -Math.max(0, 50 - c.social) * 0.4],
     ['Ill health', -(100 - c.health) * 0.3 - (c.sickTicks > 0 ? 8 : 0)],
     ['A trade', c.occupation !== 'settler' ? 5 : 0],
-    ['A home of their own', housed ? HOUSING.HOUSE_HAPPINESS : 0],
+    ['A home of their own', housed ? HOUSING.HOUSE_HAPPINESS + (mood.homeComfort ?? 0) : 0],
     ['Water shortage', -mood.waterShortage * HOUSING.WATER_SHORTAGE_HAPPINESS],
-    ['Taxes', -Math.max(0, (mood.taxRate ?? 0) - TAX.TOLERATED_RATE) * TAX.HAPPINESS_PER_RATE],
+    ['Taxes', -Math.max(0, (mood.taxRate ?? 0) - TAX.TOLERATED_RATE - (mood.taxTolerance ?? 0)) * TAX.HAPPINESS_PER_RATE],
+    ['Laws and customs', mood.bonus ?? 0],
   ];
 }
 
@@ -94,6 +103,7 @@ export const HAPPINESS_BASE = 70;
 
 /** Tax rate in force at a settlement (as trade/taxRate; kept here to avoid an import cycle). */
 function taxRateAt(state: SimulationState, settlementId: number): number {
+  if (!featureUnlocked(state, Feature.Taxation)) return 0;
   return policyRate(policyOf(state, settlementId), PolicyId.Taxation) * TAX.MAX_RATE;
 }
 
@@ -106,7 +116,13 @@ export function moodFor(state: SimulationState, settlementId: number, analysis: 
   const pop = state.citizens.filter((c) => c.settlementId === settlementId).length;
   const water = waterCapacity(state, settlementId, analysis as Parameters<typeof waterCapacity>[2]);
   const s = state.settlements.find((x) => x.id === settlementId);
-  return { waterShortage: pop === 0 ? 0 : Math.max(0, pop - water) / pop, heating: s?.heating ?? 1, hallCrowded, taxRate: taxRateAt(state, settlementId) };
+  return { waterShortage: pop === 0 ? 0 : Math.max(0, pop - water) / pop, heating: s?.heating ?? 1, hallCrowded, taxRate: taxRateAt(state, settlementId), ...progressMood(state) };
+}
+
+/** The parts of the mood that come from technologies and charters. */
+function progressMood(state: SimulationState): Pick<MoodContext, 'taxTolerance' | 'bonus' | 'homeComfort'> {
+  const m = modifiers(state);
+  return { taxTolerance: m.taxTolerance, bonus: m.happiness, homeComfort: m.homeComfort };
 }
 
 function shelterTarget(state: SimulationState, c: Citizen, mood: MoodContext): number {
@@ -170,6 +186,7 @@ export class NeedsSystem implements SimSystem {
         heating: s.heating,
         hallCrowded: tick % TIME.TICKS_PER_DAY === 2 || tick % 50 === 0 ? housingStatus(state, s.id).hallOvercrowding > 0 : (this.crowded.get(s.id) ?? false),
         taxRate: taxRateAt(state, s.id),
+        ...progressMood(state),
       });
       this.crowded.set(s.id, moods.get(s.id)?.hallCrowded ?? false);
     }

@@ -16,6 +16,7 @@ export const Activity = {
   Constructing: 'constructing',
   Farming: 'farming',
   Crafting: 'crafting',
+  Studying: 'studying',
   CollectingFirewood: 'collecting_firewood',
   Drinking: 'drinking',
   Warming: 'warming',
@@ -40,6 +41,7 @@ export const ACTIVITY_LABELS: Readonly<Record<Activity, string>> = {
   constructing: 'Constructing',
   farming: 'Tending the fields',
   crafting: 'Crafting tools',
+  studying: 'Studying',
   collecting_firewood: 'Collecting firewood',
   drinking: 'Drinking',
   warming: 'Warming by the fire',
@@ -65,6 +67,7 @@ export const Occupation = {
   Farmer: 'farmer',
   Craftsman: 'craftsman',
   Merchant: 'merchant',
+  Scholar: 'scholar',
 } as const;
 export type Occupation = (typeof Occupation)[keyof typeof Occupation];
 
@@ -78,6 +81,7 @@ export const OCCUPATION_LABELS: Readonly<Record<Occupation, string>> = {
   farmer: 'Farmer',
   craftsman: 'Craftsman',
   merchant: 'Merchant',
+  scholar: 'Scholar',
 };
 
 export const OCCUPATION_FOR_CATEGORY: Readonly<Record<LabourCategory, Occupation>> = {
@@ -91,6 +95,7 @@ export const OCCUPATION_FOR_CATEGORY: Readonly<Record<LabourCategory, Occupation
   farming: Occupation.Farmer,
   crafting: Occupation.Craftsman,
   trade: Occupation.Merchant,
+  research: Occupation.Scholar,
 };
 
 /** 0..1 proficiency. Improves slowly with practice. */
@@ -102,6 +107,8 @@ export interface Skills {
   building: number;
   farming: number;
   crafting: number;
+  /** Study: scholars work faster with it. Everyone starts with a little; it grows only by studying. */
+  learning: number;
 }
 
 export const SKILL_FOR_CATEGORY: Readonly<Record<GatherCategory, keyof Skills>> = {
@@ -124,6 +131,7 @@ export const SKILL_FOR_LABOUR: Readonly<Record<LabourCategory, keyof Skills>> = 
   crafting: 'crafting',
   /** Merchants know the roads as scouts do. */
   trade: 'scouting',
+  research: 'learning',
 };
 
 export interface Inventory {

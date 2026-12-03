@@ -33,7 +33,25 @@ export type { DevelopmentNeed } from './planning';
 export type { MetricsSample, SettlementMetrics } from './wellbeing/metrics';
 export { ADVISOR_INFO, type Advice, type AdviceSeverity, type AdvisorRole } from './advisors';
 export type { ChronicleCategory, ChronicleEntry, ChronicleSeverity } from './chronicle';
-export type { GoodStatus, MoodFactor, ProgressReport, RequirementProgress, StatusReport } from './reports';
+export type { GoodStatus, MoodFactor, StatusReport } from './reports';
+export {
+  AGES,
+  CHARTERS,
+  TECHNOLOGIES,
+  TECH_CATEGORIES,
+  TECH_CATEGORY_NAMES,
+  type AgeId,
+  type AgeView,
+  type CharterId,
+  type Modifiers,
+  type ProclaimResult,
+  type ProgressReport,
+  type RequirementStatus,
+  type TechCategory,
+  type TechId,
+  type TechState,
+  type TechView,
+} from './progress';
 export { LIFE_STAGE_LABELS, type DeathCause, type LifeStage } from './citizens';
 export type { BuildingCount, DevelopmentReport, ProjectView } from './planning/report';
 export {

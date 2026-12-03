@@ -3,12 +3,12 @@
  * breakdowns its tooltips explain), resources, and historical progress.
  * Everything here is plain, copy-safe data computed on demand.
  */
-import { BUILDING_DEFS } from '../buildings';
 import { HAPPINESS_BASE, happinessFactors, moodFor } from '../citizens/needs';
 import { dailyFuelNeed, temperatureAt } from '../climate';
-import { AGES, TECHNOLOGIES, type AgeDef } from '../config/progress';
-import { TIME } from '../config/balance';
-import { DAYS_PER_YEAR, tickToCalendar, type CalendarDate } from '../core/calendar';
+import { AGES } from '../config/progress';
+import { ageDef, featureUnlocked } from '../progress';
+import { Feature } from '../policies';
+import { tickToCalendar, type CalendarDate } from '../core/calendar';
 import type { SimulationState, WorldAnalysis } from '../core/types';
 import { isHouse, reservedGoods, settlementCapacity, waterCapacity } from '../economy';
 import { ALL_GOODS, GOOD_NAMES, type Good } from '../resources';
@@ -52,6 +52,8 @@ export interface StatusReport {
   /** The settlement's coin: treasury, tax rate and yesterday's movements. */
   readonly gold: {
     readonly treasury: number;
+    /** Whether Currency is known (taxes and coin exist at all). */
+    readonly coinage: boolean;
     readonly taxRate: number;
     /** Yesterday: taxes raised, trade income (sales abroad + dues − imports) and works (roads, bridges, upkeep). */
     readonly taxes: number | null;
@@ -126,12 +128,13 @@ export function buildStatusReport(state: SimulationState, analysis: WorldAnalysi
   if (elders > 0) causes.push(`${elders} elders (frailer)`);
 
   const avg = (f: (c: (typeof people)[number]) => number): number => (pop === 0 ? 0 : people.reduce((n, c) => n + f(c), 0) / pop);
-  const progress = buildProgressReport(state, tick);
+  const age = ageDef(state.progress.age);
+  const nextAge = AGES[state.progress.age];
   return {
     settlementName: s?.name ?? 'Unnamed',
     calendar: tickToCalendar(tick),
     temperature: r1(temperatureAt(tick)),
-    age: { name: progress.current.name, description: progress.current.description, next: progress.next?.name ?? null },
+    age: { name: age.name, description: age.focus, next: nextAge?.name ?? null },
     population: {
       total: pop,
       children: m?.children ?? people.filter((c) => stageOf(c) === 'child').length,
@@ -143,6 +146,7 @@ export function buildStatusReport(state: SimulationState, analysis: WorldAnalysi
     goods,
     gold: {
       treasury: Math.floor(s?.treasury ?? 0),
+      coinage: featureUnlocked(state, Feature.Taxation),
       taxRate: Math.round((mood.taxRate ?? 0) * 100) / 100,
       taxes: s?.book.yesterday ? r1(s.book.yesterday.taxes) : null,
       trade: s?.book.yesterday ? r1(s.book.yesterday.exportIncome + s.book.yesterday.tolls - s.book.yesterday.importSpending) : null,
@@ -167,60 +171,3 @@ export function buildStatusReport(state: SimulationState, analysis: WorldAnalysi
   };
 }
 
-// ── Historical progress ────────────────────────────────────────────────────
-
-export interface RequirementProgress {
-  readonly label: string;
-  readonly met: boolean;
-  /** "34 / 60", or a note for systems not yet built. */
-  readonly progress: string;
-}
-
-export interface ProgressReport {
-  readonly current: AgeDef;
-  readonly next: AgeDef | null;
-  readonly requirements: readonly RequirementProgress[];
-  readonly later: readonly AgeDef[];
-  readonly technologies: ReadonlyArray<{ readonly id: string; readonly name: string; readonly ageName: string; readonly effect: string; readonly requires: string }>;
-}
-
-export function buildProgressReport(state: SimulationState, tick: number): ProgressReport {
-  const current = AGES[0] as AgeDef;
-  const next = AGES[1] ?? null;
-  const years = tick / (DAYS_PER_YEAR * TIME.TICKS_PER_DAY);
-  const pop = state.citizens.length;
-  // The realm's stability: its settlements' readings, weighted by population.
-  let weighted = 0;
-  let people = 0;
-  for (const s of state.settlements) {
-    const latest = s.metrics.latest;
-    if (!latest) continue;
-    weighted += latest.stability * latest.population;
-    people += latest.population;
-  }
-  const stability = people > 0 ? weighted / people : 0;
-  const requirements: RequirementProgress[] = (next?.requirements ?? []).map((r) => {
-    switch (r.kind) {
-      case 'population':
-        return { label: r.label, met: pop >= (r.target ?? 0), progress: `${pop} / ${r.target}` };
-      case 'years':
-        return { label: r.label, met: years >= (r.target ?? 0), progress: `${years.toFixed(1)} / ${r.target}` };
-      case 'stability':
-        return { label: r.label, met: stability >= (r.target ?? 0), progress: `${Math.round(stability)} / ${r.target}` };
-      case 'building': {
-        const built = state.buildings.some((b) => b.type === r.building && b.stage === 'operating');
-        return { label: r.label, met: built, progress: built ? 'built' : `no ${BUILDING_DEFS[r.building ?? 'house'].name.toLowerCase()} yet` };
-      }
-      case 'system':
-        return { label: r.label, met: false, progress: 'not yet in the game' };
-    }
-  });
-  const ageName = (id: string): string => AGES.find((a) => a.id === id)?.name ?? id;
-  return {
-    current,
-    next,
-    requirements,
-    later: AGES.slice(2),
-    technologies: TECHNOLOGIES.map((t) => ({ id: t.id, name: t.name, ageName: ageName(t.age), effect: t.effect, requires: t.requires })),
-  };
-}

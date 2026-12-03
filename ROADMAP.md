@@ -103,12 +103,23 @@ Phases are ordered; scope inside each will be refined as we go.
 - [ ] Longer production chains (planks, flour, bread)
 - [ ] Trade with more than two goods per trip; caravans along multi-settlement routes
 
-## Phase 11 — The wider realm
+## Phase 11 — Historical ages and technology ✅ (v0.11.0)
+- [x] Five ages with measured, configurable requirements; proclamation with an exclusive charter
+- [x] Knowledge from scholars (hall, scriptorium) and from work; policy-driven research; Research policy
+- [x] 35 technologies gating buildings, features, road grades and settlement numbers; unbuilt systems marked planned
+- [x] Technology panel and visual technology tree
+
+## Phase 11.5 — Planned systems the tree already names
+- [ ] Hunting and livestock; mills and food chains
+- [ ] Security: fortifications, castles, guards and the Defence policy
+- [ ] Public services: hospitals, schools, universities, culture
+- [ ] Diplomacy with other realms
+
+## Phase 12 — The wider realm
 - [ ] Merchants and settlers revealing land on their travels; danger on expeditions
-- [ ] Technology/knowledge
 - [ ] Events: weather, fire, disease, bandits, merchants; security as a need
 
-## Phase 12 — Persistence, polish and scale
+## Phase 13 — Persistence, polish and scale
 - [ ] IndexedDB save/load with versioned migrations; autosave
 - [ ] Simulation in a Web Worker
 - [ ] Larger worlds (512²+) with tilemap chunk streaming

@@ -18,7 +18,8 @@
 import { chronicle } from '../chronicle';
 import { ROADS, TIME } from '../config/balance';
 import type { SimServices, SimSystem, SimulationState, TickContext } from '../core/types';
-import { labourWeight, policyOf } from '../policies';
+import { Feature, labourWeight, policyOf } from '../policies';
+import { featureUnlocked, maxRoadLevel, modifiers } from '../progress';
 import { consumeGoods, type Settlement } from '../settlements';
 import { postJob, removeTask } from '../tasks';
 import { TERRAIN_INFO, Terrain } from '../world/terrain';
@@ -115,6 +116,7 @@ function roadCandidates(state: SimulationState, s: Settlement, flow: TradeFlow, 
   if (!hall || !Number.isFinite(scale)) return out;
   const { world, roads } = state;
   const r = ROADS.REACH;
+  const cap = maxRoadLevel(state);
   for (let y = Math.max(0, hall.y - r); y <= Math.min(world.height - 1, hall.y + r); y++) {
     for (let x = Math.max(0, hall.x - r); x <= Math.min(world.width - 1, hall.x + r); x++) {
       const i = y * world.width + x;
@@ -123,7 +125,7 @@ function roadCandidates(state: SimulationState, s: Settlement, flow: TradeFlow, 
       if (level < PathLevel.Footpath && trade <= 0) continue;
       if (busy.has(i) || !canHoldPath(state, i)) continue;
       const score = (roads.traffic[i] as number) + trade * ROADS.TRADE_WEIGHT;
-      const want = wantedLevel(score, scale);
+      const want = Math.min(wantedLevel(score, scale), cap);
       if (want <= level) continue;
       const next = Math.max(PathLevel.DirtRoad, level + 1) as RoadLevel;
       if (nearestSettlement(state, x, y) !== s.id) continue;
@@ -263,12 +265,14 @@ export function planRoadWorks(state: SimulationState, s: Settlement, flow: Trade
   const busy = inProjects(state);
 
   // Bridges first: they change the network most.
-  const bridge = bridgeCandidate(state, s, flow, scale, busy);
+  const costF = Math.max(0.2, 1 + modifiers(state).roadCost);
+  const coin = featureUnlocked(state, Feature.Taxation) ? 1 : 0;
+  const bridge = featureUnlocked(state, Feature.Bridges) ? bridgeCandidate(state, s, flow, scale, busy) : null;
   if (bridge) {
     const n = bridge.tiles.length;
-    const wood = ROADS.BRIDGE_WOOD_PER_TILE * n;
-    const stone = ROADS.BRIDGE_STONE_PER_TILE * n;
-    const gold = ROADS.BRIDGE_GOLD_PER_TILE * n;
+    const wood = Math.ceil(ROADS.BRIDGE_WOOD_PER_TILE * n * costF);
+    const stone = Math.ceil(ROADS.BRIDGE_STONE_PER_TILE * n * costF);
+    const gold = ROADS.BRIDGE_GOLD_PER_TILE * n * costF * coin;
     const missing = lacking(s, wood, stone, gold);
     if (missing.length === 0) {
       pay(s, wood, stone, gold);
@@ -303,9 +307,9 @@ export function planRoadWorks(state: SimulationState, s: Settlement, flow: Trade
     if (tiles.length < 3 && seed.score < ROADS.PAVED_AT) continue; // not worth a gang for a stub
     const level = seed.next;
     const n = tiles.length;
-    const wood = ROADS.WOOD_PER_TILE[level] * n;
-    const stone = ROADS.STONE_PER_TILE[level] * n;
-    const gold = ROADS.GOLD_PER_TILE[level] * n;
+    const wood = Math.ceil(ROADS.WOOD_PER_TILE[level] * n * costF);
+    const stone = Math.ceil(ROADS.STONE_PER_TILE[level] * n * costF);
+    const gold = ROADS.GOLD_PER_TILE[level] * n * costF * coin;
     const missing = lacking(s, wood, stone, gold);
     if (missing.length > 0) {
       if (!bridge) rw.waiting[s.id] = `A ${PATH_LEVEL_NAMES[level].toLowerCase()} waits for ${missing.join(', ')}`;

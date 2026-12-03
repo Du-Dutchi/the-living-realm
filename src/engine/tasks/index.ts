@@ -66,7 +66,7 @@ export interface BuildTask extends TaskBase {
 
 export interface OperateTask extends TaskBase {
   readonly kind: 'operate';
-  readonly category: 'farming' | 'crafting';
+  readonly category: 'farming' | 'crafting' | 'research';
   readonly buildingId: number;
 }
 

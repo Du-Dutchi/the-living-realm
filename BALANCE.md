@@ -597,7 +597,74 @@ Tuning history:
   - The capital could not place its market at 40+ people; the planner's search radius now grows from 40 people.
   - The road planner reported "waits for 0 stone" when only gold was short.
 
+## Progress (`config/progress.ts`)
+
+### Ages
+
+| Requirement | II Agricultural | III Commercial | IV Kingdom | V Imperial |
+|---|---|---|---|---|
+| People in the realm | 22 | 55 | 120 | 250 |
+| Days of food in store | 6 | 8 | 10 | 10 |
+| Daily output (goods made, value) | — | 70 | 180 | 400 |
+| Stability | 55 | 60 | 65 | 70 |
+| Knowledge gathered (lifetime) | 100 | 450 | 1,500 | 4,000 |
+| Technologies of the current age | 2 | 4 | 4 | 2 |
+| Road tiles | 15 footpath+ | 25 dirt+ | 30 improved+ | 40 paved |
+| Settlements | — | — | 3 | 5 |
+
+Settlements the realm can govern: 2 / 3 / 3 / 5 / 8 by age, plus technology and charter bonuses. Best road grade: dirt (2) at the start, improved (3) with Improved roads, paved (4) with Advanced engineering.
+
+### Research (`RESEARCH`)
+
+| Constant | Value | Meaning |
+|---|---|---|
+| Hall study | 2 scholars, 1.5 knowledge per 100-tick shift | Communal hall, from the start |
+| Scriptorium study | 2 scholars, 2.5 per shift | Needs Writing; costs 25 timber, 15 stone |
+| `LEARNING_BY_DOING` | 0.02 | Knowledge per unit of goods made yesterday |
+| `EMA_DAYS` | 5 | Smoothing of the knowledge rate shown |
+| `STUDY_DEMAND` / `STUDY_DEMAND_IDLE` | 0.5 / 0.08 | Scholar demand while something can be researched / when nothing can |
+| `COST_EXPONENT` | 0.5 | Choice score = field weight ÷ cost^0.5 |
+| Research policy | default 50 (Survival 15, Growth 35, Expansion 30, Security 25) | Labour share for study and weight of the learning field |
+
+Technology costs: Age I 30–40, Age II 60–90, Age III 110–150, Age IV 250–350, Age V 550–700 knowledge.
+
+### Technology effects (`Modifiers`, summed)
+
+| Modifier | Where it applies |
+|---|---|
+| `farmYield`, `forageYield`, `gatherYield` | Farm harvests, wild food, timber, stone and firewood per trip |
+| `craftOutput` | Tools per workshop batch |
+| `knowledge` | Every knowledge gain |
+| `buildSpeed` | Construction and road work |
+| `spoilage`, `fuelUse` | Daily food spoilage, firewood per home |
+| `skillGain` | Skill practice |
+| `homeComfort`, `happiness` | Happiness of the housed; everyone |
+| `taxTolerance` | Tax rate tolerated before happiness falls (`TAX.TOLERATED_RATE` + this) |
+| `tradeToll`, `merchants` | Market toll × (1 + this); merchants per settlement × (1 + this) |
+| `roadCost`, `range`, `settlements` | Road and bridge materials; expedition route limit (tiles); settlements governed |
+
+### Charters
+
+| Age | Charter | Gains | Costs |
+|---|---|---|---|
+| II | Open fields | farms +15 % | wild food −30 % |
+| II | Craft villages | gathering +10 %, skills +30 % faster | farms −5 % |
+| III | Free markets | no market toll, merchants +50 % | 4 points less tax tolerated |
+| III | Guild charters | tools +30 %, knowledge +15 % | merchants −30 % |
+| IV | Crown administration | 6 points more tax tolerated | happiness −2 |
+| IV | Chartered towns | happiness +3, building +10 % | 2 points less tax tolerated |
+| V | Imperial bureaucracy | 4 more settlements, 5 points more tax tolerated | knowledge −10 % |
+| V | Patronage of learning | knowledge +40 %, happiness +2 | 3 points less tax tolerated |
+
+## Observed behaviour — Phase 11
+
+- **Age I survival** (no player input, Settlement Age rules: no granary, workshop, market or coin): greenvale, highmoor and riverlands all reach day 90 with no deaths.
+- **Time to Age II** (all requirements met, proclaimed at once): day 53 greenvale, 56 highmoor, 50 riverlands. Population is the last requirement on every seed. With 25 people required it took 53–84 days, so the requirement was lowered to 22.
+- **Research pace in Age I:** about 1–6 knowledge a day; all five Age I technologies that exist are known by day 40–55. After that the scholars mostly stand down (`STUDY_DEMAND_IDLE`) and knowledge accrues slowly for the next age's requirement.
+- **Age II:** knowledge rises to about 9–15 a day once Writing brings a scriptorium. The workshop opens around day 30 when a game starts in Age III (it opened earlier before scholars shared the labour). Age III needs 55 people, which at day 120 is still some way off (31–34 people).
+
 ## Change log
+- 2026-12-03 — Phase 11 (ages and technology): `config/progress.ts` rewritten (5 ages, 35 technologies, 8 charters, `RESEARCH`); Research policy (default 50) and `research` labour category; Scriptorium; communal hall gains a study production. Age II population requirement 25 → 22 after soaks. Granary, workshop, market, coin and taxes, bridges and road grades above dirt are now gated by technology.
 - 2026-12-03 — Phase 10 (economy): `TRADE`, `TAX` and `ROADS` added; `FOOTPATHS.COST_FACTOR` gains improved road (0.55) and paved 0.5 → 0.45; `EXPANSION.COIN_SHARE`; `PLANNING.SEARCH_GROWTH_*`. Policies: Commerce → Trade (available), Industry and Taxation added.
 - 2026-12-03 — Phase 9 (expansion): `EXPANSION` and `MIGRATION` added.
 - 2026-12-03 — Phase 8 (exploration): `EXPLORATION`, `DISCOVERY` and `SUITABILITY` added; Exploration policy (multipliers now over 5 available policies); `AI.EXPLORE_*`, `VISION_RADIUS`, `SCOUT_VISION_RADIUS` and `STARTING_REVEAL_RADIUS` removed.

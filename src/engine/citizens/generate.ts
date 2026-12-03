@@ -84,7 +84,7 @@ export function generateSettlers(rng: Rng, params: SettlerParams): Citizen[] {
   const settlers: Citizen[] = [];
 
   for (let n = 0; n < count; n++) {
-    const skills: Skills = { foraging: 0, woodcutting: 0, mining: 0, scouting: 0, building: 0, farming: 0, crafting: 0 };
+    const skills: Skills = { foraging: 0, woodcutting: 0, mining: 0, scouting: 0, building: 0, farming: 0, crafting: 0, learning: 0.1 };
     for (const key of SKILL_KEYS) skills[key] = round2(rng.range(SETTLERS.SKILL_MIN, SETTLERS.SKILL_MAX));
     const specialty = SKILL_KEYS[n % SKILL_KEYS.length] as keyof Skills; // spread specialties evenly
     skills[specialty] = round2(Math.min(1, skills[specialty] + SETTLERS.SPECIALTY_BONUS));
@@ -159,7 +159,7 @@ export function generateNewcomer(
   const given = pickGivenName(rng, takenNames, options.sex);
   const name = given ? `${given} ${options.family ?? rng.pick(FAMILY_NAMES)}` : base.name;
   const specialty = rng.pick(SKILL_KEYS);
-  const skills = { ...base.skills, [specialty]: round2(Math.min(1, base.skills[specialty] + SETTLERS.SPECIALTY_BONUS)) };
+  const skills = { ...base.skills, learning: base.skills.learning ?? 0.1, [specialty]: round2(Math.min(1, base.skills[specialty] + SETTLERS.SPECIALTY_BONUS)) };
   return { ...base, name, sex: sexOfName(given ?? base.name.split(' ')[0] ?? ''), skills };
 }
 
@@ -183,7 +183,7 @@ export function generateChild(
 ): Citizen {
   const sex: Sex = rng.next() < 0.5 ? 'female' : 'male';
   const given = pickGivenName(rng, params.takenNames, sex) ?? 'Child';
-  const skills: Skills = { foraging: 0, woodcutting: 0, mining: 0, scouting: 0, building: 0, farming: 0, crafting: 0 };
+  const skills: Skills = { foraging: 0, woodcutting: 0, mining: 0, scouting: 0, building: 0, farming: 0, crafting: 0, learning: 0.1 };
   for (const key of SKILL_KEYS) skills[key] = round2(rng.range(0.05, 0.2));
   const m = params.mother;
   return {

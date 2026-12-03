@@ -34,6 +34,7 @@ const CATEGORY_LABEL: Readonly<Record<ChronicleCategory, string>> = {
   expedition: 'Expedition',
   expansion: 'Expansion',
   trade: 'Trade',
+  knowledge: 'Knowledge',
   history: 'History',
 };
 

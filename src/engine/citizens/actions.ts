@@ -24,8 +24,10 @@ import { consumeGoods, depositGoods, recordUse, takeGoods } from '../settlements
 import { claimTask, getTask, markUnreachable, releaseTask, removeTask } from '../tasks';
 import { harvestTile } from '../world/mutate';
 import type { TilePoint } from '../world/WorldMap';
+import { gainKnowledge, modifiers, studyYield } from '../progress';
 import {
   Activity,
+  Occupation,
   OCCUPATION_FOR_CATEGORY,
   SKILL_FOR_CATEGORY,
   SKILL_FOR_LABOUR,
@@ -305,6 +307,11 @@ function workDuration(c: Citizen, state: SimulationState, category: GatherCatego
   return skilledDuration(c, state, WORK.WORK_TICKS[category], c.skills[SKILL_FOR_CATEGORY[category]]);
 }
 
+/** Skills improve faster with specialisation (technologies and charters). */
+function skillGainFactor(state: SimulationState): number {
+  return Math.max(0.2, 1 + modifiers(state).skillGain);
+}
+
 function practise(c: Citizen, category: LabourCategory | null, gain: number = WORK.SKILL_GAIN_PER_TICK): void {
   if (!category) return;
   const key = SKILL_FOR_LABOUR[category];
@@ -402,12 +409,12 @@ export function stepAction(c: Citizen, ctx: TickContext): void {
           roadworkTick(c, ctx);
           return;
         case 'forage_eat':
-          practise(c, 'food');
+          practise(c, 'food', WORK.SKILL_GAIN_PER_TICK * skillGainFactor(state));
           if (a.phaseTicks >= Math.round(workDuration(c, state, 'food') / 2)) finishForaging(c, ctx);
           return;
         default: {
           const category = (a.category ?? 'food') as GatherCategory;
-          practise(c, category);
+          practise(c, category, WORK.SKILL_GAIN_PER_TICK * skillGainFactor(state));
           if (a.phaseTicks >= workDuration(c, state, category)) finishGathering(c, ctx);
           return;
         }
@@ -549,6 +556,11 @@ function onArrive(c: Citizen, ctx: TickContext): void {
         removeTask(state.board, a.taskId);
         a.taskId = null;
         finish(c);
+        return;
+      }
+      if (production.kind === 'study') {
+        depositAll(c, state);
+        startPhase(c, 'working', Activity.Studying);
         return;
       }
       if (production.kind === 'craft') {
@@ -938,8 +950,8 @@ function buildTick(c: Citizen, ctx: TickContext): void {
     finish(c);
     return;
   }
-  practise(c, a.category, CONSTRUCTION.BUILD_SKILL_GAIN_PER_TICK);
-  const rate = CONSTRUCTION.BUILD_RATE * (0.6 + 0.8 * c.skills.building) * toolSpeed(state, c.settlementId);
+  practise(c, a.category, CONSTRUCTION.BUILD_SKILL_GAIN_PER_TICK * skillGainFactor(state));
+  const rate = CONSTRUCTION.BUILD_RATE * (0.6 + 0.8 * c.skills.building) * toolSpeed(state, c.settlementId) * (1 + modifiers(state).buildSpeed);
   job.work = Math.min(job.workRequired, job.work + rate);
   c.stats.built += rate;
   if (job.work >= job.workRequired) {
@@ -969,8 +981,8 @@ function roadworkTick(c: Citizen, ctx: TickContext): void {
     finish(c);
     return;
   }
-  practise(c, a.category, CONSTRUCTION.BUILD_SKILL_GAIN_PER_TICK);
-  const rate = CONSTRUCTION.BUILD_RATE * (0.6 + 0.8 * c.skills.building) * toolSpeed(state, c.settlementId);
+  practise(c, a.category, CONSTRUCTION.BUILD_SKILL_GAIN_PER_TICK * skillGainFactor(state));
+  const rate = CONSTRUCTION.BUILD_RATE * (0.6 + 0.8 * c.skills.building) * toolSpeed(state, c.settlementId) * (1 + modifiers(state).buildSpeed);
   c.stats.built += rate;
   if (!contributeRoadWork(state, ctx.services, task.projectId, rate, tick)) {
     removeTask(state.board, a.taskId);
@@ -1094,18 +1106,27 @@ function operateTick(c: Citizen, ctx: TickContext): void {
   const a = c.action;
   const workplace = buildingOf(state, a.buildingId);
   const production = workplace ? BUILDING_DEFS[workplace.type].production : null;
-  if (!workplace || !production || (production.kind !== 'farm' && production.kind !== 'craft')) {
+  if (!workplace || !production || (production.kind !== 'farm' && production.kind !== 'craft' && production.kind !== 'study')) {
     removeTask(state.board, a.taskId);
     a.taskId = null;
     finish(c);
     return;
   }
-  practise(c, a.category);
+  practise(c, a.category, WORK.SKILL_GAIN_PER_TICK * skillGainFactor(state));
   const skill = c.skills[SKILL_FOR_LABOUR[a.category ?? 'farming']];
   if (a.phaseTicks < skilledDuration(c, state, production.workTicks, skill)) return;
+  if (production.kind === 'study') {
+    // A shift of study: knowledge for the realm, nothing to carry.
+    gainKnowledge(state, studyYield(state, production.knowledge), tick);
+    c.occupation = Occupation.Scholar;
+    releaseTask(state.board, a.taskId, c.id);
+    a.taskId = null;
+    finish(c);
+    return;
+  }
 
   const output: Good = production.kind === 'farm' ? 'food' : production.output;
-  const made = production.kind === 'farm' ? farmYield(state, workplace, tick) : production.amount;
+  const made = production.kind === 'farm' ? farmYield(state, workplace, tick) : Math.round(production.amount * (1 + modifiers(state).craftOutput) * 10) / 10;
   c.inventory.good = output;
   c.inventory.amount = Math.min(c.inventory.capacity, made);
   c.inventory.forBuilding = null;
@@ -1129,7 +1150,9 @@ function finishGathering(c: Citizen, ctx: TickContext): void {
   const bonus = production?.kind === 'gather_base' ? production.yieldBonus : 1;
   const room = c.inventory.capacity - (c.inventory.good === category ? c.inventory.amount : 0);
   const season = category === 'food' ? bySeason(CLIMATE.WILD_FOOD_YIELD, ctx.tick) : 1;
-  const taken = harvestTile(state, task.tileIndex, Math.max(1, Math.min(Math.round(WORK.YIELD[category] * bonus * season), room)));
+  const m = modifiers(state);
+  const known = Math.max(0.2, 1 + (category === 'food' ? m.forageYield : m.gatherYield));
+  const taken = harvestTile(state, task.tileIndex, Math.max(1, Math.min(Math.round(WORK.YIELD[category] * bonus * season * known), room)));
   if (taken > 0) {
     if (c.inventory.good !== category) c.inventory.amount = 0;
     c.inventory.good = category;
