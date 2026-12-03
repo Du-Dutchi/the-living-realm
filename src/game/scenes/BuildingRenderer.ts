@@ -3,6 +3,7 @@ import { ALL_GOODS, BuildingType, constructionProgress, tickToCalendar, type Bui
 import type { Projection } from '../projection';
 import type { DeepReadonly, WorldView } from '../view/WorldView';
 import { buildingTextureKey, createBuildingCanvas, createSkeletonCanvas } from '../tiles/buildings';
+import { createIsoBuildingArt, createIsoSkeletonArt, type IsoArt } from '../tiles/isoBuildings';
 import { cropStage, tierForBuilding, type ArchitectureTier, type CropStage } from '../visual/rules';
 
 interface BuildingSprite {
@@ -46,17 +47,93 @@ export class BuildingRenderer {
     private readonly projection: Projection,
   ) {}
 
+  /**
+   * Dimetric only: for each tile just east or south of a building (in front
+   * of its walls), the depth a figure standing there must exceed so it is
+   * not hidden by that building. 0 where no building is near.
+   */
+  private fronts: Float32Array | null = null;
+
+  private rebuildFronts(): void {
+    const { world, buildings } = this.simulation.state;
+    const W = world.width;
+    const H = world.height;
+    if (!this.fronts || this.fronts.length !== W * H) this.fronts = new Float32Array(W * H);
+    const f = this.fronts;
+    f.fill(0);
+    for (const b of buildings) {
+      const d = this.depthOf(b);
+      const x0 = Math.max(0, b.x - 1);
+      const y0 = Math.max(0, b.y - 1);
+      const x1 = Math.min(W - 1, b.x + b.width + 3);
+      const y1 = Math.min(H - 1, b.y + b.height + 3);
+      for (let y = y0; y <= y1; y++) {
+        for (let x = x0; x <= x1; x++) {
+          if (x < b.x + b.width && y < b.y + b.height) continue;
+          const i = y * W + x;
+          if ((f[i] as number) < d) f[i] = d;
+        }
+      }
+    }
+  }
+
+  /** Lowest depth for something standing at a tile-space point to show in front of nearby buildings (dimetric). */
+  frontDepthAt(tx: number, ty: number): number {
+    const f = this.fronts;
+    if (!f) return 0;
+    const W = this.simulation.state.world.width;
+    const x = Math.floor(tx);
+    const y = Math.floor(ty);
+    if (x < 0 || y < 0 || x >= W) return 0;
+    return f[y * W + x] ?? 0;
+  }
+
+  /** Dimetric art geometry (anchor, rise) by texture key. */
+  private readonly isoArt = new Map<string, IsoArt>();
+
+  private get iso(): boolean {
+    return this.projection.id === 'dimetric';
+  }
+
   /** Texture for a type in a style (and crop stage), painted the first time it is needed. */
   private texture(type: BuildingType, tier: ArchitectureTier, crop?: CropStage): string {
+    if (this.iso) {
+      const key = `iso-${buildingTextureKey(type, tier, crop)}`;
+      if (!this.scene.textures.exists(key)) {
+        const art = createIsoBuildingArt(type, tier, crop ?? 'green');
+        this.isoArt.set(key, art);
+        this.scene.textures.addCanvas(key, art.canvas);
+      }
+      return key;
+    }
     const key = buildingTextureKey(type, tier, crop);
     if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, createBuildingCanvas(type, tier, crop ?? 'green'));
     return key;
   }
 
   private skeletonTexture(type: BuildingType): string {
+    if (this.iso) {
+      const key = `iso-skeleton-${type}`;
+      if (!this.scene.textures.exists(key)) {
+        const art = createIsoSkeletonArt(type);
+        this.isoArt.set(key, art);
+        this.scene.textures.addCanvas(key, art.canvas);
+      }
+      return key;
+    }
     const key = `skeleton-${type}`;
     if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, createSkeletonCanvas(type));
     return key;
+  }
+
+  /**
+   * Draw order. Top-down: one layer above the ground. Dimetric: sorted by the
+   * footprint's front (south) corner, x + y + w + h − 1, so nearer buildings
+   * hide those behind; citizens use the same scale (see CitizenRenderer).
+   */
+  depthOf(b: DeepReadonly<Building>): number {
+    if (!this.iso) return 5;
+    return isoDepth(b.x + b.y + b.width + b.height - 1) + b.id * 1e-7;
   }
 
   update(deltaMs = Number.POSITIVE_INFINITY): void {
@@ -77,7 +154,8 @@ export class BuildingRenderer {
       const key = `${stateKey(b)}|${tier}|${farm ? crop : ''}`;
       // Camera culling: buildings off screen are hidden (their state is still tracked).
       const fb = this.projection.footprintBounds(b.x, b.y, b.width, b.height);
-      const inView = view.x < fb.x + fb.width + 8 && view.right > fb.x - 8 && view.y < fb.y + fb.height + 8 && view.bottom > fb.y - 8;
+      const up = this.iso ? 200 : 8;
+      const inView = view.x < fb.x + fb.width + 8 && view.right > fb.x - 8 && view.y < fb.y + fb.height + 8 && view.bottom > fb.y - up;
       if (inView) drawn++;
       if (key !== sprite.key) {
         sprite.key = key;
@@ -95,6 +173,7 @@ export class BuildingRenderer {
       }
     }
     this.drawn = drawn;
+    if (this.iso) this.rebuildFronts();
     for (const [id, sprite] of this.sprites) {
       if (alive.has(id)) continue;
       sprite.image.destroy();
@@ -105,6 +184,7 @@ export class BuildingRenderer {
   }
 
   private create(b: DeepReadonly<Building>): BuildingSprite {
+    if (this.iso) return this.createIso(b);
     const at = this.projection.tileToWorld(b.x, b.y);
     const skeleton = this.scene.add
       .image(at.x, at.y, this.skeletonTexture(b.type))
@@ -118,7 +198,34 @@ export class BuildingRenderer {
     return sprite;
   }
 
+  /** Dimetric: the art's anchor (the footprint's north corner) sits on the footprint's north corner. */
+  private createIso(b: DeepReadonly<Building>): BuildingSprite {
+    const at = this.projection.tileToWorld(b.x, b.y);
+    const depth = this.depthOf(b);
+    const skKey = this.skeletonTexture(b.type);
+    const sk = this.isoArt.get(skKey) as IsoArt;
+    const skeleton = this.scene.add
+      .image(at.x, at.y, skKey)
+      .setOrigin(sk.anchorX / sk.canvas.width, sk.anchorY / sk.canvas.height)
+      .setDepth(depth - 5e-8)
+      .setVisible(false);
+    const key = this.texture(b.type, 0);
+    const art = this.isoArt.get(key) as IsoArt;
+    const image = this.scene.add
+      .image(at.x, at.y, key)
+      .setOrigin(art.anchorX / art.canvas.width, art.anchorY / art.canvas.height)
+      .setDepth(depth);
+    const overlay = this.scene.add.graphics().setDepth(depth + 5e-8);
+    const sprite: BuildingSprite = { image, skeleton, overlay, key: '', wantImage: true, wantSkeleton: false, inView: true };
+    this.sprites.set(b.id, sprite);
+    return sprite;
+  }
+
   private redraw(b: DeepReadonly<Building>, sprite: BuildingSprite): void {
+    if (this.iso) {
+      this.redrawIso(b, sprite);
+      return;
+    }
     const { image, skeleton, overlay: g } = sprite;
     const { x, y, width: w, height: h } = this.projection.footprintBounds(b.x, b.y, b.width, b.height);
     const job = b.construction;
@@ -194,6 +301,96 @@ export class BuildingRenderer {
     if (job) this.drawProgressBar(g, x, y, w, constructionProgress(job), job.kind === 'repair');
   }
 
+  /** The life cycle in dimetric: overlays follow the footprint's diamond. */
+  private redrawIso(b: DeepReadonly<Building>, sprite: BuildingSprite): void {
+    const { image, skeleton, overlay: g } = sprite;
+    const corners = this.projection.footprintCorners(b.x, b.y, b.width, b.height);
+    const [n, e, s, w] = corners;
+    const job = b.construction;
+    const art = this.isoArt.get(image.texture.key);
+    g.clear();
+    skeleton.setVisible(false);
+    const diamondPath = (inset: number): Phaser.Math.Vector2[] => {
+      const cx = (n.x + s.x) / 2;
+      const cy = (n.y + s.y) / 2;
+      return corners.map((p) => ({ x: cx + (p.x - cx) * (1 - inset), y: cy + (p.y - cy) * (1 - inset) }) as Phaser.Math.Vector2);
+    };
+
+    switch (b.stage) {
+      case 'planned':
+        image.setVisible(false);
+        g.lineStyle(2, 0xfff4d6, 0.9);
+        g.strokePoints(diamondPath(0), true);
+        return;
+      case 'site_reserved':
+      case 'supplying': {
+        image.setVisible(false);
+        g.fillStyle(0x8f7a50, 0.55);
+        g.fillPoints(diamondPath(0.04), true);
+        g.lineStyle(2, 0xd8c49a, 0.9);
+        g.strokePoints(diamondPath(0.08), true);
+        g.fillStyle(0x5a3a22, 1);
+        for (const p of diamondPath(0.08)) g.fillRect(p.x - 2, p.y - 10, 4, 12);
+        if (job) {
+          // Piles along the front (south-west) edge.
+          let k = 0;
+          for (const good of ALL_GOODS) {
+            const need = job.required[good] ?? 0;
+            if (need <= 0) continue;
+            const have = Math.min(need, job.delivered[good] ?? 0);
+            const t = 0.2 + k * 0.2;
+            if (t > 0.85) break;
+            const px = w.x + (s.x - w.x) * t;
+            const py = w.y + (s.y - w.y) * t - 10;
+            const blocks = Math.ceil((have / need) * 6);
+            g.fillStyle(0x2a1d12, 0.5);
+            g.fillEllipse(px, py + 4, 26, 10);
+            g.fillStyle(PILE_COLOURS[good] ?? 0xffffff, 1);
+            for (let q = 0; q < blocks; q++) g.fillRect(px - 9 + (q % 3) * 6, py - (q >= 3 ? 5 : 0), 5, 5);
+            k++;
+          }
+        }
+        break;
+      }
+      case 'constructing':
+      case 'complete': {
+        const labour = job ? Math.min(1, job.work / Math.max(1, job.workRequired)) : 1;
+        skeleton.setVisible(labour < 1);
+        const fullH = image.height;
+        const shown = Math.round(fullH * Math.max(0, (labour - 0.15) / 0.85));
+        image.setVisible(shown > 0).setCrop(0, fullH - shown, image.width, shown).setAlpha(1).clearTint();
+        g.lineStyle(2, 0xa8733a, 0.8);
+        const rise = art?.rise ?? 60;
+        for (const p of [w, s, e]) g.lineBetween(p.x, p.y, p.x, p.y - rise * 0.8);
+        break;
+      }
+      case 'operating': {
+        image.setVisible(true).setCrop().setAlpha(1);
+        const wear = Math.max(0, 50 - b.condition) / 50;
+        if (wear > 0) {
+          const v = Math.round(255 * (1 - 0.45 * wear));
+          image.setTint((v << 16) | (v << 8) | v);
+        } else {
+          image.clearTint();
+        }
+        if (b.condition <= 0) {
+          g.lineStyle(3, 0xc0394a, 0.9);
+          g.lineBetween(n.x, n.y, s.x, s.y);
+          g.lineBetween(w.x, w.y, e.x, e.y);
+        }
+        break;
+      }
+    }
+    if (job) {
+      const barW = Math.max(48, (e.x - w.x) * 0.5);
+      const top = n.y - (art?.rise ?? 60) - 6;
+      g.fillStyle(0x1a120a, 0.85);
+      g.fillRect(n.x - barW / 2 - 2, top - 2, barW + 4, 8);
+      g.fillStyle(job.kind === 'repair' ? 0x3a6ea8 : 0xd4a645, 1);
+      g.fillRect(n.x - barW / 2, top, Math.max(2, Math.round(barW * constructionProgress(job))), 4);
+    }
+  }
+
   /** Small piles of each material, filled as it arrives. */
   private drawPiles(
     g: Phaser.GameObjects.Graphics,
@@ -229,6 +426,11 @@ export class BuildingRenderer {
     g.fillStyle(repair ? 0x3a6ea8 : 0xd4a645, 1);
     g.fillRect(bx, by, Math.max(1, Math.round(barW * progress)), 2);
   }
+}
+
+/** Dimetric depth band for a sort key (tile x + y): above the ground layers (0–1), below markers (20+). */
+export function isoDepth(key: number): number {
+  return 2 + key * 0.01;
 }
 
 /** What determines the drawing: stage, progress in 2 % steps, materials, wear. */

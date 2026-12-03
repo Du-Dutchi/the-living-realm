@@ -30,6 +30,16 @@ export class OrthoProjection implements Projection {
     return { x: tx * this.size, y: ty * this.size, width: w * this.size, height: h * this.size };
   }
 
+  footprintCorners(tx: number, ty: number, w: number, h: number): readonly [WorldPoint, WorldPoint, WorldPoint, WorldPoint] {
+    const s = this.size;
+    return [
+      { x: tx * s, y: ty * s },
+      { x: (tx + w) * s, y: ty * s },
+      { x: (tx + w) * s, y: (ty + h) * s },
+      { x: tx * s, y: (ty + h) * s },
+    ];
+  }
+
   worldBounds(mapWidth: number, mapHeight: number): WorldRect {
     return { x: 0, y: 0, width: mapWidth * this.size, height: mapHeight * this.size };
   }

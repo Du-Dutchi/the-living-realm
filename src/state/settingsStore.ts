@@ -12,9 +12,9 @@ export interface Settings {
   /** In-game days between autosaves (0 = off). */
   autosaveDays: number;
   setAutosaveDays: (days: number) => void;
-  /** How the map is drawn ('ortho' top-down; 'none' draws nothing). `?renderer=` overrides it. */
-  renderer: 'ortho' | 'none';
-  setRenderer: (r: 'ortho' | 'none') => void;
+  /** How the map is drawn ('ortho' classic top-down; 'iso' 2:1 isometric, in development; 'none' draws nothing). `?renderer=` overrides it. */
+  renderer: 'ortho' | 'iso' | 'none';
+  setRenderer: (r: 'ortho' | 'iso' | 'none') => void;
   setMusicVolume: (v: number) => void;
   setSfxVolume: (v: number) => void;
   setMuted: (m: boolean) => void;
@@ -39,7 +39,7 @@ function load(): Saved {
       muted: typeof v.muted === 'boolean' ? v.muted : DEFAULTS.muted,
       effects: v.effects === 'reduced' ? 'reduced' : 'full',
       autosaveDays: (AUTOSAVE_CHOICES as readonly number[]).includes(v.autosaveDays ?? -1) ? (v.autosaveDays as number) : DEFAULTS.autosaveDays,
-      renderer: v.renderer === 'none' ? 'none' : 'ortho',
+      renderer: v.renderer === 'none' || v.renderer === 'iso' ? v.renderer : 'ortho',
     };
   } catch {
     return DEFAULTS;

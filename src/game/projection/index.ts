@@ -43,6 +43,8 @@ export interface Projection {
   tileAt(wx: number, wy: number): WorldPoint;
   /** World bounding box of a w × h block of tiles starting at (tx, ty) — a building's footprint. */
   footprintBounds(tx: number, ty: number, w: number, h: number): WorldRect;
+  /** The four ground corners of a w × h block of tiles in world pixels: north, east, south, west (top, right, bottom, left top-down). */
+  footprintCorners(tx: number, ty: number, w: number, h: number): readonly [WorldPoint, WorldPoint, WorldPoint, WorldPoint];
   /** World bounding box of the whole map. */
   worldBounds(mapWidth: number, mapHeight: number): WorldRect;
   /** Whole tiles a world rectangle can show, clamped to the map (for culling and scanning the view). */
@@ -54,3 +56,4 @@ export interface Projection {
 }
 
 export { OrthoProjection, ORTHO } from './ortho';
+export { DimetricProjection, DIMETRIC } from './dimetric';

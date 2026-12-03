@@ -42,11 +42,17 @@ export class CitizenRenderer {
   private readonly selection: Phaser.GameObjects.Graphics;
   private readonly sheets: ReturnType<typeof createCitizenSheets>;
 
+  /** Figure scale: 1 top-down; larger on the dimetric map's 128 × 64 tiles (placeholder art until graphics Phase 06). */
+  private readonly figure: number;
+
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly simulation: WorldView,
     private readonly projection: Projection,
+    /** Dimetric: the depth a figure at a point must exceed to stand in front of nearby buildings. */
+    private readonly frontDepthAt: ((tx: number, ty: number) => number) | null = null,
   ) {
+    this.figure = projection.id === 'dimetric' ? 2.75 : 1;
     const { canvas, offsets } = createActivityIconsCanvas(ALL_ACTIVITIES);
     const texture = scene.textures.addCanvas('activity-icons', canvas);
     if (!texture) throw new Error('Failed to create activity icons');
@@ -80,7 +86,7 @@ export class CitizenRenderer {
     const zoom = cam.zoom;
     // Only citizens in (or just outside) the view are posed and drawn.
     const view = cam.worldView;
-    const margin = 24;
+    const margin = 24 * this.figure;
     const x0 = view.x - margin;
     const y0 = view.y - margin;
     const x1 = view.right + margin;
@@ -110,15 +116,18 @@ export class CitizenRenderer {
       const carrying = c.inventory.good !== null && c.inventory.amount > 0;
       const pose = poseFor({ activity: c.activity, phase: c.action.phase, carrying, sick: c.sickTicks > 0 }, moving);
       const frame = frameName(pose, poseFrame(pose, now, sprite.phase));
-      const scale = c.age < 16 ? 0.75 : 1;
+      const k = this.figure;
+      const scale = (c.age < 16 ? 0.75 : 1) * k;
       // Feet a little below the citizen's point, so the figure stands on its tile.
-      sprite.body.setPosition(x, y + 4).setFrame(`${sprite.bodyRow}:${frame}`).setFlipX(sprite.left).setScale(scale);
-      sprite.hair.setPosition(x, y + 4).setFrame(`${sprite.hairRow}:${frame}`).setFlipX(sprite.left).setScale(scale);
-      sprite.cargo.setVisible(carrying && pose === 'carry').setPosition(x + (sprite.left ? 2 : -2), y - 4 * scale);
+      const feet = k === 1 ? 4 : 2 * k;
+      sprite.body.setPosition(x, y + feet).setFrame(`${sprite.bodyRow}:${frame}`).setFlipX(sprite.left).setScale(scale);
+      sprite.hair.setPosition(x, y + feet).setFrame(`${sprite.hairRow}:${frame}`).setFlipX(sprite.left).setScale(scale);
+      sprite.cargo.setVisible(carrying && pose === 'carry').setPosition(x + (sprite.left ? 2 : -2) * k, y - 4 * scale).setScale(k);
       if (carrying && c.inventory.good) sprite.cargo.setFillStyle(GOOD_COLOURS[c.inventory.good] ?? 0xffffff);
-      const showIcon = zoom >= ICON_ZOOM || c.id === selectedId;
+      if (k !== 1) this.sortIso(sprite, c.prevX + (c.x - c.prevX) * alpha, c.prevY + (c.y - c.prevY) * alpha, c.id);
+      const showIcon = zoom * k >= ICON_ZOOM || c.id === selectedId;
       sprite.icon.setVisible(showIcon);
-      if (showIcon) sprite.icon.setPosition(x, y + 4 - (CITIZEN_H + 6) * scale).setFrame(c.activity);
+      if (showIcon) sprite.icon.setPosition(x, y + feet - (CITIZEN_H + 6) * scale).setFrame(c.activity).setScale(k);
     }
 
     // Citizens who are gone return their sprites to the pool.
@@ -133,6 +142,17 @@ export class CitizenRenderer {
     this.drawSelection(selectedId, alpha);
   }
 
+  /** Dimetric draw order: by x + y like buildings, but always in front of a building whose walls the figure stands before. */
+  private sortIso(sprite: CitizenSprite, tx: number, ty: number, id: number): void {
+    let depth = 2 + (tx + ty) * 0.01 + id * 1e-8;
+    const front = this.frontDepthAt?.(tx, ty) ?? 0;
+    if (depth <= front) depth = front + 1e-6 + id * 1e-9;
+    sprite.body.setDepth(depth);
+    sprite.hair.setDepth(depth + 2e-9);
+    sprite.cargo.setDepth(depth + 4e-9);
+    sprite.icon.setDepth(24);
+  }
+
   /** Citizen nearest to a world-pixel point within `radius` pixels, if any. */
   pick(worldX: number, worldY: number, radius: number): number | null {
     const alpha = this.simulation.clock.alpha;
@@ -141,7 +161,8 @@ export class CitizenRenderer {
     for (const c of this.simulation.state.citizens) {
       const p = this.positionOf(c, alpha);
       // The figure stands above its point; accept clicks on the body and the bubble.
-      const d = Math.min((p.x - worldX) ** 2 + (p.y - worldY) ** 2, (p.x - worldX) ** 2 + (p.y - 6 - worldY) ** 2, (p.x - worldX) ** 2 + (p.y - 18 - worldY) ** 2);
+      const k = this.figure;
+      const d = Math.min((p.x - worldX) ** 2 + (p.y - worldY) ** 2, (p.x - worldX) ** 2 + (p.y - 6 * k - worldY) ** 2, (p.x - worldX) ** 2 + (p.y - 18 * k - worldY) ** 2);
       if (d < bestD) {
         bestD = d;
         best = c.id;
@@ -192,6 +213,7 @@ export class CitizenRenderer {
     if (!c) return;
     const { x, y } = this.positionOf(c, alpha);
     const { width } = this.simulation.state.world;
+    const k = this.figure;
 
     // Remaining path.
     if (c.path && c.path.index < c.path.tiles.length) {
@@ -207,11 +229,15 @@ export class CitizenRenderer {
     }
     // Target marker.
     if (c.action.phase !== 'done' && c.action.targetX >= 0) {
-      g.lineStyle(1, 0xffd34a, 1);
-      const r = this.projection.footprintBounds(c.action.targetX, c.action.targetY, 1, 1);
-      g.strokeRect(r.x + 1, r.y + 1, r.width - 2, r.height - 2);
+      g.lineStyle(k, 0xffd34a, 1);
+      if (k === 1) {
+        const r = this.projection.footprintBounds(c.action.targetX, c.action.targetY, 1, 1);
+        g.strokeRect(r.x + 1, r.y + 1, r.width - 2, r.height - 2);
+      } else {
+        g.strokePoints(this.projection.footprintCorners(c.action.targetX, c.action.targetY, 1, 1) as unknown as Phaser.Math.Vector2[], true);
+      }
     }
-    g.lineStyle(1.5, 0xffd34a, 1);
-    g.strokeEllipse(x, y + 3, 12, 6);
+    g.lineStyle(1.5 * k, 0xffd34a, 1);
+    g.strokeEllipse(x, y + 3 * k, 12 * k, 6 * k);
   }
 }

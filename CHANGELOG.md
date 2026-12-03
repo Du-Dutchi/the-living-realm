@@ -4,6 +4,17 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Graphics overhaul — Phase 02: Isometric projection (tag `graphics-p02`)
+- **Added:** `DimetricProjection` (2:1, 128 × 64 tiles) with tests for the formula, round trips, diamond picking, footprints, the view diamond and depth.
+- **Added:** a new renderer `iso` (`?renderer=iso`, or Settings → Map view → "Isometric (in development)"). It is drawn by the same scene through the projection:
+  - isometric tilemaps for terrain, paths, resources, fog and the suitability overlay;
+  - placeholder building volumes (walls, gabled or hipped roofs, tiers, construction rising, wear) sorted by footprint;
+  - citizens scaled up and depth-sorted, so they always stand in front of walls they are before;
+  - diamond site markers and carts;
+  - its own camera zoom limits.
+- **Changed:** `PhaserOrthoRenderer` → `PhaserMapRenderer(id, projection)`. The classic view stays the default and is unchanged.
+- **Placeholder art:** every iso tile and building is painted in code as a stand-in for Phases 03–04. Lights, chimney smoke and window glow are off in iso until the real sprites carry their anchors.
+
 ### Graphics overhaul — Phase 01: Rendering audit (branch `graphics-overhaul`, tag `graphics-p01`)
 - **Added:**
   - a renderer interface (`Renderer`: `PhaserOrthoRenderer`, plus `NullRenderer` chosen with `?renderer=none`);

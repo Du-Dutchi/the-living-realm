@@ -26,6 +26,14 @@ export function SettingsForm() {
         <span className="dim small"> (no weather, leaves, smoke or tile animation)</span>
       </label>
       <label className="menu-row">
+        <span>Map view</span>
+        <select value={s.renderer} onChange={(e) => s.setRenderer(e.target.value === 'iso' ? 'iso' : e.target.value === 'none' ? 'none' : 'ortho')}>
+          <option value="ortho">Classic top-down</option>
+          <option value="iso">Isometric (in development)</option>
+        </select>
+        <span />
+      </label>
+      <label className="menu-row">
         <span>Autosave</span>
         <select value={s.autosaveDays} onChange={(e) => s.setAutosaveDays(Number(e.target.value))}>
           {AUTOSAVE_CHOICES.map((d) => (

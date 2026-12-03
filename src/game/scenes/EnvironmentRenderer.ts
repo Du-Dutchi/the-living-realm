@@ -188,13 +188,16 @@ export class EnvironmentRenderer {
     this.chimneys = [];
     this.windows = [];
     this.firePoints = [];
-    for (const b of buildings) {
+    // Chimney, window and fire anchors are placed on the top-down building art; the dimetric
+    // placeholder volumes have none yet (they return with the real sprites, graphics Phase 04/08).
+    const anchored = this.projection.id === 'ortho';
+    for (const b of anchored ? buildings : []) {
       if (b.stage !== 'operating' || b.condition <= 0 || !visible(b.x, b.y)) continue;
       const { x: ox, y: oy } = this.projection.tileToWorld(b.x, b.y);
       for (const [cx, cy] of CHIMNEYS[b.type] ?? []) this.chimneys.push({ x: ox + cx, y: oy + cy });
       for (const [wx, wy] of WINDOWS[b.type] ?? []) this.windows.push({ x: ox + wx, y: oy + wy });
     }
-    for (const s of settlements) {
+    for (const s of anchored ? settlements : []) {
       const hall = buildings.find((b) => b.id === s.storageBuildingId);
       if (!hall || hall.type !== BuildingType.CommunalHall || !visible(hall.x, hall.y)) continue;
       const def = BUILDING_DEFS[hall.type];

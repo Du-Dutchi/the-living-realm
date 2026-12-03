@@ -11,7 +11,7 @@ export const VARIANTS = 4;
 /** Tiles are padded and edge-extruded to stop seams at fractional zoom. */
 export const TILE_MARGIN = 1;
 export const TILE_SPACING = 2;
-const COLUMNS = 16;
+export const COLUMNS = 16;
 
 const OVERLAY_RESOURCES = [ResourceType.Stone, ResourceType.Iron, ResourceType.WildFood] as const;
 type OverlayResource = (typeof OVERLAY_RESOURCES)[number];

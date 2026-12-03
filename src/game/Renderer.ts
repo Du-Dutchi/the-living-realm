@@ -10,11 +10,11 @@
 import type Phaser from 'phaser';
 import type { CameraBridge } from './CameraBridge';
 import { createPhaserGame } from './createGame';
-import { ORTHO, type Projection } from './projection';
+import { DIMETRIC, ORTHO, type Projection } from './projection';
 import type { WorldScene } from './scenes/WorldScene';
 import type { WorldView } from './view/WorldView';
 
-export const RENDERER_IDS = ['ortho', 'none'] as const;
+export const RENDERER_IDS = ['ortho', 'iso', 'none'] as const;
 export type RendererId = (typeof RENDERER_IDS)[number];
 
 export interface PickResult {
@@ -33,14 +33,17 @@ export interface Renderer {
   pick(screenX: number, screenY: number): PickResult;
 }
 
-/** Today's renderer: Phaser, top-down 16 px tiles. */
-export class PhaserOrthoRenderer implements Renderer {
-  readonly id = 'ortho' as const;
-  readonly projection = ORTHO;
+/**
+ * Phaser map renderer for a projection: top-down 16 px tiles ('ortho', the
+ * classic view) or 2:1 dimetric 128 × 64 tiles ('iso', graphics Phase 02+).
+ */
+export class PhaserMapRenderer implements Renderer {
   readonly capabilities = { draws: true, picking: true } as const;
   private game: Phaser.Game | null = null;
 
   constructor(
+    readonly id: 'ortho' | 'iso',
+    readonly projection: Projection,
     private readonly view: WorldView,
     private readonly bridge: CameraBridge,
   ) {}
@@ -90,5 +93,6 @@ export function isRendererId(v: unknown): v is RendererId {
 }
 
 export function createRenderer(id: RendererId, view: WorldView, bridge: CameraBridge): Renderer {
-  return id === 'none' ? new NullRenderer() : new PhaserOrthoRenderer(view, bridge);
+  if (id === 'none') return new NullRenderer();
+  return id === 'iso' ? new PhaserMapRenderer('iso', DIMETRIC, view, bridge) : new PhaserMapRenderer('ortho', ORTHO, view, bridge);
 }

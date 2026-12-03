@@ -10,7 +10,8 @@ import { CameraController, DEFAULT_CAMERA_SETTINGS } from '../camera/CameraContr
 import type { CameraBridge, ViewQuad } from '../CameraBridge';
 import { COLOURS } from '../palette';
 import { SUITABILITY } from '../../engine/config/balance';
-import { suitabilityColour } from '../suitabilityColours';
+import { SUITABILITY_BANDS, SUITABILITY_UNKNOWN, suitabilityColour } from '../suitabilityColours';
+import { createIsoSuitabilityCanvas, createIsoTilesetCanvas } from '../tiles/isoTiles';
 import {
   FOG_MEMORY_INDEX,
   FOG_TILE_INDEX,
@@ -105,6 +106,9 @@ export class WorldScene extends Phaser.Scene {
   private sinceRoutes = Number.POSITIVE_INFINITY;
   private routesShown = false;
   private sinceLabels = Number.POSITIVE_INFINITY;
+  /** Dimetric suitability overlay: a tilemap of colour-band diamonds, and the band shown per tile. */
+  private suitabilityLayer: Phaser.Tilemaps.TilemapLayer | null = null;
+  private shownBands: Int8Array | null = null;
 
   constructor(
     private readonly simulation: WorldView,
@@ -112,6 +116,10 @@ export class WorldScene extends Phaser.Scene {
     private readonly projection: Projection,
   ) {
     super('world');
+  }
+
+  private get iso(): boolean {
+    return this.projection.id === 'dimetric';
   }
 
   create(): void {
@@ -131,7 +139,8 @@ export class WorldScene extends Phaser.Scene {
     this.routes = this.add.graphics().setDepth(22);
     this.syncSettlementLabels();
     this.environment = new EnvironmentRenderer(this, this.simulation, this.projection);
-    this.citizens = new CitizenRenderer(this, this.simulation, this.projection);
+    const buildings = this.buildings;
+    this.citizens = new CitizenRenderer(this, this.simulation, this.projection, this.iso ? (tx, ty) => buildings.frontDepthAt(tx, ty) : null);
     this.citizens.update(null);
     this.setUpCamera();
     this.setUpInput();
@@ -191,7 +200,7 @@ export class WorldScene extends Phaser.Scene {
   private framesFor(season: number): HTMLCanvasElement[] {
     let frames = this.tileFrames.get(season);
     if (!frames) {
-      frames = Array.from({ length: TILE_FRAMES }, (_, f) => createTilesetCanvas(season, f));
+      frames = Array.from({ length: TILE_FRAMES }, (_, f) => (this.iso ? createIsoTilesetCanvas(season, f) : createTilesetCanvas(season, f)));
       this.tileFrames.set(season, frames);
     }
     return frames;
@@ -325,13 +334,39 @@ export class WorldScene extends Phaser.Scene {
     return v === 'visible' ? FOG_CLEAR : v === 'explored' ? FOG_MEMORY : FOG_HIDDEN;
   }
 
-  private makeLayer(data: number[][], depth: number): Phaser.Tilemaps.TilemapLayer {
-    // Square tilemaps match the ortho projection; the dimetric renderer (graphics Phase 02) builds its own.
+  private makeLayer(data: number[][], depth: number, key = 'tileset'): Phaser.Tilemaps.TilemapLayer {
+    if (this.iso) return this.makeIsoLayer(data, depth, key);
+    // Square tilemaps match the ortho projection.
     const size = this.projection.tileWidth;
     const map = this.make.tilemap({ data, tileWidth: size, tileHeight: size });
     const tiles = map.addTilesetImage('tileset', 'tileset', size, size, TILE_MARGIN, TILE_SPACING);
     if (!tiles) throw new Error('Failed to create tileset');
     const layer = map.createLayer(0, tiles, 0, 0);
+    if (!layer) throw new Error('Failed to create tilemap layer');
+    return layer.setDepth(depth);
+  }
+
+  /**
+   * A 2:1 isometric tilemap layer. Phaser's tilemap factory only builds
+   * orthogonal maps from arrays, so the parsed map is switched to isometric
+   * before the Tilemap is made (it picks its conversions from the orientation)
+   * and every tile re-places itself. Phaser puts a tile image's top-left at
+   * ((x − y)·W/2, (x + y)·H/2); the layer sits W/2 to the left so each
+   * diamond's north corner lands on the projection's tileToWorld(x, y).
+   */
+  private makeIsoLayer(data: number[][], depth: number, key: string): Phaser.Tilemaps.TilemapLayer {
+    const { tileWidth: W, tileHeight: H } = this.projection;
+    const iso = Phaser.Tilemaps.Orientation.ISOMETRIC;
+    const mapData = Phaser.Tilemaps.Parsers.Parse2DArray(key, data, W, H, false);
+    mapData.orientation = iso;
+    for (const layerData of mapData.layers as Phaser.Tilemaps.LayerData[]) {
+      layerData.orientation = iso;
+      for (const row of layerData.data) for (const tile of row) tile.updatePixelXY();
+    }
+    const map = new Phaser.Tilemaps.Tilemap(this, mapData);
+    const tiles = map.addTilesetImage(key, key, W, H, TILE_MARGIN, TILE_SPACING);
+    if (!tiles) throw new Error('Failed to create tileset');
+    const layer = map.createLayer(0, tiles, -W / 2, 0);
     if (!layer) throw new Error('Failed to create tilemap layer');
     return layer.setDepth(depth);
   }
@@ -402,6 +437,14 @@ export class WorldScene extends Phaser.Scene {
 
   private createSuitabilityOverlay(): void {
     const { world } = this.simulation.state;
+    if (this.iso) {
+      if (this.textures.exists('suitability-iso')) this.textures.remove('suitability-iso');
+      this.textures.addCanvas('suitability-iso', createIsoSuitabilityCanvas(SUITABILITY_BANDS.map((b) => b.rgba)));
+      const empty: number[][] = Array.from({ length: world.height }, () => new Array<number>(world.width).fill(-1));
+      this.suitabilityLayer = this.makeLayer(empty, 26, 'suitability-iso').setVisible(false);
+      this.shownBands = new Int8Array(world.width * world.height).fill(-1);
+      return;
+    }
     if (this.textures.exists('suitability')) this.textures.remove('suitability');
     const texture = this.textures.createCanvas('suitability', world.width, world.height);
     if (!texture) return;
@@ -417,6 +460,10 @@ export class WorldScene extends Phaser.Scene {
 
   /** Shows or hides the overlay; while shown, repaints it every few seconds from explored land only. */
   private updateSuitabilityOverlay(deltaMs: number): void {
+    if (this.iso) {
+      this.updateIsoSuitability(deltaMs);
+      return;
+    }
     const image = this.suitabilityImage;
     const texture = this.suitabilityTexture;
     if (!image || !texture) return;
@@ -448,6 +495,35 @@ export class WorldScene extends Phaser.Scene {
     texture.refresh();
   }
 
+  /** Dimetric: one band diamond per explored tile; only tiles whose band changed are touched. */
+  private updateIsoSuitability(deltaMs: number): void {
+    const layer = this.suitabilityLayer;
+    const shown = this.shownBands;
+    if (!layer || !shown) return;
+    const on = useGameStore.getState().suitabilityOverlay;
+    if (!on) {
+      if (layer.visible) layer.setVisible(false);
+      this.sinceSuitability = Number.POSITIVE_INFINITY;
+      return;
+    }
+    if (!layer.visible) layer.setVisible(true);
+    this.sinceSuitability += deltaMs;
+    if (this.sinceSuitability < SUITABILITY.REFRESH_MS) return;
+    this.sinceSuitability = 0;
+    const width = this.simulation.state.world.width;
+    const scores = this.simulation.getSuitability();
+    for (let i = 0; i < scores.length; i++) {
+      const score = scores[i] as number;
+      const band = score === SUITABILITY_UNKNOWN ? -1 : SUITABILITY_BANDS.findIndex((b) => score >= b.min);
+      if (band === shown[i]) continue;
+      shown[i] = band;
+      const x = i % width;
+      const y = (i - x) / width;
+      if (band < 0) layer.removeTileAt(x, y);
+      else layer.putTileAt(band, x, y);
+    }
+  }
+
   // -- Trade ------------------------------------------------------------------
 
   /** A small cart under every merchant on the road, loaded or empty. */
@@ -461,21 +537,22 @@ export class WorldScene extends Phaser.Scene {
       const c = citizens.find((x) => x.id === sh.merchantId);
       if (!c) continue;
       const at = this.projection.tileToWorld(c.x, c.y);
+      const k = this.iso ? 2.75 : 1;
       const x = at.x;
-      const y = at.y + 3;
+      const y = at.y + 3 * k;
       let load = 0;
       for (const v of Object.values(sh.cargo)) load += v;
       g.fillStyle(0x6b4a2b, 1);
-      g.fillRect(x - 6, y - 3, 12, 5);
-      g.lineStyle(1, 0x2a1a0e, 1);
-      g.strokeRect(x - 6, y - 3, 12, 5);
+      g.fillRect(x - 6 * k, y - 3 * k, 12 * k, 5 * k);
+      g.lineStyle(k, 0x2a1a0e, 1);
+      g.strokeRect(x - 6 * k, y - 3 * k, 12 * k, 5 * k);
       if (load > 0) {
         g.fillStyle(sh.phase === 'outbound' ? 0xe0c070 : 0x9fd08a, 1);
-        g.fillRect(x - 5, y - 6, 10, 3);
+        g.fillRect(x - 5 * k, y - 6 * k, 10 * k, 3 * k);
       }
       g.fillStyle(0x2a1a0e, 1);
-      g.fillCircle(x - 4, y + 3, 2);
-      g.fillCircle(x + 4, y + 3, 2);
+      g.fillCircle(x - 4 * k, y + 3 * k, 2 * k);
+      g.fillCircle(x + 4 * k, y + 3 * k, 2 * k);
     }
   }
 
@@ -610,6 +687,16 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private drawSiteMarker(g: Phaser.GameObjects.Graphics, tx: number, ty: number, colour: number): void {
+    if (this.iso) {
+      const pts = this.projection.footprintCorners(tx - 1, ty - 1, 3, 3);
+      g.lineStyle(4, colour, 0.9);
+      g.strokePoints(pts as unknown as Phaser.Math.Vector2[], true);
+      const top = this.projection.tileToWorld(tx + 0.5, ty + 0.5);
+      g.fillStyle(colour, 0.9);
+      g.fillRect(top.x - 2, top.y - 56, 4, 56);
+      g.fillTriangle(top.x + 2, top.y - 56, top.x + 26, top.y - 46, top.x + 2, top.y - 36);
+      return;
+    }
     const box = this.projection.footprintBounds(tx - 1, ty - 1, 3, 3);
     const x = box.x;
     const y = box.y;
@@ -649,7 +736,7 @@ export class WorldScene extends Phaser.Scene {
       cam,
       (() => {
         const b = this.projection.worldBounds(world.width, world.height);
-        return { ...DEFAULT_CAMERA_SETTINGS, worldX: b.x, worldY: b.y, worldWidth: b.width, worldHeight: b.height };
+        return { ...this.cameraSettings(), worldX: b.x, worldY: b.y, worldWidth: b.width, worldHeight: b.height };
       })(),
       this.homePoint(),
     );
@@ -657,13 +744,19 @@ export class WorldScene extends Phaser.Scene {
     this.unsubscribers.push(
       this.cameraBridge.onHome(() => {
         const home = this.homePoint();
-        this.cameraController?.glideTo(home.x, home.y, DEFAULT_CAMERA_SETTINGS.defaultZoom);
+        this.cameraController?.glideTo(home.x, home.y, this.cameraSettings().defaultZoom);
       }),
       this.cameraBridge.onFocus(({ tileX, tileY }) => {
         const p = this.projection.tileToWorld(tileX + 0.5, tileY + 0.5);
         this.cameraController?.glideTo(p.x, p.y);
       }),
     );
+  }
+
+  /** Zoom limits for the projection: dimetric tiles are 8× wider, so it starts and stays further out. */
+  private cameraSettings(): typeof DEFAULT_CAMERA_SETTINGS {
+    if (!this.iso) return DEFAULT_CAMERA_SETTINGS;
+    return { ...DEFAULT_CAMERA_SETTINGS, defaultZoom: 0.5, maxZoom: 2, absoluteMinZoom: 0.03, keyPanSpeed: 900 };
   }
 
   private setUpInput(): void {
