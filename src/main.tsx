@@ -19,8 +19,8 @@ if (import.meta.env.DEV) {
     (window as unknown as { __game?: unknown }).__game = { ...actions, ...saves };
   });
   // Development only: the active renderer (picking) and the state digest (render-independence checks).
-  void Promise.all([import('./game/PhaserGame'), import('./engine/persistence')]).then(([game, persistence]) => {
-    (window as unknown as { __render?: unknown }).__render = { active: game.activeRenderer, digest: persistence.stateDigest };
+  void Promise.all([import('./game/PhaserGame'), import('./engine/persistence'), import('./game/renderStats')]).then(([game, persistence, stats]) => {
+    (window as unknown as { __render?: unknown }).__render = { active: game.activeRenderer, digest: persistence.stateDigest, stats: stats.renderStats };
   });
 }
 

@@ -4,6 +4,26 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Graphics overhaul — Phase 05: Blender asset pipeline (tag `graphics-p05`)
+- **Blender scripts** (`tools/blender/`, Blender 4.2+, no add-ons):
+  - `realm_pipeline.py`: model import (glTF, OBJ, FBX, .blend) and scale normalisation to the footprint;
+  - an orthographic camera at 30° elevation and 45° azimuth that matches the 128 × 64 projection exactly;
+  - a fixed upper-left sun and sky fill;
+  - transparent straight-alpha PNGs, with a separate shadow-catcher pass;
+  - anchor, footprint and provenance written to a sprite manifest.
+- `render_asset.py` is the command-line tool: construction-stage collections, directional renders (`--directions`) and animation frames (`--frames`).
+- `build_test_cottage.py` builds and renders an original test cottage in all four construction stages.
+- **Sprite manifest** (`src/game/art/sprites/manifest.ts`, version 1) and a **validator** (`node tools/assets/validate-sprites.ts`). It checks:
+  - schema, sizes, alpha, anchors;
+  - clipped renders, premultiplied fringes, dark-only shadows;
+  - footprints and complete provenance.
+
+  A dependency-free PNG decoder supports it.
+- **The game loads rendered sprites.** `BuildingRenderer` prefers a manifest sprite for a building's exact look and falls back to the procedural art. `?sprites=<set>` picks a sprite set and `?sprites=off` turns them off.
+- **Pipeline fixture** (`public/assets/sprites/fixture/`): the procedural cottage exported through the manifest format. It proves the loader end to end and is labelled as not being a Blender render.
+- **Shared sun:** procedural building shadows now fall along the Blender sun (to the right; `SUN_SHADOW_PER_PX`), so rendered and painted sprites agree.
+- Blender is not installed in the development environment, so no Blender renders are committed. The scripts and instructions are ready (`tools/blender/README.md`).
+
 ### Graphics overhaul — Phase 04: Architectural sprites (tag `graphics-p04`)
 - **Asset registry** (`src/game/art/registry.ts`). For every structure it records:
   - footprint, ground anchor, bounds and height;

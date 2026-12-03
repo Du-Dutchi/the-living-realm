@@ -1,0 +1,154 @@
+{
+  "version": 1,
+  "generator": "pipeline fixture (procedural painter export), graphics Phase 05",
+  "sprites": [
+    {
+      "id": "building.house",
+      "building": "house",
+      "variant": 0,
+      "tier": 0,
+      "stage": "frame",
+      "look": "green",
+      "file": "house_v0_t0_frame_green.png",
+      "width": 576,
+      "height": 520,
+      "anchor": {
+        "x": 288,
+        "y": 232
+      },
+      "scale": 0.5,
+      "footprint": {
+        "w": 2,
+        "h": 2
+      },
+      "shadow": {
+        "file": "house_v0_t0_frame_green.shadow.png",
+        "width": 858,
+        "height": 661,
+        "anchor": {
+          "x": 288,
+          "y": 232
+        },
+        "alpha": 0.32
+      },
+      "provenance": {
+        "source": "Pipeline fixture exported from the procedural painter (src/game/art/iso). NOT a Blender render.",
+        "author": "The Living Realm project",
+        "licence": "Original, project-owned",
+        "tool": "scratch export of paintBuilding/paintBuildingShadow (graphics Phase 05)",
+        "created": "2026-12-03"
+      }
+    },
+    {
+      "id": "building.house",
+      "building": "house",
+      "variant": 0,
+      "tier": 0,
+      "stage": "walls",
+      "look": "green",
+      "file": "house_v0_t0_walls_green.png",
+      "width": 576,
+      "height": 520,
+      "anchor": {
+        "x": 288,
+        "y": 232
+      },
+      "scale": 0.5,
+      "footprint": {
+        "w": 2,
+        "h": 2
+      },
+      "shadow": {
+        "file": "house_v0_t0_walls_green.shadow.png",
+        "width": 858,
+        "height": 661,
+        "anchor": {
+          "x": 288,
+          "y": 232
+        },
+        "alpha": 0.32
+      },
+      "provenance": {
+        "source": "Pipeline fixture exported from the procedural painter (src/game/art/iso). NOT a Blender render.",
+        "author": "The Living Realm project",
+        "licence": "Original, project-owned",
+        "tool": "scratch export of paintBuilding/paintBuildingShadow (graphics Phase 05)",
+        "created": "2026-12-03"
+      }
+    },
+    {
+      "id": "building.house",
+      "building": "house",
+      "variant": 0,
+      "tier": 0,
+      "stage": "roof",
+      "look": "green",
+      "file": "house_v0_t0_roof_green.png",
+      "width": 576,
+      "height": 520,
+      "anchor": {
+        "x": 288,
+        "y": 232
+      },
+      "scale": 0.5,
+      "footprint": {
+        "w": 2,
+        "h": 2
+      },
+      "shadow": {
+        "file": "house_v0_t0_roof_green.shadow.png",
+        "width": 858,
+        "height": 661,
+        "anchor": {
+          "x": 288,
+          "y": 232
+        },
+        "alpha": 0.32
+      },
+      "provenance": {
+        "source": "Pipeline fixture exported from the procedural painter (src/game/art/iso). NOT a Blender render.",
+        "author": "The Living Realm project",
+        "licence": "Original, project-owned",
+        "tool": "scratch export of paintBuilding/paintBuildingShadow (graphics Phase 05)",
+        "created": "2026-12-03"
+      }
+    },
+    {
+      "id": "building.house",
+      "building": "house",
+      "variant": 0,
+      "tier": 0,
+      "stage": "complete",
+      "look": "green",
+      "file": "house_v0_t0_complete_green.png",
+      "width": 576,
+      "height": 520,
+      "anchor": {
+        "x": 288,
+        "y": 232
+      },
+      "scale": 0.5,
+      "footprint": {
+        "w": 2,
+        "h": 2
+      },
+      "shadow": {
+        "file": "house_v0_t0_complete_green.shadow.png",
+        "width": 858,
+        "height": 661,
+        "anchor": {
+          "x": 288,
+          "y": 232
+        },
+        "alpha": 0.32
+      },
+      "provenance": {
+        "source": "Pipeline fixture exported from the procedural painter (src/game/art/iso). NOT a Blender render.",
+        "author": "The Living Realm project",
+        "licence": "Original, project-owned",
+        "tool": "scratch export of paintBuilding/paintBuildingShadow (graphics Phase 05)",
+        "created": "2026-12-03"
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDING_DEFS, BuildingType } from '../../engine';
-import { BUILDING_ASSETS, STAGES, buildingAsset, convexHull, stageFor, variantFor } from './registry';
+import { BUILDING_ASSETS, STAGES, SUN_SHADOW_PER_PX, buildingAsset, convexHull, stageFor, variantFor } from './registry';
 
 describe('building asset registry', () => {
   it('has an entry for every building the simulation can build, on its exact footprint', () => {
@@ -47,5 +47,17 @@ describe('building asset registry', () => {
       { x: 0, y: 2 },
     ]);
     expect(hull).toHaveLength(4);
+  });
+
+  it('casts shadows along the same sun as the Blender pipeline', () => {
+    // realm_pipeline.py: SUN_TRAVEL = Blender (1, 0.5, -1.118); tile y runs along -Y; 1 unit of height = 78.38 px.
+    const unit = 78.38;
+    expect(SUN_SHADOW_PER_PX.x * unit * 1.118).toBeCloseTo(1, 6);
+    expect(SUN_SHADOW_PER_PX.y * unit * 1.118).toBeCloseTo(-0.5, 6);
+    // On screen the shadow falls to the right (light from the upper left).
+    const sx = (SUN_SHADOW_PER_PX.x - SUN_SHADOW_PER_PX.y) * 64;
+    const sy = (SUN_SHADOW_PER_PX.x + SUN_SHADOW_PER_PX.y) * 32;
+    expect(sx).toBeGreaterThan(0);
+    expect(Math.abs(sy)).toBeLessThan(sx);
   });
 });

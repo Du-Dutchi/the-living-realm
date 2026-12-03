@@ -137,7 +137,16 @@ export interface PaintedArt {
 }
 
 const PAD = 16;
-const SHADOW_REACH = 1.7;
+const SHADOW_REACH = 2.2;
+
+/**
+ * The sun, shared with the Blender pipeline (tools/blender/realm_pipeline.py
+ * SUN_TRAVEL): light from the screen's upper left, travelling along tile
+ * (+1, -0.5) and 45 deg down (Blender (1, 0.5, -1.118)). A point h world px
+ * up casts its shadow this many tiles away per world px of height
+ * (1 unit of height = 78.38 px; ground travel per unit = |(1, 0.5)| / 1.118 = 1).
+ */
+export const SUN_SHADOW_PER_PX = { x: 1 / 1.118 / 78.38, y: -0.5 / 1.118 / 78.38 } as const;
 
 function canvasFor(w: number, h: number, rise: number, extra = 0): { canvas: HTMLCanvasElement; anchorX: number; anchorY: number } {
   const canvas = document.createElement('canvas');
@@ -195,8 +204,8 @@ export function paintBuildingShadow(type: BuildingType, variant: number, stage: 
   ctx.filter = `blur(${1.5 * RES}px)`;
   ctx.fillStyle = '#000';
   for (const v of volumes) {
-    const dx = (v.h / 64) * 0.95;
-    const dy = (v.h / 64) * 0.18;
+    const dx = v.h * SUN_SHADOW_PER_PX.x;
+    const dy = v.h * SUN_SHADOW_PER_PX.y;
     const pts = [at(v.x0, v.y0), at(v.x1, v.y0), at(v.x1, v.y1), at(v.x0, v.y1), at(v.x0 + dx, v.y0 + dy), at(v.x1 + dx, v.y0 + dy), at(v.x1 + dx, v.y1 + dy), at(v.x0 + dx, v.y1 + dy)];
     const hull = convexHull(pts);
     ctx.beginPath();

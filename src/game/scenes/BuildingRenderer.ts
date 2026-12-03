@@ -4,7 +4,25 @@ import type { Projection } from '../projection';
 import type { DeepReadonly, WorldView } from '../view/WorldView';
 import { buildingTextureKey, createBuildingCanvas, createSkeletonCanvas } from '../tiles/buildings';
 import { buildingAsset, paintBuilding, paintBuildingShadow, stageFor, variantFor, type PaintedArt, type Stage } from '../art/registry';
+import { spriteKey, type SpriteEntry } from '../art/sprites/manifest';
+import { fetchSpriteManifest, spriteManifestUrl } from '../art/sprites/loader';
+import { renderStats } from '../renderStats';
 import { cropStage, tierForBuilding, type ArchitectureTier, type CropStage } from '../visual/rules';
+
+/** Where a sprite's anchor lies and how to draw it (procedural canvases and rendered images alike). */
+interface ArtGeometry {
+  readonly anchorX: number;
+  readonly anchorY: number;
+  readonly width: number;
+  readonly height: number;
+  readonly scale: number;
+  readonly rise: number;
+  readonly alpha?: number;
+}
+
+function geometryOf(art: PaintedArt): ArtGeometry {
+  return { anchorX: art.anchorX, anchorY: art.anchorY, width: art.canvas.width, height: art.canvas.height, scale: art.scale, rise: art.rise };
+}
 
 interface BuildingSprite {
   image: Phaser.GameObjects.Image;
@@ -45,7 +63,35 @@ export class BuildingRenderer {
     private readonly scene: Phaser.Scene,
     private readonly simulation: WorldView,
     private readonly projection: Projection,
-  ) {}
+  ) {
+    if (this.iso) void this.loadRenderedSprites();
+  }
+
+  /** Pre-rendered sprites by building look (from the Blender pipeline's manifest), once loaded. */
+  private rendered = new Map<string, SpriteEntry>();
+
+  private async loadRenderedSprites(): Promise<void> {
+    const url = spriteManifestUrl(window.location.search, import.meta.env.BASE_URL);
+    const manifest = url ? await fetchSpriteManifest(url) : null;
+    if (!manifest || manifest.sprites.length === 0 || !this.scene.sys.isActive()) return;
+    const load = this.scene.load;
+    for (const s of manifest.sprites) {
+      const key = spriteKey(s.building, s.variant, s.tier, s.stage, s.look);
+      load.image(`sprite-${key}`, manifest.dir + s.file);
+      this.isoArt.set(`sprite-${key}`, { anchorX: s.anchor.x, anchorY: s.anchor.y, width: s.width, height: s.height, scale: s.scale, rise: buildingAsset(s.building as BuildingType).rise });
+      if (s.shadow) {
+        load.image(`sprite-shadow-${key}`, manifest.dir + s.shadow.file);
+        this.isoArt.set(`sprite-shadow-${key}`, { anchorX: s.shadow.anchor.x, anchorY: s.shadow.anchor.y, width: s.shadow.width, height: s.shadow.height, scale: s.scale, rise: 0, alpha: s.shadow.alpha });
+      }
+    }
+    load.once('complete', () => {
+      for (const s of manifest.sprites) this.rendered.set(spriteKey(s.building, s.variant, s.tier, s.stage, s.look), s);
+      // Redraw everything with the rendered art where it exists.
+      for (const sprite of this.sprites.values()) sprite.key = '';
+      this.sinceRefresh = Number.POSITIVE_INFINITY;
+    });
+    load.start();
+  }
 
   /**
    * Dimetric only: for each tile just east or south of a building (in front
@@ -89,7 +135,7 @@ export class BuildingRenderer {
   }
 
   /** Dimetric art geometry (anchor, scale, rise) by texture key. */
-  private readonly isoArt = new Map<string, PaintedArt>();
+  private readonly isoArt = new Map<string, ArtGeometry>();
 
   private get iso(): boolean {
     return this.projection.id === 'dimetric';
@@ -107,10 +153,12 @@ export class BuildingRenderer {
     const variant = variantFor(b.type, b.id);
     const stage = this.isoStage(b);
     const look = b.type === BuildingType.Farm || crop === 'snow' ? crop : 'green';
+    const renderedKey = spriteKey(b.type, variant, tier, stage, look);
+    if (this.rendered.has(renderedKey) && this.scene.textures.exists(`sprite-${renderedKey}`)) return `sprite-${renderedKey}`;
     const key = `iso-${b.type}-${variant}-${tier}-${stage}-${look}`;
     if (!this.scene.textures.exists(key)) {
       const art = paintBuilding(b.type, { tier, variant, stage, crop: look });
-      this.isoArt.set(key, art);
+      this.isoArt.set(key, geometryOf(art));
       this.scene.textures.addCanvas(key, art.canvas);
     }
     return key;
@@ -119,10 +167,12 @@ export class BuildingRenderer {
   private isoShadowTexture(b: DeepReadonly<Building>): string {
     const variant = variantFor(b.type, b.id);
     const stage = this.isoStage(b);
+    const renderedKey = spriteKey(b.type, variant, 0, stage, 'green');
+    if (this.rendered.get(renderedKey)?.shadow && this.scene.textures.exists(`sprite-shadow-${renderedKey}`)) return `sprite-shadow-${renderedKey}`;
     const key = `iso-shadow-${b.type}-${variant}-${stage}`;
     if (!this.scene.textures.exists(key)) {
       const art = paintBuildingShadow(b.type, variant, stage);
-      this.isoArt.set(key, art);
+      this.isoArt.set(key, geometryOf(art));
       this.scene.textures.addCanvas(key, art.canvas);
     }
     return key;
@@ -132,7 +182,8 @@ export class BuildingRenderer {
   private anchor(image: Phaser.GameObjects.Image): void {
     const art = this.isoArt.get(image.texture.key);
     if (!art) return;
-    image.setOrigin(art.anchorX / art.canvas.width, art.anchorY / art.canvas.height).setScale(art.scale);
+    image.setOrigin(art.anchorX / art.width, art.anchorY / art.height).setScale(art.scale);
+    if (art.alpha !== undefined) image.setAlpha(art.alpha);
   }
 
   /** Texture for a type in a style (and crop stage), painted the first time it is needed. */
@@ -198,7 +249,12 @@ export class BuildingRenderer {
       }
     }
     this.drawn = drawn;
-    if (this.iso) this.rebuildFronts();
+    if (this.iso) {
+      this.rebuildFronts();
+      let fromRenders = 0;
+      for (const sprite of this.sprites.values()) if (sprite.image.visible && sprite.image.texture.key.startsWith('sprite-')) fromRenders++;
+      renderStats.renderedSprites = fromRenders;
+    }
     for (const [id, sprite] of this.sprites) {
       if (alive.has(id)) continue;
       sprite.image.destroy();

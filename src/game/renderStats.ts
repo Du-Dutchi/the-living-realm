@@ -4,4 +4,6 @@ export const renderStats = {
   citizensDrawn: 0,
   buildingsDrawn: 0,
   particles: 0,
+  /** Dimetric buildings drawn with pre-rendered (pipeline) sprites rather than procedural art. */
+  renderedSprites: 0,
 };
