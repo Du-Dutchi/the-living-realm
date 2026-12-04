@@ -8,7 +8,7 @@ import type { LightAnchors } from '../art/iso/buildings';
 import { spriteKey, type SpriteEntry } from '../art/sprites/manifest';
 import { fetchSpriteManifest, spriteManifestUrl } from '../art/sprites/loader';
 import { renderStats } from '../renderStats';
-import { cropStage, tierForBuilding, type ArchitectureTier, type CropStage } from '../visual/rules';
+import { cropStage, levelAddition, tierForAge, type ArchitectureTier, type CropStage } from '../visual/rules';
 
 /** Where a sprite's anchor lies and how to draw it (procedural canvases and rendered images alike). */
 interface ArtGeometry {
@@ -151,15 +151,15 @@ export class BuildingRenderer {
   }
 
   /** Dimetric sprite from the asset registry for a building's type, variant, age, stage and (farms) crop. */
-  private isoTexture(b: DeepReadonly<Building>, tier: ArchitectureTier, crop: CropStage): string {
+  private isoTexture(b: DeepReadonly<Building>, tier: ArchitectureTier, crop: CropStage, extra: boolean): string {
     const variant = variantFor(b.type, b.id);
     const stage = this.isoStage(b);
     const look = b.type === BuildingType.Farm || crop === 'snow' ? crop : 'green';
     const renderedKey = spriteKey(b.type, variant, tier, stage, look);
-    if (this.rendered.has(renderedKey) && this.scene.textures.exists(`sprite-${renderedKey}`)) return `sprite-${renderedKey}`;
-    const key = `iso-${b.type}-${variant}-${tier}-${stage}-${look}`;
+    if (!extra && this.rendered.has(renderedKey) && this.scene.textures.exists(`sprite-${renderedKey}`)) return `sprite-${renderedKey}`;
+    const key = `iso-${b.type}-${variant}-${tier}-${stage}-${look}${extra ? '-x' : ''}`;
     if (!this.scene.textures.exists(key)) {
-      const art = paintBuilding(b.type, { tier, variant, stage, crop: look });
+      const art = paintBuilding(b.type, { tier, variant, stage, crop: look, extra });
       this.isoArt.set(key, geometryOf(art));
       this.scene.textures.addCanvas(key, art.canvas);
     }
@@ -202,9 +202,9 @@ export class BuildingRenderer {
   }
 
   /** Texture for a type in a style (and crop stage), painted the first time it is needed. */
-  private texture(type: BuildingType, tier: ArchitectureTier, crop?: CropStage, variant = 0): string {
-    const key = buildingTextureKey(type, tier, crop, variant);
-    if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, createBuildingCanvas(type, tier, crop ?? 'green', variant));
+  private texture(type: BuildingType, tier: ArchitectureTier, crop?: CropStage, variant = 0, extra = false): string {
+    const key = buildingTextureKey(type, tier, crop, variant, extra);
+    if (!this.scene.textures.exists(key)) this.scene.textures.addCanvas(key, createBuildingCanvas(type, tier, crop ?? 'green', variant, extra));
     return key;
   }
 
@@ -237,9 +237,12 @@ export class BuildingRenderer {
     for (const b of buildings) {
       alive.add(b.id);
       const sprite = this.sprites.get(b.id) ?? this.create(b);
-      const tier = tierForBuilding(b.completedTick, progress.ageTicks, progress.age);
+      // Finished buildings wear their level's style; unfinished ones follow the current age.
+      const finished = b.stage === 'operating' || b.stage === 'complete';
+      const tier = tierForAge(finished ? b.level : progress.age);
+      const extra = finished && levelAddition(b.type, b.level);
       const farm = b.type === BuildingType.Farm;
-      const key = `${stateKey(b)}|${tier}|${farm || (this.iso && crop === 'snow') ? crop : ''}`;
+      const key = `${stateKey(b)}|${tier}|${extra ? 'x' : ''}|${farm || (this.iso && crop === 'snow') ? crop : ''}`;
       // Camera culling: buildings off screen are hidden (their state is still tracked).
       const fb = this.projection.footprintBounds(b.x, b.y, b.width, b.height);
       const up = this.iso ? 200 : 8;
@@ -248,9 +251,9 @@ export class BuildingRenderer {
       if (key !== sprite.key) {
         sprite.key = key;
         if (this.iso) {
-          sprite.image.setTexture(this.isoTexture(b, tier, crop));
+          sprite.image.setTexture(this.isoTexture(b, tier, crop, extra));
           this.anchor(sprite.image);
-        } else sprite.image.setTexture(this.texture(b.type, tier, farm ? crop : undefined, variantFor(b.type, b.id)));
+        } else sprite.image.setTexture(this.texture(b.type, tier, farm ? crop : undefined, variantFor(b.type, b.id), extra));
         this.redraw(b, sprite);
         sprite.wantImage = sprite.image.visible;
         sprite.wantSkeleton = sprite.skeleton.visible;
@@ -305,7 +308,7 @@ export class BuildingRenderer {
       .setAlpha(buildingAsset(b.type).shadow?.alpha ?? 0.3)
       .setVisible(false);
     this.anchor(shadow);
-    const image = this.scene.add.image(at.x, at.y, this.isoTexture(b, 0, 'green')).setDepth(depth);
+    const image = this.scene.add.image(at.x, at.y, this.isoTexture(b, 0, 'green', false)).setDepth(depth);
     this.anchor(image);
     const skeleton = shadow;
     const overlay = this.scene.add.graphics().setDepth(depth + 5e-8);
@@ -387,11 +390,19 @@ export class BuildingRenderer {
           g.lineBetween(x + 2, y + 2, x + w - 2, y + h - 2);
           g.lineBetween(x + w - 2, y + 2, x + 2, y + h - 2);
         }
+        if (job?.kind === 'upgrade' || job?.kind === 'demolish') {
+          // Scaffolding round the building while builders work on it; a
+          // building being pulled down fades as it comes apart.
+          if (job.kind === 'demolish') image.setAlpha(1 - 0.6 * constructionProgress(job));
+          g.lineStyle(1, job.kind === 'upgrade' ? 0xa8733a : 0x8a7a6a, 0.9);
+          for (let d = 1; d < w; d += 9) g.lineBetween(x + d + 0.5, y + 2, x + d + 0.5, y + h - 1);
+          g.lineBetween(x + 1, y + h / 2, x + w - 1, y + h / 2);
+        }
         break;
       }
     }
 
-    if (job) this.drawProgressBar(g, x, y, w, constructionProgress(job), job.kind === 'repair');
+    if (job) this.drawProgressBar(g, x, y, w, constructionProgress(job), BAR_COLOURS[job.kind]);
   }
 
   /** The life cycle in dimetric: overlays follow the footprint's diamond. */
@@ -474,6 +485,16 @@ export class BuildingRenderer {
           g.lineBetween(n.x, n.y, s.x, s.y);
           g.lineBetween(w.x, w.y, e.x, e.y);
         }
+        if (job?.kind === 'upgrade' || job?.kind === 'demolish') {
+          // Scaffolding poles at the front corners with a ledger between them;
+          // a building being pulled down fades as it comes apart.
+          if (job.kind === 'demolish') image.setAlpha(1 - 0.6 * constructionProgress(job));
+          const rise = Math.min(art?.rise ?? 60, 70) * 0.7;
+          g.lineStyle(2, job.kind === 'upgrade' ? 0xa8733a : 0x8a7a6a, 0.9);
+          for (const p of [w, s, e]) g.lineBetween(p.x, p.y, p.x, p.y - rise);
+          g.lineBetween(w.x, w.y - rise * 0.55, s.x, s.y - rise * 0.55);
+          g.lineBetween(s.x, s.y - rise * 0.55, e.x, e.y - rise * 0.55);
+        }
         break;
       }
     }
@@ -482,7 +503,7 @@ export class BuildingRenderer {
       const top = n.y - (art?.rise ?? 60) - 6;
       g.fillStyle(0x1a120a, 0.85);
       g.fillRect(n.x - barW / 2 - 2, top - 2, barW + 4, 8);
-      g.fillStyle(job.kind === 'repair' ? 0x3a6ea8 : 0xd4a645, 1);
+      g.fillStyle(BAR_COLOURS[job.kind], 1);
       g.fillRect(n.x - barW / 2, top, Math.max(2, Math.round(barW * constructionProgress(job))), 4);
     }
   }
@@ -513,16 +534,19 @@ export class BuildingRenderer {
     }
   }
 
-  private drawProgressBar(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, progress: number, repair: boolean): void {
+  private drawProgressBar(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, progress: number, colour: number): void {
     const barW = Math.max(12, w - 4);
     const bx = x + (w - barW) / 2;
     const by = y - 4;
     g.fillStyle(0x1a120a, 0.85);
     g.fillRect(bx - 1, by - 1, barW + 2, 4);
-    g.fillStyle(repair ? 0x3a6ea8 : 0xd4a645, 1);
+    g.fillStyle(colour, 1);
     g.fillRect(bx, by, Math.max(1, Math.round(barW * progress)), 2);
   }
 }
+
+/** Progress bar colour by kind of work: building gold, repair blue, upgrade green, demolition red. */
+const BAR_COLOURS: Readonly<Record<NonNullable<Building['construction']>['kind'], number>> = { build: 0xd4a645, repair: 0x3a6ea8, upgrade: 0x6aa84f, demolish: 0xc0394a };
 
 /** Dimetric depth band for a sort key (tile x + y): above the ground layers (0–1), below markers (20+). */
 export function isoDepth(key: number): number {
@@ -534,5 +558,5 @@ function stateKey(b: DeepReadonly<Building>): string {
   const job = b.construction;
   const progress = job ? Math.round(constructionProgress(job) * 50) : -1;
   const materials = job ? ALL_GOODS.map((g) => Math.floor(job.delivered[g])).join('.') : '';
-  return `${b.stage}|${progress}|${materials}|${Math.round(b.condition / 5)}`;
+  return `${b.stage}|${job?.kind ?? ''}|${progress}|${materials}|${Math.round(b.condition / 5)}`;
 }

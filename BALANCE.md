@@ -851,7 +851,7 @@ Each world keeps about 230–245 animals. Hunting is a supplement to foraging an
 
 | Constant | Value | Notes |
 |---|---|---|
-| `CAPACITY_BY_LEVEL` | 6, 9, 12, 14, 16 | head of livestock by ranch level; only level 1 (6) is used until building upgrades arrive |
+| `CAPACITY_BY_LEVEL` | 6, 9, 12, 14, 16 | head of livestock by ranch level (see Upgrades) |
 | `SEEK_RADIUS` | 20 tiles | wild livestock on explored ground a citizen may go and fetch |
 | `COLLECT_URGENCY` | 0.6 | share of the maximum urgency bonus (a grazing flock waits; game does not) |
 | `COLLECT_FACTOR` | 1.5 | multiplies the collect score |
@@ -876,6 +876,44 @@ Each world keeps about 230–245 animals. Hunting is a supplement to foraging an
 | greenvale | 24 | 4 | — | 3.4 |
 | stonebrook | 31 | 6 | 3 sheep, 1 goat | 1.9 |
 | ashford | 20 | 6 | 2 sheep | 3.5 |
+
+## Upgrades (`UPGRADES`) and demolition
+
+| Constant | Value | Meaning |
+|---|---|---|
+| `MAX_LEVEL` | 5 | one level per age |
+| `COST_SHARE` | 0.6 | an upgrade costs this share of the building's cost, rounded up per good |
+| `STONE_FROM_LEVEL` | 3 | from this level the upgrade also takes stone… |
+| `STONE_SHARE` | 0.3 | …this share of the building's wood cost, at least 2 |
+| `WORK_SHARE` | 0.5 | labour as a share of the build work |
+| `RATE_WHILE_UPGRADING` | 0.5 | output while builders are on site (materials delivered) |
+| `HOUSE_BEDS` | 4, 5, 6, 6, 7 | beds by level |
+| `STORAGE_PER_LEVEL` | warehouse 0.5, granary 0.5, hall 0.25 | storage added per level above 1, as a share of level-1 storage |
+| `RATE_PER_LEVEL` | farm 0.1, lumber camp 0.1, quarry 0.1, workshop 0.15, scriptorium 0.15 | output added per level above 1 (farm yield, gathering bonus, crafting, knowledge) |
+| `WATER_PER_LEVEL` | well 4 | people served added per level above 1 |
+| `PLACEMENT.DEMOLISH_WORK_SHARE` | 0.25 | labour to pull a building down, as a share of its build work |
+| `PLACEMENT.DEMOLISH_REFUND` | 0.5 | share of the cost returned when the demolition finishes (a quarter if derelict), plus anything delivered for a repair |
+
+**Upgrade bills** (wood / stone; levels 2 and 3–5; labour):
+
+| Building | → 2 | → 3, 4, 5 | Labour | Demolition labour |
+|---|---|---|---|---|
+| Communal hall | 36 / 12 | 36 / 30 | 450 | (cannot be demolished) |
+| House | 12 / 3 | 12 / 9 | 120 | 60 |
+| Farm | 8 / — | 8 / 4 | 80 | 40 |
+| Lumber camp | 9 / — | 9 / 5 | 75 | 38 |
+| Quarry | 11 / 3 | 11 / 9 | 90 | 45 |
+| Warehouse | 18 / 6 | 18 / 15 | 150 | 75 |
+| Well | 3 / 8 | 3 / 10 | 60 | 30 |
+| Granary | 15 / 5 | 15 / 13 | 130 | 65 |
+| Workshop | 15 / 6 | 15 / 14 | 140 | 70 |
+| Market | 18 / 6 | 18 / 15 | 130 | 65 |
+| Scriptorium | 15 / 9 | 15 / 17 | 150 | 75 |
+| Ranch | 15 / — | 15 / 8 | 100 | 50 |
+
+- **Eligible:** finished and working, level below the current age and below 5, no upgrade or demolition already ordered. Ages never change a building by themselves.
+- **Order:** the upgrade waits in the build queue until its whole bill is in store (a pending order does not block repairs). Then any repair under way is folded in (its delivered goods go back to store), the bill is reserved and hauled, and builders work. Output is × `RATE_WHILE_UPGRADING` once the materials are on site.
+- **Self-building realm:** one upgrade at a time per settlement, lowest level first, then houses, granaries, warehouses, farms, ranches, wells, workshops, lumber camps, quarries, scriptoriums, hall, market; only with twice the bill in store, and only when the planner placed nothing that round.
 
 ## Presentation (renderer only; no effect on the simulation)
 
@@ -905,6 +943,7 @@ Simulation cost per tick, measured with `npm run perf` (Node; budget 100 ms at 1
 A save is about 270 KB compressed and takes about 55 ms to build; a load takes about 250 ms.
 
 ## Change log
+- 2026-12-04 — Building upgrades: `UPGRADES` added (cost 0.6 of the building plus stone from level 3, labour 0.5, half output while upgrading; beds 4–7, storage +50 %/+25 %, output +10 %/+15 %, wells +4 a level). `PLACEMENT.DEMOLISH_WORK_SHARE` 0.25: demolition is now citizens' work and refunds on completion. `RANCH.CAPACITY_BY_LEVEL` now in use. A game started in a later age has its hall at that age's level (so its storage is larger). Save format 6.
 - 2026-12-04 — Fuel: `FUEL.UNHEATED_BOOST` 3 and `WELLBEING.MIN_HEATING_TO_SHELTER` 0.05 added. Without them a winter with no fuel could stall a realm: everyone sat at cold hearths and nobody gathered firewood (found when the ranch shifted the harsh-difficulty hazard test onto that path).
 - 2026-12-04 — Ranches: `RANCH` added (capacity 6, collect urgency 0.6 × 1.5, slaughter below 4 food days keeping 2, butcher × 2, council suggests one at 3 wild livestock within 25 tiles and 8 people). Ranch building 4×4, 25 wood. Save format 5.
 - 2026-12-04 — Hunting refinements: `HUNTING.SEEK_RADIUS` 16 → 20, on explored ground rather than in sight; `MAX_CHASE_TICKS` replaced by per-species `chase`; `AGE_FACTOR`, `CRITICAL_FOOD_DAYS`, `PLENTY_HERD`, `PLENTY_FLOOR` and `ADVICE_RADIUS` added. `WILDLIFE.NEAR_REALM_SHARE` 0.5 and `NEAR_REALM_RADIUS` 35 added (game too far from the realm kept hunting at 1–2 % of food).

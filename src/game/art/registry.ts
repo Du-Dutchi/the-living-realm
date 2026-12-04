@@ -166,6 +166,8 @@ export interface BuildingLook {
   readonly stage: Stage;
   /** Farms show the crop; 'snow' (winter) also puts snow on every roof. */
   readonly crop: CropStage;
+  /** The level addition (an oven by a house, an inner pen in a ranch). */
+  readonly extra?: boolean;
 }
 
 /** Paints a building's sprite (lazily; the renderer caches the texture). */
@@ -178,14 +180,15 @@ export function paintBuilding(type: BuildingType, look: BuildingLook): PaintedAr
   const volumes: Volume[] = [];
   const lights: LightAnchors = { windows: [], chimneys: [] };
   paintBuildingType(
-    { ctx, at: makeAt(anchorX, anchorY), r: rng(type.length * 7919 + look.variant * 131 + look.tier * 17 + 3), mats: materialsFor(look.tier), stage: look.stage, tier: look.tier, snow: look.crop === 'snow', volumes, lights },
+    { ctx, at: makeAt(anchorX, anchorY), r: rng(type.length * 7919 + look.variant * 131 + look.tier * 17 + 3), mats: materialsFor(look.tier), stage: look.stage, tier: look.tier, snow: look.crop === 'snow', extra: look.extra === true, volumes, lights },
     type,
     w,
     h,
     look.variant,
     look.crop,
   );
-  volumeCache.set(`${type}|${look.variant}|${look.stage}`, volumes);
+  // Shadows come from the base building, without the small addition.
+  if (!look.extra) volumeCache.set(`${type}|${look.variant}|${look.stage}`, volumes);
   const toWorld = (q: { x: number; y: number }) => ({ x: (q.x - anchorX) / RES, y: (q.y - anchorY) / RES });
   return { canvas, anchorX, anchorY, scale: 1 / RES, rise: asset.rise, lights: { windows: lights.windows.map(toWorld), chimneys: lights.chimneys.map(toWorld) } };
 }

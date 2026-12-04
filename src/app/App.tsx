@@ -1,6 +1,7 @@
 import { PhaserGame } from '../game/PhaserGame';
 import { CitizenInspector } from '../ui/components/CitizenInspector';
 import { BuildCatalog, PlacementHint } from '../ui/components/BuildCatalog';
+import { BuildingContextMenu } from '../ui/components/BuildingContextMenu';
 import { BuildingInspector } from '../ui/components/BuildingInspector';
 import { Minimap } from '../ui/components/Minimap';
 import { StatusFooter } from '../ui/components/StatusFooter';
@@ -61,6 +62,7 @@ export function App({ session }: { session: GameSession }) {
             <Minimap />
           </div>
           <BuildCatalog />
+          <BuildingContextMenu />
           <PlacementHint />
           <ExpansionDialog />
           <TechTree />

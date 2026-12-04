@@ -5,10 +5,12 @@
 import {
   BUILDING_DEFS,
   STAGE_LABELS,
+  workLabel,
   buildingCentre,
   constructionProgress,
   isOperational,
   type BuildingStage,
+  type ConstructionKind,
   type BuildingType,
 } from '../buildings';
 import type { SimulationState, WorldAnalysis } from '../core/types';
@@ -22,7 +24,7 @@ export interface ProjectView {
   readonly id: number;
   readonly type: BuildingType;
   readonly name: string;
-  readonly kind: 'build' | 'repair';
+  readonly kind: ConstructionKind;
   readonly stage: BuildingStage;
   readonly stageLabel: string;
   readonly progress: number;
@@ -92,7 +94,7 @@ export function buildDevelopmentReport(
       name: BUILDING_DEFS[b.type].name,
       kind: job?.kind ?? 'build',
       stage: b.stage,
-      stageLabel: job?.kind === 'repair' ? `Repairs (condition ${Math.round(b.condition)}%)` : STAGE_LABELS[b.stage],
+      stageLabel: workLabel(b),
       progress: job ? constructionProgress(job) : 1,
       materials: job ? materialsText(job.required, job.delivered) : 'done',
       work: job ? `${Math.floor(job.work)}/${job.workRequired}` : 'done',

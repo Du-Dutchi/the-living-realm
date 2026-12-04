@@ -21,7 +21,9 @@
  * - operating:     in use. Condition decays; repairs reuse the construction
  *                  state (materials delivered, then labour) while it operates.
  */
+import { RANCH, UPGRADES } from '../config/balance';
 import { BUILDING_DEFS, type BuildingDef, type BuildingType } from '../config/buildings';
+import { AGES } from '../config/progress';
 import { ALL_GOODS, emptyStockpile, type GoodAmounts, type Stockpile } from '../resources';
 import type { TilePoint } from '../world/WorldMap';
 
@@ -54,8 +56,17 @@ export const STAGE_LABELS: Readonly<Record<BuildingStage, string>> = {
   operating: 'Operating',
 };
 
+export type ConstructionKind = 'build' | 'repair' | 'upgrade' | 'demolish';
+
 export interface ConstructionState {
-  readonly kind: 'build' | 'repair';
+  /**
+   * build: a new building; repair: restoring condition; upgrade: raising the
+   * level (`toLevel`), materials reserved all at once when in store;
+   * demolish: pulling it down (labour only), the refund when done.
+   */
+  readonly kind: ConstructionKind;
+  /** Upgrades: the level it becomes. */
+  readonly toLevel?: number;
   /** Total materials the job needs. */
   readonly required: Stockpile;
   /** Materials already on site. */
@@ -95,6 +106,10 @@ export interface Building {
   order: number;
   /** Ordered by the player (never expires while it waits for materials). */
   readonly byPlayer: boolean;
+  /** 1–5: the age it was finished in or last upgraded to (style and stats follow it). */
+  level: number;
+  /** An upgrade the player ordered (the level it is to become) that waits for its materials; null if none. */
+  upgradeOrder: number | null;
 }
 
 /** Tile under the centre of a building's footprint. */
@@ -158,9 +173,10 @@ export function toStockpile(amounts: GoodAmounts): Stockpile {
   return s;
 }
 
-export function newConstruction(kind: 'build' | 'repair', required: GoodAmounts, workRequired: number): ConstructionState {
+export function newConstruction(kind: ConstructionKind, required: GoodAmounts, workRequired: number, toLevel?: number): ConstructionState {
   return {
     kind,
+    ...(toLevel === undefined ? {} : { toLevel }),
     required: toStockpile(required),
     delivered: emptyStockpile(),
     inTransit: emptyStockpile(),
@@ -204,6 +220,8 @@ export interface NewBuildingParams {
   reason: string;
   priority: number;
   byPlayer?: boolean;
+  /** Defaults to 1; set to the current age when the building is finished. */
+  level?: number;
 }
 
 /** Creates a building record. Does not touch the occupancy grid. */
@@ -229,6 +247,8 @@ export function createBuilding(params: NewBuildingParams): Building {
     priority: params.priority,
     order: params.id,
     byPlayer: params.byPlayer ?? false,
+    level: params.level ?? 1,
+    upgradeOrder: null,
   };
 }
 
@@ -254,9 +274,10 @@ export function placeBuilding(
   occupancy: Int32Array,
   mapWidth: number,
   mapHeight: number,
-  params: { id: number; type: BuildingType; settlementId: number; centre: TilePoint; tick?: number },
+  params: { id: number; type: BuildingType; settlementId: number; centre: TilePoint; tick?: number; level?: number },
 ): Building {
   const b = createBuilding({
+    level: params.level ?? 1,
     id: params.id,
     type: params.type,
     settlementId: params.settlementId,
@@ -306,7 +327,7 @@ export function storageCapacity(buildings: readonly Building[], settlementId: nu
   const cap = emptyStockpile();
   for (const b of buildings) {
     if (b.settlementId !== settlementId || !isOperational(b)) continue;
-    const storage = BUILDING_DEFS[b.type].storage;
+    const storage = storageOf(b);
     for (const g of ALL_GOODS) cap[g] += storage[g] ?? 0;
   }
   return cap;
@@ -316,15 +337,121 @@ export function storageCapacity(buildings: readonly Building[], settlementId: nu
 export function sumOver(
   buildings: readonly Building[],
   settlementId: number,
-  value: (def: BuildingDef) => number,
+  value: (def: BuildingDef, b: Building) => number,
   include: (b: Building) => boolean = isOperational,
 ): number {
   let n = 0;
-  for (const b of buildings) if (b.settlementId === settlementId && include(b)) n += value(BUILDING_DEFS[b.type]);
+  for (const b of buildings) if (b.settlementId === settlementId && include(b)) n += value(BUILDING_DEFS[b.type], b);
   return n;
+}
+
+// ── Levels ────────────────────────────────────────────────────────────────
+
+type Leveled = Pick<Building, 'type' | 'level'>;
+
+const lv = (b: Leveled): number => Math.max(1, Math.min(UPGRADES.MAX_LEVEL, b.level || 1));
+
+/** Beds at the building's level. */
+export function bedsOf(b: Leveled): number {
+  return b.type === 'house' ? (UPGRADES.HOUSE_BEDS[lv(b) - 1] ?? BUILDING_DEFS.house.housing) : BUILDING_DEFS[b.type].housing;
+}
+
+const storageCache = new Map<string, GoodAmounts>();
+/** Storage at the building's level. */
+export function storageOf(b: Leveled): GoodAmounts {
+  const level = lv(b);
+  const per = UPGRADES.STORAGE_PER_LEVEL[b.type] ?? 0;
+  const base = BUILDING_DEFS[b.type].storage;
+  if (per === 0 || level === 1) return base;
+  const key = `${b.type}|${level}`;
+  let out = storageCache.get(key);
+  if (!out) {
+    const s: Partial<Record<keyof Stockpile, number>> = {};
+    for (const g of ALL_GOODS) if (base[g]) s[g] = Math.round((base[g] ?? 0) * (1 + per * (level - 1)));
+    out = s;
+    storageCache.set(key, out);
+  }
+  return out;
+}
+
+/** People whose water the building meets, at its level. */
+export function waterOf(b: Leveled): number {
+  const def = BUILDING_DEFS[b.type];
+  return def.water > 0 ? def.water + (UPGRADES.WATER_PER_LEVEL[b.type] ?? 0) * (lv(b) - 1) : 0;
+}
+
+/** Output multiplier (farm yield, craft and gathering rate, study): its level, halved while builders upgrade it. */
+export function rateOf(b: Pick<Building, 'type' | 'level' | 'construction'>): number {
+  const base = 1 + (UPGRADES.RATE_PER_LEVEL[b.type] ?? 0) * (lv(b) - 1);
+  const c = b.construction;
+  return c?.kind === 'upgrade' && fullyDelivered(c) ? base * UPGRADES.RATE_WHILE_UPGRADING : base;
+}
+
+/** Head of livestock a ranch holds at its level (0 for other buildings). */
+export function ranchCapacityOf(b: Leveled): number {
+  return BUILDING_DEFS[b.type].production?.kind === 'ranch' ? (RANCH.CAPACITY_BY_LEVEL[lv(b) - 1] ?? 0) : 0;
+}
+
+/** Materials for raising a building of this type to `toLevel`. */
+export function upgradeCost(type: BuildingType, toLevel: number): GoodAmounts {
+  const cost = BUILDING_DEFS[type].cost;
+  const out: Partial<Record<keyof Stockpile, number>> = {};
+  for (const g of ALL_GOODS) if (cost[g]) out[g] = Math.ceil((cost[g] ?? 0) * UPGRADES.COST_SHARE);
+  if (toLevel >= UPGRADES.STONE_FROM_LEVEL) out.stone = (out.stone ?? 0) + Math.max(2, Math.ceil((cost.wood ?? 0) * UPGRADES.STONE_SHARE));
+  return out;
+}
+
+/** Labour for an upgrade. */
+export function upgradeWork(type: BuildingType): number {
+  return Math.round(BUILDING_DEFS[type].buildWork * UPGRADES.WORK_SHARE);
+}
+
+/** Is a finished building waiting on, or under, an upgrade or demolition order? (Such orders sit in the build queue.) */
+export function hasWorkOrder(b: Pick<Building, 'stage' | 'construction' | 'upgradeOrder'>): boolean {
+  return b.stage === BuildingStage.Operating && (b.upgradeOrder !== null || b.construction?.kind === 'upgrade' || b.construction?.kind === 'demolish');
+}
+
+/** The name of an age (and so of a building level), e.g. "Agricultural Age". */
+export function ageName(level: number): string {
+  return AGES[level - 1]?.name ?? `Age ${level}`;
+}
+
+/** What a building is doing, for the inspector and reports: its stage, or the repair, upgrade or demolition under way. */
+export function workLabel(b: Building): string {
+  const c = b.construction;
+  if (c?.kind === 'repair') return `Repairs under way (condition ${Math.round(b.condition)}%)`;
+  if (c?.kind === 'upgrade') return `Upgrading to the ${ageName(c.toLevel ?? b.level + 1)} style`;
+  if (c?.kind === 'demolish') return 'Being pulled down';
+  if (b.upgradeOrder !== null && b.stage === BuildingStage.Operating) return `Upgrade to the ${ageName(b.upgradeOrder)} style ordered: waits for its materials`;
+  if (b.stage === BuildingStage.Operating) return b.condition > 0 ? `Operating · condition ${Math.round(b.condition)}%` : 'Derelict — needs repair';
+  return STAGE_LABELS[b.stage];
+}
+
+/**
+ * The level of an old save's building (format 5), from the age it was
+ * finished in, taken to the first level of that age's art tier (I–II → 1,
+ * III–IV → 3, V → 5). Old saves drew every building by its tier alone, so
+ * this keeps the look identical on load: no oven or inner pen appears.
+ */
+export function levelFromHistory(completedTick: number | null, ageTicks: ReadonlyArray<number | undefined>, currentAge: number): number {
+  if (completedTick === null) return 1;
+  return tierFloor(ageFinishedIn(completedTick, ageTicks, currentAge));
+}
+
+function tierFloor(age: number): number {
+  return age >= 5 ? 5 : age >= 3 ? 3 : 1;
+}
+
+function ageFinishedIn(completedTick: number, ageTicks: ReadonlyArray<number | undefined>, currentAge: number): number {
+  let age = 1;
+  for (let n = 1; n < currentAge; n++) {
+    const t = ageTicks[n] ?? 0;
+    if (t <= completedTick) age = n + 1;
+  }
+  return age;
 }
 
 /** Does this operating building accept deposits of `good`? */
 export function acceptsGood(b: Building, good: keyof Stockpile): boolean {
-  return isOperational(b) && (BUILDING_DEFS[b.type].storage[good] ?? 0) > 0;
+  return isOperational(b) && (storageOf(b)[good] ?? 0) > 0;
 }

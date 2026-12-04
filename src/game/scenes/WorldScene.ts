@@ -1045,6 +1045,15 @@ export class WorldScene extends Phaser.Scene {
         this.sinceLabels = Number.POSITIVE_INFINITY;
         return;
       }
+      if (pointer.button === 2) {
+        // Right click on a building opens its menu at the cursor.
+        const t = this.projection.tileAt(p.x, p.y);
+        const id = this.buildingAt(t.x, t.y);
+        const ev = pointer.event as MouseEvent | undefined;
+        if (id !== null) store.openBuildingMenu(id, ev?.clientX ?? pointer.x, ev?.clientY ?? pointer.y);
+        else store.closeBuildingMenu();
+        return;
+      }
       const radius = PICK_RADIUS_PX / Math.max(0.5, this.cameras.main.zoom);
       const citizen = this.citizens.pick(p.x, p.y, radius);
       if (citizen !== null) {

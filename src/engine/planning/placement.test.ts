@@ -90,7 +90,7 @@ describe('player building', () => {
     expect(sim.state.buildings.some((b) => b.id === order.id && b.stage === 'planned')).toBe(true);
   });
 
-  it('cancelling returns the delivered materials; demolishing returns half the cost and rehouses', () => {
+  it('cancelling returns the delivered materials; demolishing is carried out, returns half the cost and rehouses', () => {
     const sim = new Simulation({ seed: SEED });
     const s = sim.state.settlements[0];
     if (!s) throw new Error('no settlement');
@@ -120,6 +120,11 @@ describe('player building', () => {
     const wood = s.stockpile.wood;
     const result = sim.demolishBuilding(second.id as number);
     expect(result.ok).toBe(true);
+    // Demolition is an order: citizens pull the house down, and the refund lands when they finish.
+    expect(sim.state.buildings.some((x) => x.id === second.id)).toBe(true);
+    expect(s.stockpile.wood).toBe(wood);
+    for (let t = 0; t < DAY * 6 && sim.state.buildings.some((x) => x.id === second.id); t += 10) sim.runTicks(10);
+    expect(sim.state.buildings.some((x) => x.id === second.id)).toBe(false);
     expect(s.stockpile.wood).toBeGreaterThan(wood);
     expect(sim.state.citizens.some((c) => c.homeId === second.id)).toBe(false);
     sim.runTicks(DAY);

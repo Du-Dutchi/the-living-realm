@@ -6,7 +6,7 @@
  * Every step onto a new tile is recorded as foot traffic (footpaths).
  */
 import { hazardEffects } from '../hazards/effects';
-import { BUILDING_DEFS, BuildingStage, fullyDelivered, outstanding, type Building } from '../buildings';
+import { BUILDING_DEFS, BuildingStage, fullyDelivered, outstanding, rateOf, type Building } from '../buildings';
 import { AI, CLIMATE, CONSTRUCTION, EXPANSION, EXPLORATION, HUNTING, NEEDS, POPULATION, RANCH, TIME, TRADE, WELLBEING, WILDLIFE, WORK } from '../config/balance';
 import { chronicle } from '../chronicle';
 import { completeJourney, contributeHallWork } from '../expansion';
@@ -1200,7 +1200,7 @@ function operateTick(c: Citizen, ctx: TickContext): void {
   if (a.phaseTicks < skilledDuration(c, state, production.workTicks, skill)) return;
   if (production.kind === 'study') {
     // A shift of study: knowledge for the realm, nothing to carry.
-    gainKnowledge(state, studyYield(state, production.knowledge), tick);
+    gainKnowledge(state, studyYield(state, production.knowledge * rateOf(workplace)), tick);
     c.occupation = Occupation.Scholar;
     releaseTask(state.board, a.taskId, c.id);
     a.taskId = null;
@@ -1224,7 +1224,7 @@ function operateTick(c: Citizen, ctx: TickContext): void {
     return;
   }
   const output: Good = production.kind === 'farm' ? 'food' : production.output;
-  const made = production.kind === 'farm' ? farmYield(state, workplace, tick) : Math.round(production.amount * (1 + modifiers(state).craftOutput) * 10) / 10;
+  const made = production.kind === 'farm' ? farmYield(state, workplace, tick) : Math.round(production.amount * rateOf(workplace) * (1 + modifiers(state).craftOutput) * 10) / 10;
   c.inventory.good = output;
   c.inventory.amount = Math.min(c.inventory.capacity, made);
   c.inventory.forBuilding = null;
@@ -1245,7 +1245,7 @@ function finishGathering(c: Citizen, ctx: TickContext): void {
   const category = task.category;
   const base = buildingOf(state, task.buildingId);
   const production = base ? BUILDING_DEFS[base.type].production : null;
-  const bonus = production?.kind === 'gather_base' ? production.yieldBonus : 1;
+  const bonus = production?.kind === 'gather_base' && base ? production.yieldBonus * rateOf(base) : 1;
   const room = c.inventory.capacity - (c.inventory.good === category ? c.inventory.amount : 0);
   const season = category === 'food' ? bySeason(CLIMATE.WILD_FOOD_YIELD, ctx.tick) : 1;
   const m = modifiers(state);

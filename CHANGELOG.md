@@ -4,6 +4,18 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Building upgrades, levels and the building menu
+- **Levels:** every building has a level, 1–5: the age it was finished in or last upgraded to. Reaching a new age changes no building; new buildings are finished at the current age's level.
+- **Upgrades:** a finished building below the current age can be upgraded one level. The order goes into the build queue, waits until its whole bill is in store, then citizens haul the materials and builders work on it. The building keeps working meanwhile, at half output while builders are on site. When it is done the level goes up, the new numbers apply, condition returns to 100 % and the art changes. Residents, stores and animals stay.
+- **What a level gives:** houses 4 → 5 → 6 → 6 → 7 beds. Ranches hold 6 → 9 → 12 → 14 → 16 head. Warehouses and granaries +50 % storage a level, the hall +25 %. Farms, lumber camps and quarries +10 % output a level, workshops and scriptoriums +15 %. Wells serve 4 more people a level.
+- **Cost:** 60 % of the building's cost (rounded up), plus stone from level 3 (30 % of its wood cost, at least 2). Labour is half the build work. A repair under way is folded into the upgrade.
+- **Demolition is work now:** pulling a building down is an order that citizens carry out (a quarter of the build work). The refund (half the cost, a quarter if derelict) lands when they finish. Stopping the demolition leaves the building as it was. Demolishing during an upgrade cancels the upgrade first and returns its materials. The hall can be upgraded but not pulled down.
+- **Building menu:** right-click a building for its name and style, key numbers, the upgrade line with "have / need" for each material (or why it can't be upgraded), and Upgrade, Cancel upgrade or Stop demolition, Demolish (click twice to confirm) and Details. Esc, a click elsewhere or the building going closes it. Focus lands on its first button.
+- **Inspector and queue:** the inspector shows the building's style, an Upgrade row with what it gains and costs, and any work order with a Cancel button. Upgrades and demolitions appear in the build queue ("· upgrade", "· pull down") and can be moved like any project.
+- **Self-building realm:** with `autoBuild` the realm upgrades one building at a time, oldest level first (houses, then granaries, warehouses, farms…), once it has twice the bill in store.
+- **Art:** buildings are drawn by level: levels 1–2 in the first style, 3–4 in the second, 5 in the third. Houses gain a clay bread oven at levels 2 and 4, ranches an inner pen with its own trough. Scaffolding goes up during an upgrade or demolition; a building being pulled down fades as it comes apart. Progress bars are gold (building), blue (repair), green (upgrade) and red (demolition), in both views.
+- **Saves:** format 6. Older saves give each building the first level of the style it was drawn in (I–II → 1, III–IV → 3, V → 5), so nothing changes look on load.
+
 ### Ranches and livestock
 - **Ranch** (Food): a 4×4 fenced paddock with a shed, hay rack and trough, for 25 wood. It holds 6 sheep or goats. Grassland, fertile soil or hills. Available from the Settlement Age.
 - **Citizens bring livestock in:** with a ranch that has room, citizens fetch wild sheep and goats from explored ground within 20 tiles and lead them home on foot. Each animal has one handler, and its place in the pen is kept for it, so a ranch never overfills.

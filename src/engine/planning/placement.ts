@@ -18,25 +18,34 @@ import {
   BUILDING_DEFS,
   BuildingStage,
   STAGE_LABELS,
+  ageName,
+  bedsOf,
   constructionProgress,
+  hasWorkOrder,
+  newConstruction,
+  rateOf,
+  ranchCapacityOf,
+  storageOf,
+  upgradeCost,
+  waterOf,
+  workLabel,
   accessCandidates,
   buildingCentre,
   createBuilding,
   edgesTouch,
   farmGroup,
   footprintOrigin,
-  isOperational,
   type Building,
   type BuildingType,
 } from '../buildings';
 import { ALL_BUILDING_TYPES } from '../config/buildings';
-import { PLACEMENT, PLANNING, PRODUCTION, RANCH } from '../config/balance';
+import { PLACEMENT, PLANNING, PRODUCTION, RANCH, UPGRADES } from '../config/balance';
+import { demolitionRefund, refundDelivered, removeBuilding } from '../construction';
 import type { SimServices, SimulationState } from '../core/types';
-import { assignHousing, availableGood, farmGroupFactor, slaughterWanted } from '../economy';
+import { availableGood, farmGroupFactor, slaughterWanted } from '../economy';
 import { ALL_SPECIES, ranchCapacity, ranchUse, SPECIES_NAMES } from '../wildlife';
 import { buildingUnlocked } from '../progress';
 import { ALL_GOODS, RESOURCE_FOR_CATEGORY, ResourceType, type Good } from '../resources';
-import { returnGoods } from '../settlements';
 import { removeOpenTasksFor } from '../tasks';
 import { TERRAIN_INFO, type Terrain } from '../world/terrain';
 import type { TilePoint } from '../world/WorldMap';
@@ -275,6 +284,8 @@ export interface QueueEntry {
   readonly progress: number;
   readonly location: TilePoint;
   readonly byPlayer: boolean;
+  /** A new building, or an upgrade or demolition of a finished one. */
+  readonly work: 'build' | 'upgrade' | 'demolish';
 }
 
 export function buildQueueView(state: SimulationState, settlementId: number): QueueEntry[] {
@@ -283,10 +294,11 @@ export function buildQueueView(state: SimulationState, settlementId: number): Qu
     type: b.type,
     name: BUILDING_DEFS[b.type].name,
     stage: b.stage,
-    stageLabel: STAGE_LABELS[b.stage],
-    progress: b.construction ? constructionProgress(b.construction) : 1,
+    stageLabel: hasWorkOrder(b) ? workLabel(b) : STAGE_LABELS[b.stage],
+    progress: b.construction && b.construction.kind !== 'repair' ? constructionProgress(b.construction) : b.stage === BuildingStage.Operating ? 0 : 1,
     location: buildingCentre(b),
     byPlayer: b.byPlayer,
+    work: !hasWorkOrder(b) ? 'build' : b.construction?.kind === 'demolish' ? 'demolish' : 'upgrade',
   }));
 }
 
@@ -316,6 +328,93 @@ export interface BuildingView {
   readonly refund: string;
   /** A ranch: who is in the pen and when one is slaughtered; null for other buildings. */
   readonly ranch: { readonly occupancy: string; readonly coming: number; readonly slaughter: string } | null;
+  /** 1–5 and its age's name ("Settlement Age"). */
+  readonly level: number;
+  readonly levelName: string;
+  /** Three to five key numbers for the context menu. */
+  readonly stats: ReadonlyArray<{ readonly label: string; readonly value: string }>;
+  readonly upgrade: UpgradeInfo;
+  /** Being pulled down by citizens (cancelling leaves it standing). */
+  readonly demolishing: boolean;
+  /** An upgrade or demolition order that can be cancelled. */
+  readonly workOrder: 'upgrade' | 'demolish' | null;
+}
+
+/** Whether a building can be upgraded now, to what, for what, and what it gains. */
+export interface UpgradeInfo {
+  /** The level an upgrade would reach, or null at the newest style. */
+  readonly toLevel: number | null;
+  readonly toName: string | null;
+  /** Can be ordered now. */
+  readonly available: boolean;
+  /** Why not ("Reach the Agricultural Age", "Already the newest style", "Upgrade under way", "Not finished yet", "Being pulled down"). */
+  readonly reason: string | null;
+  /** Each material: in store (free) and needed. */
+  readonly materials: ReadonlyArray<{ readonly good: Good; readonly have: number; readonly need: number }>;
+  /** "Short of 12 wood": the order would wait in the queue for it. */
+  readonly shortfall: string | null;
+  /** What the upgrade brings, e.g. "beds 4 → 5". */
+  readonly gains: string;
+}
+
+/** The upgrade line for a building (also used for commands). */
+export function upgradeInfo(state: SimulationState, b: Building): UpgradeInfo {
+  const max = UPGRADES.MAX_LEVEL;
+  const toLevel = b.level < max ? b.level + 1 : null;
+  const cost = toLevel === null ? {} : upgradeCost(b.type, toLevel);
+  const materials = ALL_GOODS.filter((g) => (cost[g] ?? 0) > 0).map((g) => ({ good: g, have: Math.floor(availableGood(state, b.settlementId, g)), need: cost[g] ?? 0 }));
+  const short = materials.filter((m) => m.have < m.need).map((m) => `${m.need - m.have} ${m.good}`);
+  let reason: string | null = null;
+  if (b.stage !== BuildingStage.Operating) reason = 'Not finished yet';
+  else if (b.construction?.kind === 'demolish') reason = 'Being pulled down';
+  else if (b.upgradeOrder !== null || b.construction?.kind === 'upgrade') reason = 'Upgrade under way';
+  else if (toLevel === null) reason = 'Already the newest style';
+  else if (toLevel > state.progress.age) reason = `Reach the ${ageName(toLevel)}`;
+  return {
+    toLevel,
+    toName: toLevel === null ? null : ageName(toLevel),
+    available: reason === null,
+    reason,
+    materials,
+    shortfall: short.length > 0 ? `Short of ${short.join(', ')}` : null,
+    gains: toLevel === null ? '' : levelGains(b, toLevel),
+  };
+}
+
+/** What changes from a building's level to `to`: "beds 4 → 5 · storage +50 %". */
+export function levelGains(b: Building, to: number): string {
+  const next = { ...b, level: to };
+  const parts: string[] = [];
+  if (b.type === 'house' && bedsOf(next) !== bedsOf(b)) parts.push(`beds ${bedsOf(b)} → ${bedsOf(next)}`);
+  const total = (x: Building): number => Object.values(storageOf(x)).reduce((n: number, v) => n + (v ?? 0), 0);
+  if (total(next) !== total(b)) parts.push(`storage ${total(b)} → ${total(next)}`);
+  if (waterOf(next) !== waterOf(b)) parts.push(`water for ${waterOf(b)} → ${waterOf(next)}`);
+  if (ranchCapacityOf(next) !== ranchCapacityOf(b)) parts.push(`livestock ${ranchCapacityOf(b)} → ${ranchCapacityOf(next)}`);
+  const rate = (x: Building): number => rateOf({ ...x, construction: null });
+  if (rate(next) !== rate(b)) parts.push(`output +${Math.round((rate(next) / rate(b) - 1) * 100)} %`);
+  return parts.length > 0 ? parts.join(' · ') : 'the new style';
+}
+
+function keyStats(state: SimulationState, b: Building): Array<{ label: string; value: string }> {
+  const def = BUILDING_DEFS[b.type];
+  const out: Array<{ label: string; value: string }> = [];
+  const residents = state.citizens.filter((x) => x.homeId === b.id).length;
+  const beds = b.type === 'communal_hall' ? def.housing : bedsOf(b);
+  if (beds > 0) out.push({ label: 'Residents', value: `${residents} / ${beds} beds` });
+  const storage = storageOf(b);
+  const kinds = ALL_GOODS.filter((g) => (storage[g] ?? 0) > 0);
+  if (kinds.length > 0) out.push({ label: 'Storage', value: kinds.map((g) => `${storage[g]} ${g}`).join(', ') });
+  if (def.workers > 0) {
+    const working = state.citizens.filter((x) => x.action.buildingId === b.id && x.action.kind === 'operate').length;
+    out.push({ label: 'Workers', value: `${working} / ${def.workers}` });
+  }
+  if (waterOf(b) > 0) out.push({ label: 'Water', value: `for ${waterOf(b)} people` });
+  if (def.production?.kind === 'ranch') {
+    const use = ranchUse(state, b.id);
+    out.push({ label: 'Livestock', value: `${use.penned} / ${ranchCapacity(b)}` });
+  }
+  if (b.stage === BuildingStage.Operating) out.push({ label: 'Condition', value: `${Math.round(b.condition)} %` });
+  return out.slice(0, 5);
 }
 
 export function buildingView(state: SimulationState, id: number): BuildingView | null {
@@ -323,13 +422,10 @@ export function buildingView(state: SimulationState, id: number): BuildingView |
   if (!b) return null;
   const def = BUILDING_DEFS[b.type];
   const finished = b.stage === BuildingStage.Operating;
-  const queue = finished ? [] : buildQueue(state, b.settlementId);
+  const inQueue = !finished || hasWorkOrder(b);
+  const queue = inQueue ? buildQueue(state, b.settlementId) : [];
   const c = b.construction;
-  const refund: Partial<Record<Good, number>> = {};
-  for (const g of ALL_GOODS) {
-    const back = (finished ? Math.floor((def.cost[g] ?? 0) * PLACEMENT.DEMOLISH_REFUND * (isOperational(b) ? 1 : 0.5)) : 0) + (c?.delivered[g] ?? 0);
-    if (back > 0) refund[g] = back;
-  }
+  const refund = finished ? demolitionRefund(b) : { ...(c ? Object.fromEntries(ALL_GOODS.filter((g) => c.delivered[g] > 0).map((g) => [g, c.delivered[g]])) : {}) };
   const hall = b.type === 'communal_hall' || state.settlements.some((s) => s.storageBuildingId === b.id);
   return {
     id: b.id,
@@ -337,18 +433,24 @@ export function buildingView(state: SimulationState, id: number): BuildingView |
     name: def.name,
     description: def.description,
     settlement: state.settlements.find((s) => s.id === b.settlementId)?.name ?? '',
-    stageLabel: c?.kind === 'repair' ? `Repairs under way (condition ${Math.round(b.condition)}%)` : finished ? (b.condition > 0 ? `Operating · condition ${Math.round(b.condition)}%` : 'Derelict — needs repair') : STAGE_LABELS[b.stage],
+    stageLabel: workLabel(b),
     finished,
     condition: b.condition,
     progress: c ? constructionProgress(c) : null,
     materials: c ? ALL_GOODS.filter((g) => c.required[g] > 0).map((g) => `${Math.floor(c.delivered[g])}/${c.required[g]} ${g}`).join(' · ') : null,
-    queuePosition: finished ? null : queue.indexOf(b) + 1,
+    queuePosition: inQueue ? queue.indexOf(b) + 1 : null,
     queueLength: queue.length,
     residents: state.citizens.filter((x) => x.homeId === b.id).length,
     byPlayer: b.byPlayer,
     locked: hall ? 'The communal hall is the heart of the settlement.' : null,
     refund: goodsText(refund, '').trim() || 'nothing',
     ranch: ranchInfo(state, b),
+    level: b.level,
+    levelName: ageName(b.level),
+    stats: keyStats(state, b),
+    upgrade: upgradeInfo(state, b),
+    demolishing: c?.kind === 'demolish',
+    workOrder: !hasWorkOrder(b) ? null : c?.kind === 'demolish' ? 'demolish' : 'upgrade',
   };
 }
 
@@ -363,10 +465,10 @@ function ranchInfo(state: SimulationState, b: Building): BuildingView['ranch'] {
   return { occupancy, coming: use.coming, slaughter };
 }
 
-/** The settlement's unfinished projects in queue order (repairs excluded). */
+/** The settlement's unfinished projects, upgrades and demolitions in queue order (repairs excluded). */
 export function buildQueue(state: SimulationState, settlementId: number): Building[] {
   return state.buildings
-    .filter((b) => b.settlementId === settlementId && b.stage !== BuildingStage.Operating)
+    .filter((b) => b.settlementId === settlementId && (b.stage !== BuildingStage.Operating || hasWorkOrder(b)))
     .sort((a, b) => a.order - b.order || a.id - b.id);
 }
 
@@ -398,47 +500,13 @@ function placeName(state: SimulationState, settlementId: number): string {
   return state.settlements.length > 1 ? `${state.settlements.find((s) => s.id === settlementId)?.name ?? ''}: ` : '';
 }
 
-/** Takes a building off the map: frees its footprint, drops its open jobs, rehouses its people. */
-function removeBuilding(state: SimulationState, services: Pick<SimServices, 'paths'>, b: Building): void {
-  const { world, occupancy } = state;
-  const tiles = new Set<number>();
-  for (let y = b.y; y < b.y + b.height; y++) {
-    for (let x = b.x; x < b.x + b.width; x++) {
-      const i = y * world.width + x;
-      if (occupancy[i] === b.id) {
-        occupancy[i] = 0;
-        tiles.add(i);
-      }
-    }
-  }
-  if (tiles.size > 0) services.paths.invalidateTiles(tiles);
-  removeOpenTasksFor(state.board, b.id);
-  // Jobs already taken end themselves when their citizen finds the building gone;
-  // a hauler's load goes back to storage (construction.settleCargo).
-  const i = state.buildings.indexOf(b);
-  if (i >= 0) state.buildings.splice(i, 1);
-  for (const h of state.households) if (h.homeId === b.id) h.homeId = null;
-  for (const c of state.citizens) if (c.homeId === b.id) c.homeId = null;
-  assignHousing(state, b.settlementId);
-  state.mapRevision++;
-}
-
 /** Cancels an unfinished building; everything delivered goes back into store. */
 export function cancelProject(state: SimulationState, services: Pick<SimServices, 'paths'>, id: number, tick: number): CommandResult {
   const b = state.buildings.find((x) => x.id === id);
   if (!b) return { ok: false, message: 'No such building.' };
+  if (hasWorkOrder(b)) return cancelWorkOrder(state, b, tick);
   if (b.stage === BuildingStage.Operating || b.stage === BuildingStage.Complete) return { ok: false, message: 'It is already finished: demolish it instead.' };
-  const settlement = state.settlements.find((s) => s.id === b.settlementId);
-  const refund: Partial<Record<Good, number>> = {};
-  if (b.construction && settlement) {
-    for (const g of ALL_GOODS) {
-      const back = b.construction.delivered[g];
-      if (back > 0) {
-        returnGoods(settlement, g, back);
-        refund[g] = back;
-      }
-    }
-  }
+  const refund = refundDelivered(state, b);
   removeBuilding(state, services, b);
   const name = BUILDING_DEFS[b.type].name;
   logPlanning(state.planning, tick, `${placeName(state, b.settlementId)}Cancelled ${name.toLowerCase()}`);
@@ -454,27 +522,57 @@ export function demolishBuilding(state: SimulationState, services: Pick<SimServi
     return { ok: false, message: 'The communal hall is the heart of the settlement and cannot be pulled down.' };
   }
   const def = BUILDING_DEFS[b.type];
-  const settlement = state.settlements.find((s) => s.id === b.settlementId);
-  const refund: Partial<Record<Good, number>> = {};
-  if (settlement) {
-    const share = PLACEMENT.DEMOLISH_REFUND * (isOperational(b) ? 1 : 0.5);
-    for (const g of ALL_GOODS) {
-      const back = Math.floor((def.cost[g] ?? 0) * share) + (b.construction?.delivered[g] ?? 0);
-      if (back > 0) {
-        returnGoods(settlement, g, back);
-        refund[g] = back;
-      }
-    }
+  if (b.construction?.kind === 'demolish') return { ok: true, message: `The ${def.name.toLowerCase()} is already being pulled down.` };
+  // An upgrade (or repair) under way is called off first: its delivered materials go back into store.
+  let note = '';
+  if (b.construction) {
+    const back = refundDelivered(state, b);
+    if (b.construction.kind === 'upgrade') note = ` The upgrade is called off${goodsText(back, ': returned to store')}.`;
+  } else if (b.upgradeOrder !== null) note = ' The upgrade order is called off.';
+  removeOpenTasksFor(state.board, b.id);
+  b.upgradeOrder = null;
+  b.construction = newConstruction('demolish', {}, Math.max(1, Math.round(def.buildWork * PLACEMENT.DEMOLISH_WORK_SHARE)));
+  b.order = nextOrder(state, b.settlementId, b);
+  logPlanning(state.planning, tick, `${placeName(state, b.settlementId)}Ordered the ${def.name.toLowerCase()} pulled down`);
+  return { ok: true, message: `Citizens will pull the ${def.name.toLowerCase()} down${goodsText(demolitionRefund(b), ', recovering')}.${note}` };
+}
+
+/** Orders a finished building upgraded to the next level: it joins the build queue and waits for its materials. */
+export function orderUpgrade(state: SimulationState, id: number, tick: number): CommandResult {
+  const b = state.buildings.find((x) => x.id === id);
+  if (!b) return { ok: false, message: 'No such building.' };
+  const info = upgradeInfo(state, b);
+  const name = BUILDING_DEFS[b.type].name;
+  if (!info.available || info.toLevel === null) return { ok: false, message: `${name}: ${info.reason ?? "can't be upgraded"}.` };
+  b.upgradeOrder = info.toLevel;
+  b.order = nextOrder(state, b.settlementId, b);
+  logPlanning(state.planning, tick, `${placeName(state, b.settlementId)}Ordered ${name.toLowerCase()} upgraded to the ${info.toName}`);
+  return { ok: true, message: `${name} upgrade to the ${info.toName} ordered${info.shortfall ? `: it waits for its materials (${info.shortfall.toLowerCase()})` : ''}.` };
+}
+
+/** Calls off an upgrade or demolition order; delivered materials go back into store and the building stands as it was. */
+function cancelWorkOrder(state: SimulationState, b: Building, tick: number): CommandResult {
+  const name = BUILDING_DEFS[b.type].name;
+  const what = b.construction?.kind === 'demolish' ? 'demolition' : 'upgrade';
+  const refund = b.construction && b.construction.kind !== 'repair' ? refundDelivered(state, b) : {};
+  if (b.construction && b.construction.kind !== 'repair') {
+    b.construction = null;
+    removeOpenTasksFor(state.board, b.id);
   }
-  removeBuilding(state, services, b);
-  logPlanning(state.planning, tick, `${placeName(state, b.settlementId)}Demolished ${def.name.toLowerCase()}`);
-  return { ok: true, message: `${def.name} pulled down${goodsText(refund, ': recovered')}.` };
+  b.upgradeOrder = null;
+  logPlanning(state.planning, tick, `${placeName(state, b.settlementId)}Called off the ${name.toLowerCase()} ${what}`);
+  return { ok: true, message: `${name} ${what} called off${goodsText(refund, ': returned to store')}.` };
+}
+
+/** The place at the back of a settlement's build queue. */
+function nextOrder(state: SimulationState, settlementId: number, b: Building): number {
+  return Math.max(b.id, state.nextEntityId, ...buildQueue(state, settlementId).filter((x) => x !== b).map((x) => x.order + 1));
 }
 
 /** Moves an unfinished project up or down its settlement's build queue, or to the front. */
 export function moveProject(state: SimulationState, id: number, to: 'up' | 'down' | 'first'): CommandResult {
   const b = state.buildings.find((x) => x.id === id);
-  if (!b || b.stage === BuildingStage.Operating) return { ok: false, message: 'Only unfinished buildings are in the queue.' };
+  if (!b || (b.stage === BuildingStage.Operating && !hasWorkOrder(b))) return { ok: false, message: 'Only unfinished buildings, upgrades and demolitions are in the queue.' };
   const queue = buildQueue(state, b.settlementId);
   const k = queue.indexOf(b);
   if (to === 'first') {

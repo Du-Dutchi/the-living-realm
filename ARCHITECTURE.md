@@ -50,9 +50,9 @@
 | `world/` | ✅ | Terrain types, `WorldMap` (structure-of-arrays tile data), seeded generator, hydrology, grid utilities, start-site scoring |
 | `settlements/` | ✅ basic | Settlement record + name generation; pooled stockpile, ledger, deposit/take/return helpers |
 | `resources/` | ✅ | Resource types and placement data; goods (food, wood, stone, tools) |
-| `buildings/` | ✅ | Placed buildings, life-cycle stages, construction/repair state, occupancy, door finding, capacities. Catalogue in `config/buildings.ts` |
+| `buildings/` | ✅ | Placed buildings, life-cycle stages, construction state (`kind`: build, repair, upgrade, demolish), occupancy, door finding, capacities. Levels: `level` and a pending `upgradeOrder`; every stat that changes with level goes through `bedsOf`, `storageOf`, `waterOf`, `rateOf` and `ranchCapacityOf`; `upgradeCost`, `workLabel`, `levelFromHistory` (old saves). Catalogue in `config/buildings.ts` |
 | `planning/` | ✅ | Player build orders (`placement.ts`: placement checks, order, cancel, demolish, build queue, catalog), player path orders (`paths.ts`: per-tile checks, order a stroke, wait for materials, cancel; road projects marked `byPlayer`; `PathOrderSystem`), settlement planner (needs `needs.ts`, site scoring `sites.ts`, `SettlementPlannerSystem`: advice, or placement with `autoBuild`), development report |
-| `construction/` | ✅ | `ConstructionSystem`: reservation, haul/build jobs, completion, decay and repairs |
+| `construction/` | ✅ | `ConstructionSystem`: reservation, haul/build jobs, completion, decay and repairs; upgrades start once their bill is in store (folding in a repair) and finish with the new level; a demolition calls `pullDown` when its work is done (refund, release of residents and livestock, `removeBuilding`) |
 | `infrastructure/` | ✅ footpaths | Traffic, footpath formation/fading, road levels (upgrade API for later), `FootpathSystem` |
 | `citizens/` | ✅ | Citizen entity, settler generation, `NeedsSystem`, `CitizenActionSystem` (movement, work, carry, deposit, eat, rest, explore, idle), `CitizenView` |
 | `ai/` | ✅ | Utility scoring (`evaluateOptions`), commitment/reassessment/survival triggers, decision records (`CitizenAISystem`) |

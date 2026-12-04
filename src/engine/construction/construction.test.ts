@@ -6,6 +6,7 @@ import {
   BuildingType,
   createBuilding,
   isProject,
+  storageCapacity,
   type Building,
 } from '../buildings';
 import { CONSTRUCTION, FOOTPATHS, PLANNING, TIME } from '../config/balance';
@@ -219,9 +220,11 @@ describe('development needs', () => {
     // Granaries need Raised granaries (an Agricultural Age technology).
     const sim = new Simulation({ autoBuild: true, seed: SEED, age: 3 });
     expect(needOf(sim, BuildingType.Warehouse)).toBeUndefined();
-    settlement(sim).stockpile.wood = 140;
+    // The hall starts at the starting age's level, so its storage is scaled (+25 % a level).
+    const cap = storageCapacity(sim.state.buildings, settlement(sim).id);
+    settlement(sim).stockpile.wood = Math.round(cap.wood * 0.93);
     expect(needOf(sim, BuildingType.Warehouse)?.urgency).toBeGreaterThan(0);
-    settlement(sim).stockpile.food = 190;
+    settlement(sim).stockpile.food = Math.round(cap.food * 0.95);
     expect(needOf(sim, BuildingType.Granary)?.urgency).toBeGreaterThan(0);
   });
 

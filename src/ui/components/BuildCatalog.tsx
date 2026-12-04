@@ -120,6 +120,7 @@ Drag across the map to lay it. Goes on any land: grass, sand, forest, hills. Ord
             <li key={q.id} className="build-queue__item">
               <button type="button" className="link" onClick={() => { selectBuilding(q.id); session.camera.focusTile(q.location.x, q.location.y); }}>
                 {q.name}
+                {q.work === 'upgrade' ? ' · upgrade' : q.work === 'demolish' ? ' · pull down' : ''}
               </button>
               <span className="build-queue__stage dim small">
                 {q.stageLabel}

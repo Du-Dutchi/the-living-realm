@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { cropStage, DUSK_TINT, fieldSpot, isIndoors, lightingAt, NIGHT_DARKNESS, NIGHT_TINT, POSE_ANIMATION, POSES, poseFor, poseFrame, tierForBuilding, visualWeather } from './rules';
+import { cropStage, DUSK_TINT, fieldSpot, isIndoors, lightingAt, NIGHT_DARKNESS, NIGHT_TINT, POSE_ANIMATION, POSES, poseFor, poseFrame, tierForAge, tierForBuilding, levelAddition, visualWeather } from './rules';
+import { levelFromHistory } from '../../engine/buildings';
 
 describe('daylight', () => {
   it('is bright at noon and dark at midnight, with amber twilight', () => {
@@ -139,5 +140,25 @@ describe('farmers on the fields', () => {
     }
     // Moves slowly: under a quarter tile a second.
     expect(Math.abs(fieldSpot(farm, 7, 1000).x - fieldSpot(farm, 7, 0).x)).toBeLessThan(0.25);
+  });
+});
+
+describe('building levels', () => {
+  it('an old save building keeps its look: the level from history draws in the same tier, with no addition', () => {
+    const ages = [0, 1000, 5000, 12000, 20000];
+    for (const done of [null, 0, 500, 1500, 6000, 15000, 25000]) {
+      for (const age of [1, 2, 3, 4, 5]) {
+        const level = levelFromHistory(done, ages, age);
+        if (done !== null) expect(tierForAge(level)).toBe(tierForBuilding(done, ages, age));
+        expect(levelAddition('house', level)).toBe(false);
+        expect(levelAddition('ranch', level)).toBe(false);
+      }
+    }
+  });
+
+  it('houses and ranches gain their addition at levels 2 and 4 only', () => {
+    expect([1, 2, 3, 4, 5].map((l) => levelAddition('house', l))).toEqual([false, true, false, true, false]);
+    expect(levelAddition('ranch', 2)).toBe(true);
+    expect(levelAddition('farm', 2)).toBe(false);
   });
 });

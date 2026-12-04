@@ -213,6 +213,14 @@ export function tierForAge(age: number): ArchitectureTier {
 }
 
 /**
+ * The small addition a building gains at the second level of an art tier
+ * (Age II and Age IV): a bread oven by a house, an inner pen in a ranch.
+ */
+export function levelAddition(type: string, level: number): boolean {
+  return (type === 'house' || type === 'ranch') && level % 2 === 0;
+}
+
+/**
  * A building keeps the style of the age it was finished in, so a realm's
  * history shows in its streets; unfinished buildings follow the current age.
  * `ageTicks[n]` is the tick age n + 1 began; ages up to the current one with

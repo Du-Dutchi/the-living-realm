@@ -89,7 +89,8 @@ export function useKeyboardShortcuts(session: GameSession): void {
       if (e.code === 'Escape') {
         // Close the open panel first, then stop observing a citizen.
         const store = useGameStore.getState();
-        if (store.techTreeOpen) store.setTechTree(false);
+        if (store.buildingMenu) store.closeBuildingMenu();
+        else if (store.techTreeOpen) store.setTechTree(false);
         else if (store.placing) store.setPlacing(null);
         else if (store.pathing) store.setPathing(null);
         else if (store.buildOpen) store.setBuildOpen(false);

@@ -13,7 +13,7 @@
  *       which decides how well citizens warm up at home. When firewood runs
  *       short, unreserved timber (above FUEL.WOOD_RESERVE) is burnt instead.
  */
-import { BUILDING_DEFS, isOperational } from '../buildings';
+import { isOperational, storageOf } from '../buildings';
 import { CLIMATE, FOOD, FUEL, TIME } from '../config/balance';
 import { tickToCalendar } from '../core/calendar';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
@@ -81,7 +81,7 @@ export function regrowWildFood(state: SimulationState, tick: number): number {
 export function granaryCapacity(state: SimulationState, settlementId: number): number {
   let cap = 0;
   for (const b of state.buildings) {
-    if (b.settlementId === settlementId && b.type === 'granary' && isOperational(b)) cap += BUILDING_DEFS[b.type].storage.food ?? 0;
+    if (b.settlementId === settlementId && b.type === 'granary' && isOperational(b)) cap += storageOf(b).food ?? 0;
   }
   return cap;
 }

@@ -5,7 +5,7 @@
  * Every count includes buildings already planned or under construction, so a
  * shortage that is already being addressed doesn't generate a second project.
  */
-import { BUILDING_DEFS, BuildingType, sumOver, type Building } from '../buildings';
+import { BUILDING_DEFS, BuildingType, storageOf, sumOver, type Building } from '../buildings';
 import { bySeason } from '../climate';
 import { FOOD, IMMIGRATION, NEEDS, PLANNING, RANCH, TIME, TRADE, WORK } from '../config/balance';
 import { labourWeight, policyOf } from '../policies';
@@ -98,7 +98,7 @@ export function assessNeeds(state: SimulationState, settlementId: number, analys
   }
 
   // Storage: pressure when any good's store is nearly full (planned stores count).
-  const capOf = (good: Good): number => sumOver(state.buildings, settlementId, (d) => d.storage[good] ?? 0, any);
+  const capOf = (good: Good): number => sumOver(state.buildings, settlementId, (_d, b) => storageOf(b)[good] ?? 0, any);
   const fill = (good: Good): number => {
     const cap = capOf(good);
     return cap <= 0 ? 1 : (stock[good] + pending[good]) / cap;

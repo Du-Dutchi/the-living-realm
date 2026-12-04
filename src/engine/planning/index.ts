@@ -21,7 +21,7 @@
  * need counts planned and unfinished buildings, the project limit caps
  * concurrent work, and only one project is started per pass.
  */
-import { BUILDING_DEFS, BuildingStage, createBuilding } from '../buildings';
+import { BUILDING_DEFS, BuildingStage, createBuilding, hasWorkOrder, isOperational } from '../buildings';
 import { PLANNING, TASKS, TIME } from '../config/balance';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { assignHousing, availableGood } from '../economy';
@@ -29,6 +29,7 @@ import { ResourceType, type Good } from '../resources';
 import type { BuildingType } from '../config/buildings';
 import { PolicyId, policyOf, type PolicyState } from '../policies';
 import { activeProjects, assessNeeds } from './needs';
+import { orderUpgrade, upgradeInfo } from './placement';
 import { chooseSite, createSiteContext } from './sites';
 import { logPlanning, type DevelopmentNeed } from './state';
 
@@ -45,6 +46,9 @@ export {
   checkPlacement,
   demolishBuilding,
   moveProject,
+  orderUpgrade,
+  upgradeInfo,
+  type UpgradeInfo,
   orderBuilding,
   settlementForPlacement,
   type BuildingView,
@@ -119,6 +123,27 @@ export function unobtainableMaterial(state: SimulationState, settlementId: numbe
     if (source !== undefined && knownResourceNearby(state, settlementId, source) === 0) return good;
   }
   return null;
+}
+
+/** Upgrade preference for the self-building realm: homes and stores first. */
+const UPGRADE_ORDER: readonly BuildingType[] = ['house', 'granary', 'warehouse', 'farm', 'ranch', 'well', 'workshop', 'lumber_camp', 'quarry', 'scriptorium', 'communal_hall', 'market'];
+
+/**
+ * The self-building realm (`autoBuild`) authorises one upgrade at a time,
+ * when it has twice the materials in store; the player's realm never does.
+ */
+function autoUpgrade(state: SimulationState, settlementId: number, tick: number): void {
+  const mine = state.buildings.filter((b) => b.settlementId === settlementId);
+  if (mine.some(hasWorkOrder)) return;
+  const candidates = mine
+    .filter((b) => isOperational(b) && b.construction === null)
+    .sort((a, b) => a.level - b.level || UPGRADE_ORDER.indexOf(a.type) - UPGRADE_ORDER.indexOf(b.type) || a.id - b.id);
+  for (const b of candidates) {
+    const info = upgradeInfo(state, b);
+    if (!info.available || !info.materials.every((m) => m.have >= m.need * 2)) continue;
+    orderUpgrade(state, b.id, tick);
+    return;
+  }
 }
 
 export class SettlementPlannerSystem implements SimSystem {
@@ -210,6 +235,7 @@ export class SettlementPlannerSystem implements SimSystem {
         logPlanning(state.planning, tick, `${where}Planned ${name.toLowerCase()} at ${site.centre.x}, ${site.centre.y}: ${need.reason}`);
         ctx.emit('buildingPlanned', { id: building.id, type: building.type, x: site.centre.x, y: site.centre.y, reason: need.reason });
       }
+      if (!acted && limit > 0 && projects < limit) autoUpgrade(state, settlement.id, tick);
       if (capital) state.planning.needs = result;
       state.planning.local[settlement.id] = { needs: result, projectLimit: limit };
     }

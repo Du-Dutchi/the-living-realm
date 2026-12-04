@@ -15,7 +15,7 @@
  */
 import { hazardEffects } from '../hazards/effects';
 import { modifiers } from '../progress';
-import { BUILDING_DEFS, BuildingStage, BuildingType, acceptsGood, farmGroup, isOperational, storageCapacity, sumOver, type Building } from '../buildings';
+import { BUILDING_DEFS, BuildingStage, BuildingType, acceptsGood, bedsOf, farmGroup, isOperational, rateOf, storageCapacity, sumOver, waterOf, type Building } from '../buildings';
 import { HUNTING, HOUSING, PRODUCTION, RANCH, TIME } from '../config/balance';
 import { tickToCalendar } from '../core/calendar';
 import type { SimSystem, SimulationState, TickContext, WorldAnalysis } from '../core/types';
@@ -102,10 +102,10 @@ export interface HousingStatus {
   readonly hallOvercrowding: number;
 }
 
-const houseBedsOf = (d: { type: string; housing: number }): number => (d.type === 'communal_hall' ? 0 : d.housing);
+const houseBedsOf = (_d: unknown, b: Pick<Building, 'type' | 'level'>): number => (b.type === 'communal_hall' ? 0 : bedsOf(b));
 
 export function isHouse(b: Building | undefined): boolean {
-  return b !== undefined && houseBedsOf(BUILDING_DEFS[b.type]) > 0;
+  return b !== undefined && houseBedsOf(null, b) > 0;
 }
 
 function residentsByHome(state: SimulationState): Map<number, number> {
@@ -128,7 +128,7 @@ export function housingStatus(state: SimulationState, settlementId: number): Hou
   let hallOvercrowding = 0;
   for (const b of state.buildings) {
     if (b.settlementId !== settlementId || b.type !== 'communal_hall') continue;
-    hallOvercrowding += Math.max(0, (residents.get(b.id) ?? 0) - BUILDING_DEFS[b.type].housing);
+    hallOvercrowding += Math.max(0, (residents.get(b.id) ?? 0) - bedsOf(b));
   }
   return { houseBeds, housed, unhoused: pop - housed, bedsUnderway, hallOvercrowding };
 }
@@ -147,20 +147,20 @@ export function freeBedsByHouse(state: SimulationState, settlementId: number): M
     if (h.settlementId !== settlementId || h.homeId === null) continue;
     const b = state.buildings.find((x) => x.id === h.homeId);
     if (!b || !isHouse(b)) continue;
-    free.set(b.id, BUILDING_DEFS[b.type].housing - h.memberIds.length);
+    free.set(b.id, bedsOf(b) - h.memberIds.length);
   }
-  for (const b of emptyHouses(state, settlementId)) free.set(b.id, BUILDING_DEFS[b.type].housing);
+  for (const b of emptyHouses(state, settlementId)) free.set(b.id, bedsOf(b));
   return free;
 }
 
 /** Total beds in houses nobody lives in. */
 export function freeHouseBeds(state: SimulationState, settlementId: number): number {
-  return emptyHouses(state, settlementId).reduce((n, b) => n + BUILDING_DEFS[b.type].housing, 0);
+  return emptyHouses(state, settlementId).reduce((n, b) => n + bedsOf(b), 0);
 }
 
 /** Beds in the largest empty house (a newcomer household needs a house of its own). */
 export function largestFreeHouse(state: SimulationState, settlementId: number): number {
-  return emptyHouses(state, settlementId).reduce((n, b) => Math.max(n, BUILDING_DEFS[b.type].housing), 0);
+  return emptyHouses(state, settlementId).reduce((n, b) => Math.max(n, bedsOf(b)), 0);
 }
 
 /** A family (couple or parent with children) needs a house of its own; a single adult can lodge. */
@@ -187,7 +187,7 @@ export function assignHousing(state: SimulationState, settlementId: number): num
 
   for (const h of households) {
     const home = h.homeId === null ? undefined : houses.find((b) => b.id === h.homeId);
-    const beds = home ? BUILDING_DEFS[home.type].housing : 0;
+    const beds = home ? bedsOf(home) : 0;
     const current = home ? use.get(home.id) : undefined;
     if (home && isFamilyHousehold(state, h)) {
       if (current === undefined && beds >= h.memberIds.length) {
@@ -214,7 +214,7 @@ export function assignHousing(state: SimulationState, settlementId: number): num
     const size = h.memberIds.length;
     let home: number | null = null;
     if (isFamilyHousehold(state, h)) {
-      const free = houses.find((b) => !use.has(b.id) && BUILDING_DEFS[b.type].housing >= size);
+      const free = houses.find((b) => !use.has(b.id) && bedsOf(b) >= size);
       if (free) {
         use.set(free.id, 'family');
         home = free.id;
@@ -225,10 +225,10 @@ export function assignHousing(state: SimulationState, settlementId: number): num
         const left = use.get(b.id);
         return typeof left === 'number' && left >= size;
       });
-      const target = lodging ?? houses.find((b) => !use.has(b.id) && BUILDING_DEFS[b.type].housing >= size);
+      const target = lodging ?? houses.find((b) => !use.has(b.id) && bedsOf(b) >= size);
       if (target) {
         const left = use.get(target.id);
-        use.set(target.id, (typeof left === 'number' ? left : BUILDING_DEFS[target.type].housing) - size);
+        use.set(target.id, (typeof left === 'number' ? left : bedsOf(target)) - size);
         home = target.id;
       }
     }
@@ -260,7 +260,7 @@ export function waterCapacity(
     const i = settlement.center.y * state.world.width + settlement.center.x;
     if ((analysis.freshWaterDistance[i] ?? 0xffff) <= HOUSING.NATURAL_WATER_DISTANCE) natural = HOUSING.NATURAL_WATER;
   }
-  return natural + sumOver(state.buildings, settlementId, (d) => d.water, include);
+  return natural + sumOver(state.buildings, settlementId, (_d, b) => waterOf(b), include);
 }
 
 // ── Tools ──────────────────────────────────────────────────────────────────
@@ -311,7 +311,7 @@ export function farmYield(state: SimulationState, farm: Building, tick: number):
   const known = 1 + modifiers(state).farmYield;
   const hazard = hazardEffects(state, farm.settlementId).farmYield;
   const group = farmGroupFactor(farmGroupSize(state, farm));
-  return Math.max(hazard < 1 ? 0 : 1, Math.round(production.yield * (PRODUCTION.FARM_FERTILITY_BASE + footprintFertility(state, farm)) * group * season * known * hazard));
+  return Math.max(hazard < 1 ? 0 : 1, Math.round(production.yield * rateOf(farm) * (PRODUCTION.FARM_FERTILITY_BASE + footprintFertility(state, farm)) * group * season * known * hazard));
 }
 
 /** Can a workshop start a batch (inputs available and unreserved)? */

@@ -504,7 +504,7 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
             yieldPerTrip: 1,
           };
           kind = 'build';
-          verb = `${building.construction.kind === 'repair' ? 'Repair' : 'Build'} the ${BUILDING_DEFS[building.type].name.toLowerCase()}`;
+          verb = `${{ build: 'Build', repair: 'Repair', upgrade: 'Upgrade', demolish: 'Pull down' }[building.construction.kind]} the ${BUILDING_DEFS[building.type].name.toLowerCase()}`;
           break;
         }
         case 'scout': {

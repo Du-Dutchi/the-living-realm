@@ -16,10 +16,18 @@
  * - Operating buildings decay; below REPAIR_BELOW a repair job is opened that
  *   reuses the same pipeline (reserve → haul → work) while the building keeps
  *   working.
+ * - Upgrades the player orders (`upgradeOrder`) wait in the build queue until
+ *   their whole bill is free in store, then reserve it, fold in any repair, and
+ *   run the same pipeline; the building keeps working (at reduced output while
+ *   builders are on site). Finishing raises its level and restores condition.
+ * - Demolition orders are labour only; when the work is done the building
+ *   comes down and part of its cost goes back into store.
  */
 import {
   BUILDING_DEFS,
   BuildingStage,
+  upgradeCost,
+  upgradeWork,
   findAccessTile,
   fullyDelivered,
   newConstruction,
@@ -29,11 +37,11 @@ import {
   type ConstructionState,
 } from '../buildings';
 import type { Citizen } from '../citizens/types';
-import { CONSTRUCTION, SETTLERS, TIME } from '../config/balance';
-import type { SimSystem, SimulationState, TickContext } from '../core/types';
+import { CONSTRUCTION, PLACEMENT, SETTLERS, TIME } from '../config/balance';
+import type { SimServices, SimSystem, SimulationState, TickContext } from '../core/types';
 import { assignHousing, availableGood } from '../economy';
 import { logPlanning } from '../planning/state';
-import { ALL_GOODS, ResourceType } from '../resources';
+import { ALL_GOODS, ResourceType, type Good } from '../resources';
 import { clearTile } from '../world/mutate';
 import { recordUse, returnGoods } from '../settlements';
 import { postJob, removeOpenTasksFor, type WorkTask } from '../tasks';
@@ -170,6 +178,8 @@ function complete(ctx: TickContext, b: Building): void {
   b.construction = null;
   b.condition = 100;
   b.completedTick = tick;
+  // Built in the style (and to the standard) of the age it was finished in.
+  b.level = state.progress.age;
   removeOpenTasksFor(state.board, b.id);
   assignHousing(state, b.settlementId);
   state.mapRevision++;
@@ -186,7 +196,98 @@ export function finishConstructionWork(state: SimulationState, b: Building): voi
     removeOpenTasksFor(state.board, b.id);
     return;
   }
+  if (c.kind === 'upgrade') {
+    // Residents, stock and penned animals stay; stats follow the new level.
+    b.level = c.toLevel ?? b.level + 1;
+    b.construction = null;
+    b.condition = 100;
+    removeOpenTasksFor(state.board, b.id);
+    assignHousing(state, b.settlementId);
+    state.mapRevision++;
+    return;
+  }
+  // Demolition: the construction system takes it down on its next pass.
+  if (c.kind === 'demolish') return;
   b.stage = BuildingStage.Complete;
+}
+
+/** Puts a job's delivered materials back into store (an order cancelled or replaced). Returns what went back. */
+export function refundDelivered(state: SimulationState, b: Building): Partial<Record<Good, number>> {
+  const out: Partial<Record<Good, number>> = {};
+  const c = b.construction;
+  const settlement = state.settlements.find((s) => s.id === b.settlementId);
+  if (!c || !settlement) return out;
+  for (const g of ALL_GOODS) {
+    const back = c.delivered[g];
+    if (back > 0) {
+      returnGoods(settlement, g, back);
+      out[g] = back;
+    }
+  }
+  return out;
+}
+
+/** Takes a building off the map: frees its footprint, drops its open jobs, rehouses its people. */
+export function removeBuilding(state: SimulationState, services: Pick<SimServices, 'paths'>, b: Building): void {
+  const { world, occupancy } = state;
+  const tiles = new Set<number>();
+  for (let y = b.y; y < b.y + b.height; y++) {
+    for (let x = b.x; x < b.x + b.width; x++) {
+      const i = y * world.width + x;
+      if (occupancy[i] === b.id) {
+        occupancy[i] = 0;
+        tiles.add(i);
+      }
+    }
+  }
+  if (tiles.size > 0) services.paths.invalidateTiles(tiles);
+  removeOpenTasksFor(state.board, b.id);
+  // Jobs already taken end themselves when their citizen finds the building gone;
+  // a hauler's load goes back to storage (settleCargo).
+  const i = state.buildings.indexOf(b);
+  if (i >= 0) state.buildings.splice(i, 1);
+  for (const h of state.households) if (h.homeId === b.id) h.homeId = null;
+  for (const c of state.citizens) if (c.homeId === b.id) c.homeId = null;
+  assignHousing(state, b.settlementId);
+  state.mapRevision++;
+}
+
+/** What pulling a finished building down gives back: half its cost (a quarter if derelict), plus anything delivered for a job on it. */
+export function demolitionRefund(b: Building): Partial<Record<Good, number>> {
+  const def = BUILDING_DEFS[b.type];
+  const share = PLACEMENT.DEMOLISH_REFUND * (b.condition > 0 ? 1 : 0.5);
+  const out: Partial<Record<Good, number>> = {};
+  for (const g of ALL_GOODS) {
+    const back = Math.floor((def.cost[g] ?? 0) * share) + (b.construction?.delivered[g] ?? 0);
+    if (back > 0) out[g] = back;
+  }
+  return out;
+}
+
+/** The citizens have taken a building down: it goes, and its refund goes into store. */
+function pullDown(ctx: TickContext, b: Building): void {
+  const { state } = ctx;
+  const settlement = state.settlements.find((s) => s.id === b.settlementId);
+  const refund = demolitionRefund(b);
+  if (settlement) for (const [g, n] of Object.entries(refund) as [Good, number][]) returnGoods(settlement, g, n);
+  removeBuilding(state, ctx.services, b);
+  logPlanning(state.planning, ctx.tick, `Pulled down ${BUILDING_DEFS[b.type].name.toLowerCase()}`);
+}
+
+/** Starts an ordered upgrade once its whole bill is free in store; a repair under way is folded into it. */
+function startUpgrade(state: SimulationState, b: Building): boolean {
+  const to = b.upgradeOrder;
+  if (to === null || b.construction?.kind === 'upgrade' || b.construction?.kind === 'demolish') return false;
+  const cost = upgradeCost(b.type, to);
+  const repairGoods = b.construction?.kind === 'repair' ? b.construction.delivered : null;
+  if (!ALL_GOODS.every((g) => availableGood(state, b.settlementId, g) + (repairGoods?.[g] ?? 0) >= (cost[g] ?? 0))) return false;
+  if (b.construction) refundDelivered(state, b);
+  removeOpenTasksFor(state.board, b.id);
+  const c = newConstruction('upgrade', cost, upgradeWork(b.type), to);
+  for (const g of ALL_GOODS) c.reserved[g] = c.required[g];
+  b.construction = c;
+  b.upgradeOrder = null;
+  return true;
 }
 
 /**
@@ -226,7 +327,7 @@ export class ConstructionSystem implements SimSystem {
     if (tick % CONSTRUCTION.INTERVAL_TICKS !== 0) return;
 
     // The build queue: projects earlier in it claim materials first (the player may reorder it).
-    const projects = state.buildings.filter((b) => b.construction !== null || b.stage === BuildingStage.Complete);
+    const projects = state.buildings.filter((b) => b.construction !== null || b.upgradeOrder !== null || b.stage === BuildingStage.Complete);
     projects.sort((a, b) => a.order - b.order || a.id - b.id);
 
     for (const b of projects) {
@@ -259,10 +360,18 @@ export class ConstructionSystem implements SimSystem {
         case BuildingStage.Complete:
           complete(ctx, b);
           break;
-        case BuildingStage.Operating:
-          // Repairs.
+        case BuildingStage.Operating: {
+          const job = b.construction;
+          if (job?.kind === 'demolish') {
+            if (job.work >= job.workRequired) pullDown(ctx, b);
+            else postBuildJobs(state, b, tick);
+            break;
+          }
+          if (b.upgradeOrder !== null) startUpgrade(state, b);
+          // Repairs and upgrades.
           if (b.construction) this.supply(ctx, b);
           break;
+        }
       }
     }
   }

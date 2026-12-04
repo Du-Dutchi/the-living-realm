@@ -60,7 +60,25 @@ function paintHall(ctx: Ctx, S: number): void {
 }
 
 /** Three cottages: gabled with two windows; a low cottage with a lean-to and log pile; a hipped cottage with a vegetable garden. */
-function paintHouse(ctx: Ctx, variant = 0): void {
+/** A small clay bread oven with its dark mouth (the level addition). */
+function paintOven(ctx: Ctx, x: number, y: number): void {
+  px(ctx, '#7c766c', x, y + 4, 7, 2);
+  px(ctx, '#b8743e', x + 1, y + 1, 5, 3);
+  px(ctx, '#b8743e', x + 2, y, 3, 1);
+  px(ctx, '#d0905a', x + 2, y + 1, 2, 1);
+  px(ctx, '#2a1a10', x + 3, y + 2, 2, 2);
+}
+
+function paintHouse(ctx: Ctx, variant = 0, extra = false): void {
+  if (extra) {
+    paintHouseBase(ctx, variant);
+    paintOven(ctx, variant === 2 ? 2 : variant === 1 ? 14 : 23, 25);
+    return;
+  }
+  paintHouseBase(ctx, variant);
+}
+
+function paintHouseBase(ctx: Ctx, variant = 0): void {
   if (variant === 1) {
     px(ctx, '#8f7a50', 1, 25, 30, 6); // yard
     px(ctx, SHADOW, 5, 16, 26, 13);
@@ -308,7 +326,7 @@ function paintMarket(ctx: Ctx, w: number): void {
 }
 
 /** Scriptorium: a small stone hall with a slate roof, tall windows and a lectern by the door. */
-function paintRanch(ctx: Ctx, w: number, h: number): void {
+function paintRanch(ctx: Ctx, w: number, h: number, extra = false): void {
   // Grazed paddock.
   px(ctx, '#6f8a3e', 1, 1, w - 2, h - 2);
   for (let k = 0; k < 90; k++) px(ctx, k % 3 === 0 ? '#5a7430' : '#86a04c', 2 + ((k * 37) % (w - 4)), 2 + ((k * 53) % (h - 4)), 1, 1);
@@ -324,6 +342,17 @@ function paintRanch(ctx: Ctx, w: number, h: number): void {
   px(ctx, '#b8922e', 30, 10, 10, 1);
   px(ctx, '#7a5230', 44, 6, 14, 4);
   px(ctx, '#3e6a8a', 45, 7, 12, 2);
+  if (extra) {
+    // The inner pen: a fenced fold on the right, its own trough and a hay bale.
+    px(ctx, '#7a5230', 40, 22, w - 41, 1);
+    px(ctx, '#7a5230', 40, 22, 1, 26);
+    for (let x = 40; x < w - 1; x += 7) px(ctx, '#5a3a22', x, 21, 2, 3);
+    for (let y = 22; y < 48; y += 7) px(ctx, '#5a3a22', 39, y, 2, 3);
+    px(ctx, '#7a5230', 46, 28, 10, 3);
+    px(ctx, '#3e6a8a', 47, 29, 8, 1);
+    px(ctx, '#d6b04a', 44, 40, 6, 4);
+    px(ctx, '#b8922e', 44, 43, 6, 1);
+  }
   // Post-and-rail fence round the edge, open at the gate.
   const rail = '#7a5230';
   const post = '#5a3a22';
@@ -374,7 +403,7 @@ function paintScriptorium(ctx: Ctx): void {
 }
 
 /** Paints the finished building for a type, in an age's style (and, for farms, a crop stage). */
-export function createBuildingCanvas(type: BuildingType, tier: ArchitectureTier = 0, crop: CropStage = 'green', variant = 0): HTMLCanvasElement {
+export function createBuildingCanvas(type: BuildingType, tier: ArchitectureTier = 0, crop: CropStage = 'green', variant = 0, extra = false): HTMLCanvasElement {
   const def = BUILDING_DEFS[type];
   const w = def.width * TILE_SIZE;
   const h = def.height * TILE_SIZE;
@@ -389,7 +418,7 @@ export function createBuildingCanvas(type: BuildingType, tier: ArchitectureTier 
       paintHall(ctx, w);
       break;
     case BuildingType.House:
-      paintHouse(ctx, variant);
+      paintHouse(ctx, variant, extra);
       break;
     case BuildingType.Farm:
       paintFarm(ctx, w, h, crop, variant);
@@ -419,15 +448,15 @@ export function createBuildingCanvas(type: BuildingType, tier: ArchitectureTier 
       paintScriptorium(ctx);
       break;
     case BuildingType.Ranch:
-      paintRanch(ctx, w, h);
+      paintRanch(ctx, w, h, extra);
       break;
   }
   if (tier > 0) restyle(ctx, w, h, tier);
   return canvas;
 }
 
-export const buildingTextureKey = (type: BuildingType, tier: ArchitectureTier = 0, crop?: CropStage, variant = 0): string =>
-  `building-${type}-t${tier}${crop ? `-${crop}` : ''}${variant > 0 ? `-v${variant}` : ''}`;
+export const buildingTextureKey = (type: BuildingType, tier: ArchitectureTier = 0, crop?: CropStage, variant = 0, extra = false): string =>
+  `building-${type}-t${tier}${crop ? `-${crop}` : ''}${variant > 0 ? `-v${variant}` : ''}${extra ? '-x' : ''}`;
 
 /**
  * Architecture by age: the same buildings, rebuilt in the materials of

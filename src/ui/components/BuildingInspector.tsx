@@ -5,7 +5,8 @@ import { useGameStore } from '../../state/gameStore';
 /**
  * The building selected on the map: what it is, how far along it is, and the
  * player's controls over it — its place in the build queue, cancelling it
- * while unfinished, or pulling it down once finished (two clicks to confirm).
+ * while unfinished, upgrading it to a newer age's style, or ordering it
+ * pulled down once finished (two clicks to confirm).
  */
 export function BuildingInspector() {
   const session = useGameSession();
@@ -41,6 +42,7 @@ export function BuildingInspector() {
           <strong>{view.name}</strong>
           <span>
             {view.settlement}
+            {view.finished ? ` · ${view.levelName} style` : ''}
             {view.byPlayer ? ' · ordered by you' : ''}
           </span>
         </div>
@@ -69,6 +71,31 @@ export function BuildingInspector() {
         </p>
       )}
       <p className="dim small">{view.description}</p>
+      {view.finished && view.upgrade.toLevel !== null && !view.workOrder && (
+        <div className="building-inspector__row">
+          <button type="button" className="btn btn--small" disabled={!view.upgrade.available} title={view.upgrade.reason ?? `Upgrade to the ${view.upgrade.toName}`} onClick={() => act(() => session.orderUpgrade(view.id))}>
+            Upgrade
+          </button>
+          <span className="small">
+            to the {view.upgrade.toName}: <span className="dim">{view.upgrade.gains}</span>
+            <br />
+            {view.upgrade.materials.map((m) => (
+              <span key={m.good} className={m.have >= m.need ? 'is-good' : 'is-bad'}>
+                {m.good} {m.have} / {m.need}{' '}
+              </span>
+            ))}
+            {view.upgrade.reason && <span className="dim">· {view.upgrade.reason}</span>}
+          </span>
+        </div>
+      )}
+      {view.workOrder && (
+        <div className="building-inspector__row">
+          <button type="button" className="btn btn--small" onClick={() => act(() => session.cancelBuilding(view.id))}>
+            {view.workOrder === 'demolish' ? 'Stop demolition' : 'Cancel upgrade'}
+          </button>
+          <span className="dim small">{view.workOrder === 'demolish' ? 'The building stays as it is.' : 'Delivered materials go back into store.'}</span>
+        </div>
+      )}
 
       {view.queuePosition !== null && (
         <div className="building-inspector__row">
@@ -88,7 +115,7 @@ export function BuildingInspector() {
       )}
       {view.locked ? (
         <p className="dim small">{view.locked}</p>
-      ) : (
+      ) : view.demolishing ? null : (
         <div className="building-inspector__row">
           <button type="button" className={`btn btn--small ${confirming ? 'btn--danger' : ''}`} onClick={remove}>
             {confirming ? (view.finished ? 'Really pull it down?' : 'Really cancel?') : view.finished ? 'Demolish' : 'Cancel build'}

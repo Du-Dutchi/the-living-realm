@@ -1962,6 +1962,66 @@ span.policy__local {
   margin-top: 6px;
 }
 
+.building-menu {
+  position: fixed;
+  z-index: 40;
+  padding: 8px 10px;
+  font-size: 11px;
+  pointer-events: auto;
+}
+
+.building-menu__title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.building-menu__stage {
+  margin: 2px 0 4px;
+}
+
+.building-menu__stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 1px 8px;
+  margin: 4px 0;
+}
+
+.building-menu__stats div {
+  display: contents;
+}
+
+.building-menu__stats dt {
+  opacity: 0.75;
+}
+
+.building-menu__stats dd {
+  margin: 0;
+}
+
+.building-menu__upgrade {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 2px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.building-menu .is-good {
+  color: #a8d08a;
+}
+
+.building-menu .is-bad,
+.building-inspector .is-bad {
+  color: #e8907f;
+}
+
+.building-inspector .is-good {
+  color: #a8d08a;
+}
+
 .btn--danger {
   color: #fff4e8;
   background: #8e3a2e;

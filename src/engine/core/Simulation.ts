@@ -1,6 +1,6 @@
 import { CitizenAISystem } from '../ai';
 import { buildGovernanceReport, type GovernanceReport } from '../ai/governance';
-import { BUILDING_DEFS, BuildingType, findAccessTile, isProject, placeBuilding } from '../buildings';
+import { BUILDING_DEFS, BuildingType, findAccessTile, isProject, levelFromHistory, placeBuilding } from '../buildings';
 import {
   ACTIVITY_LABELS,
   CitizenActionSystem,
@@ -70,6 +70,7 @@ import {
   createPlanningState,
   demolishBuilding,
   moveProject,
+  orderUpgrade,
   orderBuilding,
   type BuildingView,
   type CatalogEntry,
@@ -344,6 +345,7 @@ export class Simulation {
       type: BuildingType.CommunalHall,
       settlementId: capital.id,
       centre: startSite.location,
+      level: this.state.progress.age,
     });
     hall.access = findAccessTile(hall, (x, y) => isWalkable(world, x, y), occupancy, world.width);
     this.state.buildings.push(hall);
@@ -520,9 +522,12 @@ export class Simulation {
       } else target[key] = value;
     }
     // Saves from before the build queue and player orders (format 2).
-    for (const b of this.state.buildings as Array<{ id: number; order?: number; byPlayer?: boolean }>) {
+    for (const b of this.state.buildings as Array<{ id: number; order?: number; byPlayer?: boolean; level?: number; upgradeOrder?: number | null; stage: string; completedTick: number | null }>) {
       if (typeof b.order !== 'number') b.order = b.id;
       if (typeof b.byPlayer !== 'boolean') b.byPlayer = false;
+      // Saves from before building levels (format 5): the age it was finished in, as it was drawn.
+      if (typeof b.level !== 'number') b.level = b.stage === 'operating' || b.stage === 'complete' ? levelFromHistory(b.completedTick, this.state.progress.ageTicks, this.state.progress.age) : 1;
+      if (b.upgradeOrder === undefined) b.upgradeOrder = null;
     }
     if (typeof this.state.planning.autoBuild !== 'boolean') this.state.planning.autoBuild = false;
     // Saves from before rabbits and sheep (format 3).
@@ -700,6 +705,11 @@ export class Simulation {
   /** Pulls down a finished building, recovering part of its materials. */
   demolishBuilding(id: number): CommandResult {
     return demolishBuilding(this.state, this.services, id, this.clock.tick);
+  }
+
+  /** Orders a finished building upgraded to the next age's style (it waits in the build queue for materials). */
+  orderUpgrade(id: number): CommandResult {
+    return orderUpgrade(this.state, id, this.clock.tick);
   }
 
   /** Moves an unfinished building in its settlement's build queue. */

@@ -32,6 +32,8 @@ export interface GameSession {
   cancelPathOrder(id: number): CommandResult;
   /** Pull down a finished building (part of its materials come back). */
   demolishBuilding(id: number): CommandResult;
+  /** Order a finished building upgraded to the next age's style (it joins the build queue). */
+  orderUpgrade(id: number): CommandResult;
   /** Move an unfinished building in its settlement's build queue. */
   moveInBuildQueue(id: number, to: 'up' | 'down' | 'first'): CommandResult;
   /** Order or revoke a temporary emergency measure in a settlement. */
@@ -110,6 +112,11 @@ export function createGameSession(source: SessionSource): GameSession {
     },
     demolishBuilding: (id) => {
       const result = simulation.demolishBuilding(id);
+      driver.publishNow();
+      return result;
+    },
+    orderUpgrade: (id) => {
+      const result = simulation.orderUpgrade(id);
       driver.publishNow();
       return result;
     },

@@ -52,6 +52,8 @@ export interface Painter {
   readonly tier: ArchitectureTier;
   /** Winter: snow lies on the roofs. */
   readonly snow: boolean;
+  /** The level addition (Age II and IV): an oven by a house, an inner pen in a ranch. */
+  readonly extra?: boolean;
   readonly volumes: Volume[];
   /** Where windows and chimney tops were painted (canvas pixels), for night glow and smoke. */
   readonly lights?: LightAnchors;
@@ -381,6 +383,28 @@ function hall(p: Painter): void {
 }
 
 /** Three cottages from one kit: gabled along x, gabled along y with a lean-to, and hipped with a garden. */
+/** A clay bread oven on a stone plinth, with a few logs beside it. */
+function oven(p: Painter, x: number, y: number): void {
+  const { ctx, at } = p;
+  block(p, x, y, x + 0.36, y + 0.3, 0, 3, '#8a8478', 'stone');
+  const c = at(x + 0.18, y + 0.15, 3);
+  ctx.fillStyle = '#a8662f';
+  ctx.beginPath();
+  ctx.ellipse(c.x, c.y + 2 * RES, 8 * RES, 11 * RES, 0, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,230,190,0.22)';
+  ctx.beginPath();
+  ctx.ellipse(c.x - 2.5 * RES, c.y, 3.5 * RES, 7 * RES, 0, Math.PI, 0);
+  ctx.fill();
+  // The mouth faces the front (south-west).
+  const m = at(x + 0.08, y + 0.24, 3);
+  ctx.fillStyle = '#2a1a10';
+  ctx.beginPath();
+  ctx.ellipse(m.x + 1 * RES, m.y + 1 * RES, 2.6 * RES, 3.6 * RES, 0, Math.PI, 0);
+  ctx.fill();
+  logPile(p, x + 0.4, x + 0.7, y + 0.3, 1);
+}
+
 function cottage(p: Painter, variant: number): void {
   yard(p, 2, 2, '#8a7a52');
   if (variant === 1) {
@@ -388,6 +412,7 @@ function cottage(p: Painter, variant: number): void {
     if (p.stage === 'complete') {
       house(p, { x0: 1.45, y0: 0.75, x1: 1.8, y1: 1.5, wall: 18, roof: 8, ridge: 'y', door: null, windows: 0, plinth: 2, walls: 'planks', overhang: 0.06 });
       logPile(p, 0.45, 1.0, 1.85, 2);
+      if (p.extra) oven(p, 1.2, 1.62);
     }
     return;
   }
@@ -403,11 +428,13 @@ function cottage(p: Painter, variant: number): void {
         ctx.ellipse(q.x, q.y - 2 * RES, 3.5 * RES, 2.4 * RES, 0, 0, Math.PI * 2);
         ctx.fill();
       }
+      if (p.extra) oven(p, 0.2, 1.52);
     }
     return;
   }
   house(p, { x0: 0.25, y0: 0.4, x1: 1.7, y1: 1.4, wall: 30, roof: 36, ridge: 'x', door: 'sw', doorAt: 0.35, windows: 2, chimney: 0.78 });
   if (p.stage === 'complete') barrel(p, 1.85, 1.6);
+  if (p.stage === 'complete' && p.extra) oven(p, 1.05, 1.55);
 }
 
 /** Variant 0: grain in long furrows, stooked after harvest. Variant 1: vegetable beds (cabbages and leeks). */
@@ -713,6 +740,14 @@ function ranch(p: Painter, w: number, h: number): void {
     for (let k = 0; k < 4; k++) line(ctx, at(1.78 + k * 0.18, 0.66, 0), at(1.78 + k * 0.18, 0.66, 12), '#6a4424', 1);
     block(p, 2.7, 0.3, 3.6, 0.5, 0, 4, '#7a5230', 'planks');
     poly(ctx, [at(2.75, 0.33, 4), at(3.55, 0.33, 4), at(3.55, 0.47, 4), at(2.75, 0.47, 4)], '#3e6a8a');
+    if (p.extra) {
+      // The inner pen: a fenced fold on the right with its own trough and a hay bale.
+      fence(p, [[2.5, 1.0], [w - 0.1, 1.0]]);
+      fence(p, [[2.5, 1.0], [2.5, 2.4]]);
+      block(p, 3.0, 1.25, 3.6, 1.4, 0, 3, '#7a5230', 'planks');
+      poly(ctx, [at(3.03, 1.27, 3), at(3.57, 1.27, 3), at(3.57, 1.38, 3), at(3.03, 1.38, 3)], '#3e6a8a');
+      block(p, 2.75, 1.9, 3.1, 2.15, 0, 5, '#d6b04a');
+    }
   }
   if (p.stage !== 'frame') {
     // Front rails, open at the gate.

@@ -301,6 +301,34 @@ export const PLACEMENT = {
   RADIUS: 30,
   /** Share of a finished building's cost recovered when it is pulled down. */
   DEMOLISH_REFUND: 0.5,
+  /** Labour to pull a finished building down, as a share of its build work. */
+  DEMOLISH_WORK_SHARE: 0.25,
+} as const;
+
+/**
+ * Building levels and upgrades. A building's level (1–5) is the age it was
+ * finished in or last upgraded to; reaching an age changes nothing until the
+ * player orders an upgrade, which citizens build like any project.
+ */
+export const UPGRADES = {
+  MAX_LEVEL: 5,
+  /** Each upgrade costs this share of the building's cost (rounded up). */
+  COST_SHARE: 0.6,
+  /** From this level an upgrade also takes stone: STONE_SHARE of the building's wood cost (at least 2). */
+  STONE_FROM_LEVEL: 3,
+  STONE_SHARE: 0.3,
+  /** Labour, as a share of the building's build work. */
+  WORK_SHARE: 0.5,
+  /** Output while builders are on site. */
+  RATE_WHILE_UPGRADING: 0.5,
+  /** House beds by level. */
+  HOUSE_BEDS: [4, 5, 6, 6, 7],
+  /** Storage added per level above 1, as a share of level-1 storage. */
+  STORAGE_PER_LEVEL: { warehouse: 0.5, granary: 0.5, communal_hall: 0.25 } as Readonly<Record<string, number>>,
+  /** Output (yield, rate or knowledge) added per level above 1. */
+  RATE_PER_LEVEL: { farm: 0.1, workshop: 0.15, lumber_camp: 0.1, quarry: 0.1, scriptorium: 0.15 } as Readonly<Record<string, number>>,
+  /** People served added per level above 1. */
+  WATER_PER_LEVEL: { well: 4 } as Readonly<Record<string, number>>,
 } as const;
 
 export const PLANNING = {

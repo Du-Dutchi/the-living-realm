@@ -15,7 +15,7 @@
  * Wildlife has its own random stream (saved in its state), so animals going
  * about their day never shift the randomness the rest of the realm draws.
  */
-import { BUILDING_DEFS, isOperational, type Building } from '../buildings';
+import { BUILDING_DEFS, isOperational, ranchCapacityOf, type Building } from '../buildings';
 import { WILDLIFE } from '../config/balance';
 import { createRng, type Rng } from '../core/rng';
 import type { SimServices, SimSystem, SimulationState, TickContext } from '../core/types';
@@ -270,9 +270,8 @@ export function startle(state: SimulationState, a: Animal, fromX: number, fromY:
 // ── Ranches ──────────────────────────────────────────────────────────────
 
 /** Head of livestock a ranch holds. */
-export function ranchCapacity(b: Pick<Building, 'type'>): number {
-  const production = BUILDING_DEFS[b.type].production;
-  return production?.kind === 'ranch' ? production.capacity : 0;
+export function ranchCapacity(b: Pick<Building, 'type' | 'level'>): number {
+  return ranchCapacityOf(b);
 }
 
 export interface RanchUse {

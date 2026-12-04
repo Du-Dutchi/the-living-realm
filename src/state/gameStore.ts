@@ -85,6 +85,10 @@ export interface GameStore {
   requestPlacement: (x: number, y: number, keep: boolean) => void;
   selectBuilding: (id: number | null) => void;
   showBuildMessage: (text: string, ok: boolean) => void;
+  /** The right-click menu on a building, at a screen point (null when closed). */
+  buildingMenu: { readonly id: number; readonly x: number; readonly y: number } | null;
+  openBuildingMenu: (id: number, x: number, y: number) => void;
+  closeBuildingMenu: () => void;
   /** In-game menu (save, load, settings, quit) and the debug overlay (F3). */
   gameMenuOpen: boolean;
   debugOpen: boolean;
@@ -118,6 +122,7 @@ const FRESH = {
   placeRequest: null,
   selectedBuildingId: null,
   buildMessage: null,
+  buildingMenu: null,
 } as const;
 
 export const useGameStore = create<GameStore>()((set) => ({
@@ -176,6 +181,9 @@ export const useGameStore = create<GameStore>()((set) => ({
   requestPlacement: (x, y, keep) => set((s) => ({ placeRequest: { x, y, keep, seq: (s.placeRequest?.seq ?? 0) + 1 } })),
   selectBuilding: (selectedBuildingId) => set(selectedBuildingId === null ? { selectedBuildingId } : { selectedBuildingId, selectedCitizenId: null }),
   showBuildMessage: (text, ok) => set((s) => ({ buildMessage: { text, ok, seq: (s.buildMessage?.seq ?? 0) + 1 } })),
+  buildingMenu: null,
+  openBuildingMenu: (id, x, y) => set({ buildingMenu: { id, x, y } }),
+  closeBuildingMenu: () => set({ buildingMenu: null }),
   setDesignating: (designating) => set((s) => ({ designating, proposal: designating ? null : s.proposal, suitabilityOverlay: designating || s.suitabilityOverlay, ...(designating ? { placing: null, placementCheck: null, pathing: null, pathStroke: [], pathCheck: null } : {}) })),
   setProposal: (proposal) => set({ proposal, designating: false }),
 }));

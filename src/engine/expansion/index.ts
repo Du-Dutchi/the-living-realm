@@ -499,6 +499,7 @@ export function establishColony(state: SimulationState, services: SimServices, c
     type: BuildingType.CommunalHall,
     settlementId: s.id,
     centre,
+    level: state.progress.age,
   });
   hall.access = findAccessTile(hall, (x, y) => isWalkable(world, x, y), occupancy, world.width);
   state.buildings.push(hall);
