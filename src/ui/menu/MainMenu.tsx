@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import '@fontsource/grenze-gotisch/latin-600.css';
 import { loadSlot, startNewGame } from '../../app/gameActions';
 import { DIFFICULTIES, DIFFICULTY_IDS, type DifficultyId } from '../../engine';
 import { GAME_VERSION, latestSave, type SlotMeta } from '../../persistence';

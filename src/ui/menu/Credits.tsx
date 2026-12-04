@@ -12,6 +12,9 @@ export function Credits() {
         synthesised live.
       </p>
       <p>
+        <strong>Title font:</strong> <em>Grenze Gotisch</em> by Omnibus-Type, under the SIL Open Font License 1.1.
+      </p>
+      <p>
         <strong>Built with</strong> Phaser 3, React, Zustand, idb, Vite, TypeScript and Vitest, all MIT-licensed open-source software. With thanks to their
         authors.
       </p>

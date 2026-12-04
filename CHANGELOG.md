@@ -4,6 +4,10 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Main menu
+- **Background:** a summer village rendered by the game itself (dimetric view), under a dark vignette so the menu stays readable.
+- **Title:** 50 % larger (45 px) and set in *Grenze Gotisch*, a calligraphic gothic blackletter (SIL Open Font License, credited on the Credits screen).
+
 ### Paths from the build catalog
 - **Three path grades** lead the build catalog:
   - **Dirt path:** free, labour only. Walking is 54 % quicker than on open ground.

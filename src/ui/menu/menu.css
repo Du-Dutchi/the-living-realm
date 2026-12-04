@@ -7,10 +7,12 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
+  /* A summer village rendered by the game itself, under a warm light and a dark vignette so the menu stays readable. */
   background:
-    radial-gradient(ellipse at 30% 20%, rgba(232, 182, 74, 0.18), transparent 55%),
-    radial-gradient(ellipse at 75% 80%, rgba(95, 138, 58, 0.25), transparent 60%),
-    linear-gradient(180deg, #1c2a1a 0%, #141a12 55%, #10141c 100%);
+    radial-gradient(ellipse at 30% 20%, rgba(232, 182, 74, 0.16), transparent 55%),
+    radial-gradient(ellipse at center, rgba(16, 20, 14, 0.15) 30%, rgba(12, 14, 12, 0.78) 100%),
+    url('./menu-background.jpg') center / cover no-repeat,
+    #141a12;
   overflow-y: auto;
 }
 
@@ -29,10 +31,13 @@
 
 .main-menu__title h1 {
   margin: 0;
-  font-size: 30px;
+  font-family: 'Grenze Gotisch', var(--font-title, serif);
+  font-weight: 600;
+  font-size: 45px;
+  line-height: 1.1;
   letter-spacing: 1px;
   color: var(--gold);
-  text-shadow: 2px 2px 0 var(--wood-dark);
+  text-shadow: 2px 2px 0 var(--wood-dark), 0 0 14px rgba(232, 182, 74, 0.25);
 }
 
 .main-menu__title p {
