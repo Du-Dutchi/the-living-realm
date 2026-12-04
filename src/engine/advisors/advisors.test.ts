@@ -107,9 +107,11 @@ describe('civilisation chronicle', () => {
 describe('government advisors', () => {
   it('explain why a problem is happening, with figures, and recommend a policy', () => {
     const sim = new Simulation({ autoBuild: true, seed: SEED });
-    sim.runTicks(DAY * 5 - 10);
+    sim.runTicks(DAY * 5 - 1);
     settlement(sim).stockpile.food = 2;
-    sim.runTicks(10); // fresh metrics at the day's end, before foragers refill the stores
+    sim.runTicks(1); // fresh metrics at the day's end, before foragers or hunters refill the stores
+    // A lean spell earlier in the run may have raised and withdrawn this warning; its cooldown is not under test here.
+    delete sim.state.advisors.cooldownUntil['food-now'];
     review(sim);
     const food = sim.getAdvice().find((a) => a.id === 'food-now');
     expect(food).toBeDefined();

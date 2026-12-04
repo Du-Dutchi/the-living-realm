@@ -777,20 +777,21 @@ All measures have a 3-day cooldown after they end. Gold is charged only once Cur
 
 All per-species values live in `WILDLIFE.SPECIES`.
 
-| Species | Class | Habitat | Walk / flee (tiles/s) | Herd | Food | Flees within | Base hit | Tiles per herd | Max herds | Roam | Graze (ticks) | Regrow chance |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Deer | game | forest, dense forest, grassland | 0.6 / 2.6 | 2–4 | 9 | 3.5 | 0.45 | 420 | 14 | 7 | 40–160 | 0.6 |
-| Rabbit | game | grassland, fertile soil, forest | 0.8 / 3.4 | 3–6 | 3 | 3 | 0.3 | 380 | 12 | 4 | 30–110 | 1 |
-| Boar | game | dense forest, forest | 0.45 / 2.1 | 1–3 | 10 | 2.5 | 0.5 | 520 | 10 | 6 | 60–200 | 0.45 |
-| Wildfowl | game | perches by water (75%) or on open land | 2.8 / 3.6 (flight) | 3–6 | 4 | 2.5 | 0.35 | 160 shore tiles | 14 | 7 | 40–160 | 0.8 |
-| Wild sheep | livestock | grassland, hills | 0.4 / 1.6 | 4–7 | 8 | 1.5 | — | 900 | 6 | 5 | 80–240 | 0.3 |
-| Wild goat | livestock | hills | 0.5 / 2.0 | 2–5 | 6 | 2 | — | 260 | 10 | 6 | 50–180 | 0.3 |
+| Species | Class | Habitat | Walk / flee (tiles/s) | Herd | Food | Flees within | Base hit | Chase (ticks) | Tiles per herd | Max herds | Roam | Graze (ticks) | Regrow chance |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Deer | game | forest, dense forest, grassland | 0.6 / 2.6 | 2–4 | 9 | 3.5 | 0.45 | 700 | 420 | 14 | 7 | 40–160 | 0.6 |
+| Rabbit | game | grassland, fertile soil, forest | 0.8 / 3.4 | 3–6 | 3 | 3 | 0.3 | 300 | 380 | 12 | 4 | 30–110 | 1 |
+| Boar | game | dense forest, forest | 0.45 / 2.1 | 1–3 | 10 | 2.5 | 0.5 | 600 | 520 | 10 | 6 | 60–200 | 0.45 |
+| Wildfowl | game | perches by water (75%) or on open land | 2.8 / 3.6 (flight) | 3–6 | 4 | 2.5 | 0.35 | 300 | 160 shore tiles | 14 | 7 | 40–160 | 0.8 |
+| Wild sheep | livestock | grassland, hills | 0.4 / 1.6 | 4–7 | 8 | 1.5 | — | — | 900 | 6 | 5 | 80–240 | 0.3 |
+| Wild goat | livestock | hills | 0.5 / 2.0 | 2–5 | 6 | 2 | — | — | 260 | 10 | 6 | 50–180 | 0.3 |
 
 Livestock is never hunted. Its food value is for the ranches to come.
 
 **Population**
 - At most 300 animals. Herds per species = min(max herds, habitat tiles ÷ tiles per herd).
 - A regrowth check every 200 ticks adds up to 2 herds. Each species below its target regrows with its regrow chance per check. New herds appear only on tiles out of sight, at least 11 tiles from every hall and 12 tiles (`HERD_SPACING`) from any herd of the same species.
+- Half of new land herds (`NEAR_REALM_SHARE` 0.5) are placed 11–35 tiles (`NEAR_REALM_RADIUS`) from a random hall; the rest anywhere on their habitat.
 - Animals wander within their species' roam distance of the herd's home and graze for the species' graze time between moves. The home drifts every 2,400 ticks.
 
 **Movement** (`STEER_ANGLES`, `DETOUR_REACH`, `MAX_DETOURS`)
@@ -801,7 +802,8 @@ Livestock is never hunted. Its food value is for the ranches to come.
 - **Flee distances:** each species' "flees within" distance applies to other people. A hunter not after this animal startles it only within 2 tiles, and its own hunter not at all.
 
 **Hunting**
-- **Who:** adults and elders, for an animal on a tile in sight within 16 tiles.
+- **Who:** adults and elders, for game on explored ground within 20 tiles (`SEEK_RADIUS`). Livestock is never game.
+- **Over-hunting guard:** a herd's last animal is skipped unless the settlement has under 2 days of food (`CRITICAL_FOOD_DAYS`).
 - **Score:** the work score, with:
   - policy = Food weight;
   - Food demand;
@@ -810,16 +812,30 @@ Livestock is never hunted. Its food value is for the ranches to come.
   - urgency at its maximum (game does not wait);
   - availability = meat ÷ min(meat, 6).
 
-  The result is × 1.3 × clamp(meat ÷ 6, 0.8, 1.6).
+  The result is × 1.3 × clamp(meat ÷ 6, 0.8, 1.6) × age factor × plenty.
+  - Age factor (`AGE_FACTOR`, ages I–V): 1.2, 1.0, 0.8, 0.6, 0.5.
+  - Plenty = clamp((herd size − 1) ÷ 3, 0.3, 1) (`PLENTY_HERD`, `PLENTY_FLOOR`); 1 when food is critical.
 - **Chase:**
   - The hunter creeps straight at the quarry within 8 tiles in the open, and otherwise follows a path.
   - The path is re-aimed every 10 ticks, once the quarry has moved more than 2 tiles from where the hunter was heading.
-  - The hunter gives up after 700 ticks.
+  - The hunter gives up after the species' chase time (table above).
 - **Throw:**
   - The hunter aims for 12 ticks from within 2.6 tiles.
   - Hit chance = base hit + 0.35 × foraging skill.
   - A hit adds the meat to the hunter's load (up to carrying capacity), and it is deposited like any harvest.
   - A miss startles the animal. The hunter tries up to 3 throws, and gives up on a bird after one.
+
+**Observed with hunting refinements** (60 days, no player input; meat from hunting ÷ all food produced):
+
+| Seed | Start age | Hunting share | Taken |
+|---|---|---|---|
+| greenvale | I | 10 % (122 of 1,214) | 7 deer, 2 boar, 6 wildfowl, 5 rabbits |
+| stonebrook | I | 11 % (122 of 1,114) | 4 deer, 5 boar, 12 rabbits |
+| ashford | I | 13 % (158 of 1,236) | 13 deer, 3 boar, 2 wildfowl, 1 rabbit |
+| greenvale | III | 6 % (67 of 1,169) | 5 deer, 1 boar, 4 rabbits |
+| ashford | III | 7 % (83 of 1,179) | 7 deer, 2 boar |
+
+Every hunted species was still within 20 tiles of the hall in the last ten days. Before this change, hunting gave 1–2 %.
 
 **Observed with six species** (60 days, no player input): greenvale 243 animals (3 birds taken), stonebrook 237 (5 birds), ashford 232 (6 birds, 1 rabbit). Per-species counts held steady from day 1 to day 60: deer 37–43, goats 37–41, boar 14–17, wildfowl 54–70, rabbits 53–55, sheep 27–30. Wildlife costs 0.16 ms per tick at 200 citizens and 0.63 ms at 800 (`npm run perf`).
 
@@ -858,6 +874,7 @@ Simulation cost per tick, measured with `npm run perf` (Node; budget 100 ms at 1
 A save is about 270 KB compressed and takes about 55 ms to build; a load takes about 250 ms.
 
 ## Change log
+- 2026-12-04 — Hunting refinements: `HUNTING.SEEK_RADIUS` 16 → 20, on explored ground rather than in sight; `MAX_CHASE_TICKS` replaced by per-species `chase`; `AGE_FACTOR`, `CRITICAL_FOOD_DAYS`, `PLENTY_HERD`, `PLENTY_FLOOR` and `ADVICE_RADIUS` added. `WILDLIFE.NEAR_REALM_SHARE` 0.5 and `NEAR_REALM_RADIUS` 35 added (game too far from the realm kept hunting at 1–2 % of food).
 - 2026-12-04 — Wildlife species: `WILDLIFE.SPECIES` gains `class`, `maxHerds`, `roam`, `graze` and `regrowChance`; rabbits and wild sheep added; goats move to livestock. `MAX_ANIMALS` 220 → 300. `HERD_SPACING` 12, `GRID_CELL` 8, `STEER_ANGLES`, `DETOUR_REACH` and `MAX_DETOURS` 3 added. Save format 4.
 - 2026-12-04 — Paths: `PATHS` added (wood 2 and stone 2 per tile, work 20/30/45, stretches of 12, checks every 10 ticks). Levels 2–4 renamed dirt, wooden and stone path. The realm's road upgrades run only with `autoBuild`.
 - 2026-12-04 — Player building: `PLACEMENT.RADIUS` 30 and `PLACEMENT.DEMOLISH_REFUND` 0.5 added; the planner advises unless `autoBuild` is on; construction runs in build-queue order; player orders never expire.

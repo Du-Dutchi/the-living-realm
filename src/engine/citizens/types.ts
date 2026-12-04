@@ -246,6 +246,10 @@ export interface CitizenStats {
   built: number;
   /** Material units delivered to sites. */
   delivered: number;
+  /** Game taken: in all, and in the season numbered `gameSeason` (seasons since the start). */
+  game: number;
+  gameSeason: number;
+  gameThisSeason: number;
 }
 
 export type Sex = 'female' | 'male';

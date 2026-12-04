@@ -184,7 +184,11 @@ describe('gathering', () => {
 
   it('reuses cached paths for repeated trips instead of re-searching', () => {
     // Two more days of the same trips: repeat journeys are where the cache pays.
-    sim.runTicks(DAY * 2);
+    // Game regrows near the realm; keep it away so no chase (a fresh search each time) muddies the count.
+    for (let t = 0; t < DAY * 2; t += 50) {
+      sim.state.wildlife.animals.length = 0;
+      sim.runTicks(50);
+    }
     const { searches, cacheHits } = sim.services.paths.stats;
     expect(cacheHits).toBeGreaterThan(searches);
   });

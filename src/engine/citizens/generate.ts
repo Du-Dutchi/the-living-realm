@@ -134,7 +134,7 @@ export function generateSettlers(rng: Rng, params: SettlerParams): Citizen[] {
       // Stagger first decisions so twelve settlers don't all think on tick 1.
       nextReassessTick: n,
       lastDecision: null,
-      stats: { trips: 0, gathered: { food: 0, wood: 0, stone: 0, tools: 0, firewood: 0 }, mealsEaten: 0, tilesExplored: 0, switches: 0, built: 0, delivered: 0 },
+      stats: { trips: 0, gathered: { food: 0, wood: 0, stone: 0, tools: 0, firewood: 0 }, mealsEaten: 0, tilesExplored: 0, switches: 0, built: 0, delivered: 0, game: 0, gameSeason: 0, gameThisSeason: 0 },
     });
   }
   return settlers;
@@ -224,6 +224,6 @@ export function generateChild(
     path: null,
     nextReassessTick: params.tick,
     lastDecision: null,
-    stats: { trips: 0, gathered: { food: 0, wood: 0, stone: 0, tools: 0, firewood: 0 }, mealsEaten: 0, tilesExplored: 0, switches: 0, built: 0, delivered: 0 },
+    stats: { trips: 0, gathered: { food: 0, wood: 0, stone: 0, tools: 0, firewood: 0 }, mealsEaten: 0, tilesExplored: 0, switches: 0, built: 0, delivered: 0, game: 0, gameSeason: 0, gameThisSeason: 0 },
   };
 }

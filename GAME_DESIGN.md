@@ -111,7 +111,7 @@ Twelve founding settlers arrive at the hall. Each is an individual with a name, 
 - **Scout** the unknown on planned expeditions (see *Exploration* below). Everyone else reveals what they walk past. The realm only posts work on land it knows.
 - **Eat** from storage when hungry, or **forage** directly from bushes if storage is empty.
 - **Rest** in the hall when tired.
-- **Hunt** game they can see: deer, boar, rabbits and wildfowl. They stalk the animal, throw a spear and carry the meat home as food. Animals bolt from people who come close, and a miss sends them running. Wild sheep and goats are livestock: they roam the grassland and hills but are not hunted. Wildlife regrows only beyond the realm's sight, and animals find their way round buildings and water.
+- **Hunt** game they can see: deer, boar, rabbits and wildfowl. Hunters know where game keeps on explored land and range up to 20 tiles for it. They stalk the animal, throw a spear and carry the meat home as food. Game matters most to a young realm; hunters spare a herd's last animal unless food is critical, and leave thin herds for full ones. Animals bolt from people who come close, and a miss sends them running. Wild sheep and goats are livestock: they roam the grassland and hills but are not hunted. Wildlife regrows only beyond the realm's sight, and animals find their way round buildings and water.
 - **Go indoors**: someone eating, sleeping, by the hearth, in company, storing goods or at a craft is inside the building, out of sight, until they come out.
 - **Idle** when nothing is worth doing.
 

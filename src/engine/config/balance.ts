@@ -952,12 +952,12 @@ export const ROADS = {
  */
 export const WILDLIFE = {
   SPECIES: {
-    deer: { class: 'game', habitat: [5, 6, 3], walk: 0.6, flee: 2.6, herd: [2, 4], food: 9, fleeRadius: 3.5, hit: 0.45, tilesPerHerd: 420, maxHerds: 14, roam: 7, graze: [40, 160], regrowChance: 0.6 },
-    rabbit: { class: 'game', habitat: [3, 4, 5], walk: 0.8, flee: 3.4, herd: [3, 6], food: 3, fleeRadius: 3, hit: 0.3, tilesPerHerd: 380, maxHerds: 12, roam: 4, graze: [30, 110], regrowChance: 1 },
-    boar: { class: 'game', habitat: [6, 5], walk: 0.45, flee: 2.1, herd: [1, 3], food: 10, fleeRadius: 2.5, hit: 0.5, tilesPerHerd: 520, maxHerds: 10, roam: 6, graze: [60, 200], regrowChance: 0.45 },
-    bird: { class: 'game', habitat: [], walk: 2.8, flee: 3.6, herd: [3, 6], food: 4, fleeRadius: 2.5, hit: 0.35, tilesPerHerd: 160, maxHerds: 14, roam: 7, graze: [40, 160], regrowChance: 0.8 },
-    sheep: { class: 'livestock', habitat: [3, 7], walk: 0.4, flee: 1.6, herd: [4, 7], food: 8, fleeRadius: 1.5, hit: 0.6, tilesPerHerd: 900, maxHerds: 6, roam: 5, graze: [80, 240], regrowChance: 0.3 },
-    goat: { class: 'livestock', habitat: [7], walk: 0.5, flee: 2.0, herd: [2, 5], food: 6, fleeRadius: 2, hit: 0.6, tilesPerHerd: 260, maxHerds: 10, roam: 6, graze: [50, 180], regrowChance: 0.3 },
+    deer: { class: 'game', habitat: [5, 6, 3], walk: 0.6, flee: 2.6, herd: [2, 4], food: 9, fleeRadius: 3.5, hit: 0.45, chase: 700, tilesPerHerd: 420, maxHerds: 14, roam: 7, graze: [40, 160], regrowChance: 0.6 },
+    rabbit: { class: 'game', habitat: [3, 4, 5], walk: 0.8, flee: 3.4, herd: [3, 6], food: 3, fleeRadius: 3, hit: 0.3, chase: 300, tilesPerHerd: 380, maxHerds: 12, roam: 4, graze: [30, 110], regrowChance: 1 },
+    boar: { class: 'game', habitat: [6, 5], walk: 0.45, flee: 2.1, herd: [1, 3], food: 10, fleeRadius: 2.5, hit: 0.5, chase: 600, tilesPerHerd: 520, maxHerds: 10, roam: 6, graze: [60, 200], regrowChance: 0.45 },
+    bird: { class: 'game', habitat: [], walk: 2.8, flee: 3.6, herd: [3, 6], food: 4, fleeRadius: 2.5, hit: 0.35, chase: 300, tilesPerHerd: 160, maxHerds: 14, roam: 7, graze: [40, 160], regrowChance: 0.8 },
+    sheep: { class: 'livestock', habitat: [3, 7], walk: 0.4, flee: 1.6, herd: [4, 7], food: 8, fleeRadius: 1.5, hit: 0.6, chase: 0, tilesPerHerd: 900, maxHerds: 6, roam: 5, graze: [80, 240], regrowChance: 0.3 },
+    goat: { class: 'livestock', habitat: [7], walk: 0.5, flee: 2.0, herd: [2, 5], food: 6, fleeRadius: 2, hit: 0.6, chase: 0, tilesPerHerd: 260, maxHerds: 10, roam: 6, graze: [50, 180], regrowChance: 0.3 },
   },
   /** Most animals alive at once (all species). */
   MAX_ANIMALS: 300,
@@ -976,6 +976,9 @@ export const WILDLIFE = {
   REGROW_HERDS_PER_CHECK: 2,
   /** New herds appear at least this far from every settlement hall. */
   SPAWN_MIN_HALL_DISTANCE: 11,
+  /** This share of new land herds is placed within NEAR_REALM_RADIUS tiles of a hall (still out of sight), so a realm has game within a hunter's reach. */
+  NEAR_REALM_SHARE: 0.5,
+  NEAR_REALM_RADIUS: 35,
   /** Ticks an animal keeps running once startled. */
   FLEE_TICKS: 30,
   /** Animals look around for people every this many ticks (staggered). */
@@ -990,17 +993,16 @@ export const WILDLIFE = {
 
 /** Citizens hunting game for food (see citizens/actions.ts hunt). */
 export const HUNTING = {
-  /** An animal in the realm's sight within this many tiles of a citizen can be hunted. */
-  SEEK_RADIUS: 16,
+  /** An animal on explored ground within this many tiles of a citizen can be hunted (hunters know where game keeps). */
+  SEEK_RADIUS: 20,
   /** A hunter creeps up: animals bolt only when the hunter is this close (instead of their usual flee radius). */
   STALK_RADIUS: 2,
   /** A spear can be thrown from this far (tiles). */
   STRIKE_RANGE: 2.6,
   /** Ticks to take aim before each throw. */
   AIM_TICKS: 12,
-  /** Throws before giving up, and the longest chase (ticks). */
+  /** Throws before giving up. The longest chase is per species (`WILDLIFE.SPECIES[s].chase`, ticks). */
   MAX_ATTEMPTS: 3,
-  MAX_CHASE_TICKS: 700,
   /** The hunter re-reads the quarry's position every this many ticks while chasing. */
   RETARGET_TICKS: 10,
   /** …and changes course only once it has moved more than this many tiles from where they were heading. */
@@ -1013,4 +1015,16 @@ export const HUNTING = {
   SCORE_FACTOR: 1.3,
   /** Nominal work ticks used for the stamina estimate. */
   WORK_TICKS: 60,
+  /** Game matters most to a young realm (× the hunt score, by age I–V); farms carry the load later. */
+  AGE_FACTOR: [1.2, 1.0, 0.8, 0.6, 0.5],
+  /**
+   * Over-hunting guard. A herd's last animal is spared unless food is critical
+   * (fewer than CRITICAL_FOOD_DAYS of stores); otherwise the hunt score is
+   * × clamp((herd size − 1) ÷ PLENTY_HERD, PLENTY_FLOOR, 1), so hunters move on from thin herds.
+   */
+  CRITICAL_FOOD_DAYS: 2,
+  PLENTY_HERD: 3,
+  PLENTY_FLOOR: 0.3,
+  /** The Food advisor mentions game within this many tiles of the settlement centre. */
+  ADVICE_RADIUS: 20,
 } as const;

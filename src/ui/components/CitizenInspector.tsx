@@ -122,6 +122,7 @@ export function CitizenInspector() {
         <dt>Record</dt>
         <dd>
           {view.stats.trips} trips · {view.stats.gathered} · built {view.stats.built} · hauled {view.stats.delivered}
+          {view.stats.game > 0 && ` · game ${view.stats.gameThisSeason} this season (${view.stats.game} in all)`}
         </dd>
       </dl>
 

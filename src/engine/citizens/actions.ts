@@ -1218,6 +1218,17 @@ function releaseQuarry(c: Citizen, state: SimulationState): void {
   if (animal && animal.hunterId === c.id) animal.hunterId = null;
 }
 
+/** Count a kill in the citizen's record, this season and in all. */
+function recordGame(c: Citizen, tick: number): void {
+  const season = Math.floor(tick / (TIME.TICKS_PER_DAY * TIME.DAYS_PER_SEASON));
+  if (c.stats.gameSeason !== season) {
+    c.stats.gameSeason = season;
+    c.stats.gameThisSeason = 0;
+  }
+  c.stats.gameThisSeason++;
+  c.stats.game++;
+}
+
 function endHunt(c: Citizen, state: SimulationState): void {
   releaseQuarry(c, state);
   finish(c);
@@ -1233,7 +1244,7 @@ function stepHunt(c: Citizen, ctx: TickContext): void {
   const a = c.action;
   const hunt = a.hunt;
   const animal = animalById(state, hunt?.animalId);
-  if (!hunt || !animal || (animal.hunterId !== null && animal.hunterId !== c.id) || tick - a.startedTick > HUNTING.MAX_CHASE_TICKS) {
+  if (!hunt || !animal || (animal.hunterId !== null && animal.hunterId !== c.id) || tick - a.startedTick > WILDLIFE.SPECIES[animal.species].chase) {
     endHunt(c, state);
     return;
   }
@@ -1248,6 +1259,7 @@ function stepHunt(c: Citizen, ctx: TickContext): void {
     practise(c, 'food', WORK.SKILL_GAIN_PER_TICK * HUNTING.AIM_TICKS * skillGainFactor(state));
     if (huntable(animal) && distance <= HUNTING.STRIKE_RANGE * 1.5 && ctx.rng.next() < chance) {
       killAnimal(state, animal.id);
+      recordGame(c, tick);
       if (c.inventory.good !== 'food') c.inventory.amount = 0;
       c.inventory.good = 'food';
       c.inventory.amount = Math.min(c.inventory.capacity, c.inventory.amount + spec.food);

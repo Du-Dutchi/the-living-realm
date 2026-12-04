@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { WILDLIFE } from '../config/balance';
+import { evaluateOptions } from '../ai';
+import { HUNTING, WILDLIFE } from '../config/balance';
 import { Simulation } from '../core/Simulation';
 import { beginAction } from '../citizens/actions';
 import { stageOf } from '../wellbeing/metrics';
 import { TERRAIN_INFO, Terrain } from '../world/terrain';
-import { ALL_SPECIES, animalCanStand, herdTarget, speciesClass, type Animal, type Species } from '.';
+import { ALL_SPECIES, animalCanStand, gameNear, herdTarget, speciesClass, type Animal, type Species } from '.';
 
 const SEED = 'wildlife-tests';
 const DAY_TICKS = 200;
@@ -93,10 +94,16 @@ describe('wildlife', () => {
     const before = hunter.stats.gathered.food;
     expect(beginAction(hunter, { kind: 'hunt', label: 'Hunt the deer', score: 1, category: 'food', animalId: goat.id }, ctx)).toBe(true);
     expect(goat.hunterId).toBe(hunter.id);
-    for (let t = 0; t < 600 && hunter.action.kind === 'hunt' && hunter.action.phase !== 'done'; t++) sim.runTicks(1);
+    // Three throws may all miss; the hunter tries again.
+    for (let attempt = 0; attempt < 6 && w.hunted.deer === 0; attempt++) {
+      if (attempt > 0 && !beginAction(hunter, { kind: 'hunt', label: 'Hunt the deer', score: 1, category: 'food', animalId: goat.id }, { ...ctx, tick: sim.clock.tick })) break;
+      for (let t = 0; t < 600 && hunter.action.kind === 'hunt' && hunter.action.phase !== 'done'; t++) sim.runTicks(1);
+    }
     expect(w.hunted.deer).toBe(1);
     expect(w.animals.some((a) => a.id === goat.id)).toBe(false);
     expect(hunter.stats.gathered.food - before).toBe(WILDLIFE.SPECIES.deer.food);
+    expect(hunter.stats.game).toBe(1);
+    expect(hunter.stats.gameThisSeason).toBe(1);
   });
 
   it('a claimed animal is not offered to a second hunter, and is freed when the hunt ends', () => {
@@ -145,6 +152,53 @@ describe('wildlife', () => {
     expect(speciesClass('goat')).toBe('livestock');
     expect(speciesClass('rabbit')).toBe('game');
   }, 120_000);
+
+  it('rabbits are hard to hit but soon given up on; deer and boar are worth a long chase', () => {
+    const { deer, rabbit, boar } = WILDLIFE.SPECIES;
+    expect(rabbit.hit).toBeLessThan(deer.hit);
+    expect(rabbit.chase).toBeLessThan(deer.chase);
+    expect(rabbit.chase).toBeLessThan(boar.chase);
+    for (const s of ALL_SPECIES) if (speciesClass(s) === 'livestock') expect(WILDLIFE.SPECIES[s].chase).toBe(0);
+  });
+
+  it('hunters spare a herd’s last animal unless food is critical, pass over thin herds, and value game less as the realm ages', () => {
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
+    const w = sim.state.wildlife;
+    const s = sim.state.settlements[0]!;
+    const hunter = sim.state.citizens.find((c) => stageOf(c) === 'adult')!;
+    const ctx = { tick: sim.clock.tick, dtSeconds: 0.1, state: sim.state, rng: { next: () => 0.5, int: (x: number) => x, range: (x: number) => x, pick: <T>(x: readonly T[]) => x[0] as T, getState: () => 0, setState: () => {} }, services: sim.services, emit: () => {} };
+    const spots = [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, -2], [3, 3], [-3, 3]]
+      .map(([dx, dy]) => ({ x: Math.floor(hunter.x) + dx! + 0.5, y: Math.floor(hunter.y) + dy! + 0.5 }))
+      .filter((p) => animalCanStand(sim.state, p.x, p.y) && sim.state.explored[Math.floor(p.y) * sim.state.world.width + Math.floor(p.x)] === 1);
+    expect(spots.length).toBeGreaterThanOrEqual(4);
+    const herdOf = (n: number): void => {
+      w.animals = spots.slice(0, n).map((p) => ({ id: w.nextId++, species: 'deer' as const, herd: 9999, x: p.x, y: p.y, prevX: p.x, prevY: p.y, tx: p.x, ty: p.y, mode: 'graze' as const, modeTicks: 400, hunterId: null, via: null }));
+    };
+    const hunt = (tick: number) => evaluateOptions(hunter, { ...ctx, tick }).find((o) => o.key.startsWith('hunt'));
+    let tick = ctx.tick;
+
+    herdOf(1);
+    expect(hunt(++tick)).toBeUndefined();
+    const latest = s.metrics.latest;
+    s.metrics.latest = { ...(latest as object), foodDays: 0 } as typeof latest;
+    expect(hunt(++tick)).toBeDefined();
+    s.metrics.latest = latest;
+
+    herdOf(2);
+    const thin = hunt(++tick)!.factors.game!;
+    herdOf(4);
+    const full = hunt(++tick)!.factors.game!;
+    expect(thin / full).toBeCloseTo(Math.max(HUNTING.PLENTY_FLOOR, 1 / HUNTING.PLENTY_HERD), 2);
+
+    sim.state.progress.age = 3;
+    const later = hunt(++tick)!.factors.game!;
+    expect(later / full).toBeCloseTo(HUNTING.AGE_FACTOR[2]! / HUNTING.AGE_FACTOR[0]!, 1);
+
+    // The advisor's count sees the deer, never livestock.
+    expect(gameNear(sim.state, hunter.x, hunter.y, 10).deer).toBe(4);
+    w.animals.forEach((a) => Object.assign(a, { species: 'sheep' }));
+    expect(gameNear(sim.state, hunter.x, hunter.y, 10).sheep).toBe(0);
+  });
 
   it('livestock is never hunted', () => {
     const sim = new Simulation({ autoBuild: true, seed: SEED });

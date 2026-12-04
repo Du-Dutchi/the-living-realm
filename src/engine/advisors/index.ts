@@ -16,7 +16,8 @@ import { AGES, readyForNextAge, requirementStatus, unlockedFeatures } from '../p
 import { EMERGENCY_DEFS, HAZARD, HAZARD_DEFS, HAZARD_IDS, emergencyBlocked, type EmergencyId, type HazardCategory, type HazardId } from '../hazards';
 import { BUILDING_DEFS } from '../buildings';
 import { dailyFuelNeed, occupiedDwellings } from '../climate';
-import { ADVISORS, CLIMATE, EXPANSION, FUEL, PRODUCTION, TASKS, TIME } from '../config/balance';
+import { ADVISORS, CLIMATE, EXPANSION, FUEL, HUNTING, PRODUCTION, TASKS, TIME } from '../config/balance';
+import { ALL_SPECIES, gameNear, SPECIES_NAMES } from '../wildlife';
 import { exploredFraction } from '../exploration';
 import { ResourceType } from '../resources';
 import { tickToCalendar } from '../core/calendar';
@@ -119,6 +120,16 @@ function yesterdayFood(i: AdvisorInputs): { produced: number; eaten: number; spo
   return { produced: y?.produced.food ?? 0, eaten: (y?.consumed.food ?? 0) - (y?.spoiled.food ?? 0), spoiled: y?.spoiled.food ?? 0 };
 }
 
+/** " Game is near: …" when huntable animals keep within reach of the settlement, else "". */
+function gameHint(i: AdvisorInputs): string {
+  const s = i.state.settlements.find((x) => x.id === i.settlementId);
+  if (!s) return '';
+  const near = gameNear(i.state, s.center.x, s.center.y, HUNTING.ADVICE_RADIUS);
+  const parts = ALL_SPECIES.filter((sp) => near[sp] > 0).map((sp) => `${near[sp]} ${SPECIES_NAMES[sp]}${sp === 'rabbit' && near[sp] > 1 ? 's' : ''}`);
+  if (parts.length === 0) return '';
+  return ` Game is near (${parts.join(', ')} within ${HUNTING.ADVICE_RADIUS} tiles): with Food production high, hunters will bring it in.`;
+}
+
 const DAYS_PER_SEASON = TIME.DAYS_PER_SEASON;
 
 // ── Rules ──────────────────────────────────────────────────────────────────
@@ -153,7 +164,8 @@ const RULES: readonly Rule[] = [
           `At this pace the stores run out ${runsOut}, about ${n0(Math.max(0, -atSpring) / Math.max(1, need))} days short of spring.`,
         recommendation:
           `Raise Food production so more hands work the fields and forage before the frost (${shareText(i, 'food_production')}). ` +
-          `More farms (B, the build catalog) and a granary to keep the harvest from spoiling would help too.`,
+          `More farms (B, the build catalog) and a granary to keep the harvest from spoiling would help too.` +
+          gameHint(i),
         policy: 'food_production',
       };
     },
@@ -174,7 +186,7 @@ const RULES: readonly Rule[] = [
           `${i.m.population} people eat about ${n0(need)} food a day; yesterday the fields and foragers brought in ${n0(produced)}` +
           (spoiled > 1 ? ` and ${n0(spoiled)} spoiled in store` : '') +
           `. ${i.season === 3 ? 'In winter the fields are nearly fallow.' : 'Production is not keeping up with consumption.'}`,
-        recommendation: `Make food the council's first priority until the stores recover (${shareText(i, 'food_production')}).`,
+        recommendation: `Make food the council's first priority until the stores recover (${shareText(i, 'food_production')}).` + gameHint(i),
         policy: 'food_production',
       };
     },

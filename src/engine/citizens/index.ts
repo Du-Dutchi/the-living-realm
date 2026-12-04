@@ -6,6 +6,7 @@
  * Citizens are NEVER directly controlled by the player — behaviour comes from
  * the utility AI (src/engine/ai) weighted by policies.
  */
+import { TIME } from '../config/balance';
 import { BUILDING_DEFS } from '../config/buildings';
 import type { SimulationState } from '../core/types';
 import { GOOD_NAMES } from '../resources';
@@ -67,6 +68,9 @@ export interface CitizenView {
     readonly built: number;
     /** Material units carried to building sites. */
     readonly delivered: number;
+    /** Game taken this season and in all. */
+    readonly gameThisSeason: number;
+    readonly game: number;
   };
 }
 
@@ -138,6 +142,8 @@ export function describeCitizen(state: SimulationState, c: Citizen, tick: number
       gathered: gathered || 'nothing yet',
       built: Math.round(c.stats.built),
       delivered: c.stats.delivered,
+      gameThisSeason: c.stats.gameSeason === Math.floor(tick / (TIME.TICKS_PER_DAY * TIME.DAYS_PER_SEASON)) ? c.stats.gameThisSeason : 0,
+      game: c.stats.game,
     },
   };
 }

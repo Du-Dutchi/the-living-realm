@@ -52,7 +52,7 @@ import {
   type ScoredOption,
 } from '../citizens/types';
 import { AI, CONSTRUCTION, EXPLORATION, FOOD, FUEL, HUNTING, NEEDS, POPULATION, PRODUCTION, TRADE, WELLBEING, WILDLIFE, WORK } from '../config/balance';
-import { huntable, SPECIES_NAMES, type Animal } from '../wildlife';
+import { herdSize, huntable, SPECIES_NAMES, type Animal } from '../wildlife';
 import { exportPull } from '../trade';
 import { bySeason, dailyFuelNeed } from '../climate';
 import { dailyFoodNeed, stageOf } from '../wellbeing/metrics';
@@ -599,8 +599,9 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
   // ── Hunting: game in sight ──────────────────────────────────────────
   if (storage && inclination > 0 && stageOf(c) !== 'child') {
     const policy = weightOf('food');
-    const quarry = policy > 0 ? quarryFor(c, ctx) : null;
-    if (quarry) {
+    const found = policy > 0 ? quarryFor(c, ctx) : null;
+    if (found) {
+      const { animal: quarry, plenty } = found;
       const spot = { x: Math.floor(quarry.x), y: Math.floor(quarry.y) };
       const drop = dropOffPoint(state, c.settlementId, spot, 'food') ?? storage;
       const skillLevel = c.skills.foraging;
@@ -619,7 +620,9 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
         sameOccupation: c.occupation === OCCUPATION_FOR_CATEGORY.food,
       });
       // Game is worth more than a basket of berries (a deer feeds more than a bird).
-      const game = HUNTING.SCORE_FACTOR * clamp(meat / WORK.YIELD.food, 0.8, 1.6);
+      // …worth most to a young realm, and less from a thin herd.
+      const ageFactor = HUNTING.AGE_FACTOR[state.progress.age - 1] ?? 1;
+      const game = HUNTING.SCORE_FACTOR * clamp(meat / WORK.YIELD.food, 0.8, 1.6) * ageFactor * plenty;
       const score = scored.score * inclination * game;
       const label = `Hunt the ${SPECIES_NAMES[quarry.species]} at ${spot.x}, ${spot.y}`;
       options.push({
@@ -648,11 +651,19 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
   return options;
 }
 
-/** The nearest animal in sight and within reach that no one else is hunting (flying birds can't be hit). */
-function quarryFor(c: Citizen, ctx: TickContext): Animal | null {
-  const { state, services } = ctx;
+/**
+ * The nearest game on explored ground within reach that no one else is
+ * hunting (flying birds can't be hit, livestock is never game). A herd's last
+ * animal is spared unless food is critical; `plenty` (≤ 1) lowers the score
+ * for a thin herd so hunters move on.
+ */
+function quarryFor(c: Citizen, ctx: TickContext): { animal: Animal; plenty: number } | null {
+  const { state, tick } = ctx;
   const width = state.world.width;
+  const s = state.settlements.find((x) => x.id === c.settlementId);
+  const critical = (s?.metrics.latest?.foodDays ?? 99) < HUNTING.CRITICAL_FOOD_DAYS;
   let best: Animal | null = null;
+  let bestSize = 0;
   let bestD: number = HUNTING.SEEK_RADIUS;
   for (const a of state.wildlife.animals) {
     if ((a.hunterId !== null && a.hunterId !== c.id) || !huntable(a)) continue;
@@ -661,11 +672,16 @@ function quarryFor(c: Citizen, ctx: TickContext): Animal | null {
     if (dx > bestD || dy > bestD) continue;
     const d = Math.hypot(dx, dy);
     if (d >= bestD) continue;
-    if (!services.visibility.isVisible(Math.floor(a.y) * width + Math.floor(a.x))) continue;
+    if (state.explored[Math.floor(a.y) * width + Math.floor(a.x)] !== 1) continue;
+    const size = herdSize(state, a.herd, tick);
+    if (size <= 1 && !critical) continue;
     best = a;
+    bestSize = size;
     bestD = d;
   }
-  return best;
+  if (!best) return null;
+  const plenty = critical ? 1 : clamp((bestSize - 1) / HUNTING.PLENTY_HERD, HUNTING.PLENTY_FLOOR, 1);
+  return { animal: best, plenty };
 }
 
 const WORK_VERB: Readonly<Record<GatherCategory, string>> = {

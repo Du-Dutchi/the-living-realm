@@ -157,8 +157,23 @@ function spawnHerd(state: SimulationState, w: WildlifeState, rng: Rng, species: 
   const tiles = species === 'bird' ? habitat.shore : habitat.bySpecies[species];
   if (tiles.length === 0) return false;
   const width = state.world.width;
+  const height = state.world.height;
+  const habitatTerrain: readonly number[] = WILDLIFE.SPECIES[species].habitat;
+  // Some land herds keep near a hall, where hunters (and later herders) can reach them.
+  const halls = state.settlements.map((s) => state.buildings.find((b) => b.id === s.storageBuildingId)).filter((b) => b !== undefined);
+  const nearRealm = species !== 'bird' && halls.length > 0 && rng.next() < WILDLIFE.NEAR_REALM_SHARE;
   for (let attempt = 0; attempt < 30; attempt++) {
-    const i = tiles[rng.int(0, tiles.length)] as number;
+    let i: number;
+    if (nearRealm) {
+      const hall = halls[rng.int(0, halls.length)] as (typeof halls)[number];
+      const angle = rng.range(0, Math.PI * 2);
+      const r = rng.range(WILDLIFE.SPAWN_MIN_HALL_DISTANCE, WILDLIFE.NEAR_REALM_RADIUS);
+      const tx = Math.floor(hall.x + hall.width / 2 + Math.cos(angle) * r);
+      const ty = Math.floor(hall.y + hall.height / 2 + Math.sin(angle) * r);
+      if (tx < 0 || ty < 0 || tx >= width || ty >= height) continue;
+      i = ty * width + tx;
+      if (!habitatTerrain.includes(state.world.terrain[i] as number)) continue;
+    } else i = tiles[rng.int(0, tiles.length)] as number;
     const x = i % width;
     const y = (i - x) / width;
     if (hidden && !hidden(i)) continue;
@@ -239,6 +254,33 @@ export function startle(state: SimulationState, a: Animal, fromX: number, fromY:
 }
 
 /** A hunter takes the animal: it leaves the map and is counted. */
+/** Animals left in each herd, counted at most once a tick (the same at the same point of a tick, loaded or not). */
+const herdCounts = new WeakMap<WildlifeState, { tick: number; size: Map<number, number> }>();
+
+export function herdSize(state: SimulationState, herd: number, tick: number): number {
+  const w = state.wildlife;
+  let c = herdCounts.get(w);
+  if (!c || c.tick !== tick) {
+    const size = new Map<number, number>();
+    for (const a of w.animals) size.set(a.herd, (size.get(a.herd) ?? 0) + 1);
+    c = { tick, size };
+    herdCounts.set(w, c);
+  }
+  return c.size.get(herd) ?? 0;
+}
+
+/** Huntable game on explored ground within `radius` tiles of a point, by species. */
+export function gameNear(state: SimulationState, x: number, y: number, radius: number): Record<Species, number> {
+  const out = zeroBySpecies();
+  const width = state.world.width;
+  for (const a of state.wildlife.animals) {
+    if (!huntable(a) || Math.hypot(a.x - x, a.y - y) > radius) continue;
+    if (state.explored[Math.floor(a.y) * width + Math.floor(a.x)] !== 1) continue;
+    out[a.species]++;
+  }
+  return out;
+}
+
 export function killAnimal(state: SimulationState, id: number): Animal | undefined {
   const w = state.wildlife;
   const k = w.animals.findIndex((a) => a.id === id);

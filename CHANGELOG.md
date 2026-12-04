@@ -4,6 +4,16 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Hunting refinements
+- **Hunters know the land:** they go after game anywhere on explored ground within 20 tiles, not only animals someone happens to be looking at.
+- **Game near home:** half of all new land herds appear 11–35 tiles from a hall, still out of sight, so a young realm has game within reach.
+- **Per-species chases:** rabbits are hard to hit and soon given up on (300 ticks); deer are worth a long chase (700), boar 600, wildfowl 300.
+- **Worth most early:** the hunt score is × 1.2 in the Settlement Age, falling to × 0.5 by Age V as farms carry the load.
+- **No over-hunting:** a herd's last animal is spared unless food is critical (under 2 days of stores), and hunters prefer full herds to thin ones.
+- **Food advice:** when food runs short, the Steward names the game within 20 tiles ("6 deer, 5 boar…").
+- **Citizen inspector:** the record shows game taken this season and in all.
+- In 60-day runs, hunting brings in 10–13 % of the food in the Settlement Age and 6–7 % from Age III. No hunted species disappears from around the hall.
+
 ### Wildlife: six species in two classes
 - **Rabbits** (new game): grassland, fertile soil and forest, in warrens of 3–6. Quick and skittish, 3 food each, and they breed back fastest.
 - **Wild sheep** (new livestock): grassland and hills, in flocks of 4–7. Slow, hardly shy, 8 food each.
