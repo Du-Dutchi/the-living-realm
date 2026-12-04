@@ -939,25 +939,43 @@ export const ROADS = {
  * tiles. Terrain codes follow `Terrain` (3 grassland, 4 fertile soil,
  * 5 forest, 6 dense forest, 7 hills). Populations regrow only out of the
  * realm's sight.
+ *
+ * Per species:
+ * - `class`: 'game' is hunted; 'livestock' (sheep, goats) is collected into
+ *   ranches later and never hunted.
+ * - `walk` / `flee`: speeds; `herd`: animals per herd (min, max);
+ * - `food`: food a carcass yields; `fleeRadius`: bolts when people come this close;
+ * - `hit`: a hunter's base chance to hit;
+ * - `tilesPerHerd`: habitat tiles per herd (density), `maxHerds`: herds at most;
+ * - `roam`: wanders this far from the herd's home; `graze`: ticks between moves;
+ * - `regrowChance`: chance per regrowth check that a missing herd returns (spawn rate).
  */
 export const WILDLIFE = {
   SPECIES: {
-    deer: { habitat: [5, 6, 3], walk: 0.6, flee: 2.6, herd: [2, 4], meat: 9, fleeRadius: 3.5, hit: 0.45, tilesPerHerd: 420 },
-    goat: { habitat: [7], walk: 0.5, flee: 2.0, herd: [2, 5], meat: 6, fleeRadius: 3, hit: 0.6, tilesPerHerd: 260 },
-    boar: { habitat: [6, 5], walk: 0.45, flee: 2.1, herd: [1, 3], meat: 10, fleeRadius: 2.5, hit: 0.5, tilesPerHerd: 520 },
-    bird: { habitat: [], walk: 2.8, flee: 3.6, herd: [3, 6], meat: 4, fleeRadius: 2.5, hit: 0.35, tilesPerHerd: 160 },
+    deer: { class: 'game', habitat: [5, 6, 3], walk: 0.6, flee: 2.6, herd: [2, 4], food: 9, fleeRadius: 3.5, hit: 0.45, tilesPerHerd: 420, maxHerds: 14, roam: 7, graze: [40, 160], regrowChance: 0.6 },
+    rabbit: { class: 'game', habitat: [3, 4, 5], walk: 0.8, flee: 3.4, herd: [3, 6], food: 3, fleeRadius: 3, hit: 0.3, tilesPerHerd: 380, maxHerds: 12, roam: 4, graze: [30, 110], regrowChance: 1 },
+    boar: { class: 'game', habitat: [6, 5], walk: 0.45, flee: 2.1, herd: [1, 3], food: 10, fleeRadius: 2.5, hit: 0.5, tilesPerHerd: 520, maxHerds: 10, roam: 6, graze: [60, 200], regrowChance: 0.45 },
+    bird: { class: 'game', habitat: [], walk: 2.8, flee: 3.6, herd: [3, 6], food: 4, fleeRadius: 2.5, hit: 0.35, tilesPerHerd: 160, maxHerds: 14, roam: 7, graze: [40, 160], regrowChance: 0.8 },
+    sheep: { class: 'livestock', habitat: [3, 7], walk: 0.4, flee: 1.6, herd: [4, 7], food: 8, fleeRadius: 1.5, hit: 0.6, tilesPerHerd: 900, maxHerds: 6, roam: 5, graze: [80, 240], regrowChance: 0.3 },
+    goat: { class: 'livestock', habitat: [7], walk: 0.5, flee: 2.0, herd: [2, 5], food: 6, fleeRadius: 2, hit: 0.6, tilesPerHerd: 260, maxHerds: 10, roam: 6, graze: [50, 180], regrowChance: 0.3 },
   },
-  /** Most animals alive at once (all species), and most herds per species. */
-  MAX_ANIMALS: 220,
-  MAX_HERDS_PER_SPECIES: 14,
+  /** Most animals alive at once (all species). */
+  MAX_ANIMALS: 300,
+  /** A new herd keeps at least this far from every other herd of its kind (no local crowding). */
+  HERD_SPACING: 12,
+  /** People-near-animal checks use buckets of this many tiles a side. */
+  GRID_CELL: 8,
+  /** A blocked animal looks for a detour point at these turns (radians) off its heading… */
+  STEER_ANGLES: [0.6, -0.6, 1.2, -1.2, 1.9, -1.9],
+  /** …this many tiles away, nearest first; it gives up and grazes only when every way is blocked. */
+  DETOUR_REACH: [2, 3.5, 5],
+  /** Detours a walk may take before the animal gives it up and grazes. */
+  MAX_DETOURS: 3,
   /** Ticks between regrowth checks, and herds that may appear per check. */
   REGROW_INTERVAL_TICKS: 200,
   REGROW_HERDS_PER_CHECK: 2,
   /** New herds appear at least this far from every settlement hall. */
   SPAWN_MIN_HALL_DISTANCE: 11,
-  /** How far an animal wanders from its herd's home, and how long it grazes between moves (ticks). */
-  ROAM_RADIUS: 7,
-  GRAZE_TICKS: [40, 160],
   /** Ticks an animal keeps running once startled. */
   FLEE_TICKS: 30,
   /** Animals look around for people every this many ticks (staggered). */

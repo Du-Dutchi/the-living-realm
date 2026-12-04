@@ -4,9 +4,10 @@ import { Simulation } from '../core/Simulation';
 import { beginAction } from '../citizens/actions';
 import { stageOf } from '../wellbeing/metrics';
 import { TERRAIN_INFO, Terrain } from '../world/terrain';
-import { animalCanStand, type Animal } from '.';
+import { ALL_SPECIES, animalCanStand, herdTarget, speciesClass, type Animal, type Species } from '.';
 
 const SEED = 'wildlife-tests';
+const DAY_TICKS = 200;
 
 function onLand(sim: Simulation, a: Animal): boolean {
   const t = sim.state.world.terrain[Math.floor(a.y) * sim.state.world.width + Math.floor(a.x)] as Terrain;
@@ -25,7 +26,7 @@ function isShore(sim: Simulation, a: Animal): boolean {
 }
 
 describe('wildlife', () => {
-  it('a new world has deer, goats, boar and birds, clear of the founding hall', () => {
+  it('a new world has its herds and flocks, clear of the founding hall', () => {
     const sim = new Simulation({ autoBuild: true, seed: SEED });
     const w = sim.state.wildlife;
     const species = new Set(w.animals.map((a) => a.species));
@@ -84,24 +85,24 @@ describe('wildlife', () => {
     sim.runTicks(20);
     const hunter = sim.state.citizens.find((c) => stageOf(c) === 'adult')!;
     const w = sim.state.wildlife;
-    // A goat strays close to the settlement.
+    // A deer strays close to the settlement.
     const spot = [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, -2]].map(([dx, dy]) => ({ x: Math.floor(hunter.x) + dx! + 0.5, y: Math.floor(hunter.y) + dy! + 0.5 })).find((p) => animalCanStand(sim.state, p.x, p.y))!;
-    const goat: Animal = { id: w.nextId++, species: 'goat', herd: -1, x: spot.x, y: spot.y, prevX: spot.x, prevY: spot.y, tx: spot.x, ty: spot.y, mode: 'graze', modeTicks: 400, hunterId: null };
+    const goat: Animal = { id: w.nextId++, species: 'deer', herd: -1, x: spot.x, y: spot.y, prevX: spot.x, prevY: spot.y, tx: spot.x, ty: spot.y, mode: 'graze', modeTicks: 400, hunterId: null, via: null };
     w.animals.push(goat);
     const ctx = { tick: sim.clock.tick, dtSeconds: 0.1, state: sim.state, rng: { next: () => 0.5, int: (a: number) => a, range: (a: number) => a, pick: <T>(x: readonly T[]) => x[0] as T, getState: () => 0, setState: () => {} }, services: sim.services, emit: () => {} };
     const before = hunter.stats.gathered.food;
-    expect(beginAction(hunter, { kind: 'hunt', label: 'Hunt the goat', score: 1, category: 'food', animalId: goat.id }, ctx)).toBe(true);
+    expect(beginAction(hunter, { kind: 'hunt', label: 'Hunt the deer', score: 1, category: 'food', animalId: goat.id }, ctx)).toBe(true);
     expect(goat.hunterId).toBe(hunter.id);
     for (let t = 0; t < 600 && hunter.action.kind === 'hunt' && hunter.action.phase !== 'done'; t++) sim.runTicks(1);
-    expect(w.hunted.goat).toBe(1);
+    expect(w.hunted.deer).toBe(1);
     expect(w.animals.some((a) => a.id === goat.id)).toBe(false);
-    expect(hunter.stats.gathered.food - before).toBe(WILDLIFE.SPECIES.goat.meat);
+    expect(hunter.stats.gathered.food - before).toBe(WILDLIFE.SPECIES.deer.food);
   });
 
   it('a claimed animal is not offered to a second hunter, and is freed when the hunt ends', () => {
     const sim = new Simulation({ autoBuild: true, seed: SEED });
     const [a, b] = sim.state.citizens.filter((c) => stageOf(c) === 'adult');
-    const goat = sim.state.wildlife.animals.find((x) => x.species !== 'bird')!;
+    const goat = sim.state.wildlife.animals.find((x) => x.species !== 'bird' && speciesClass(x.species) === 'game')!;
     const ctx = { tick: 0, dtSeconds: 0.1, state: sim.state, rng: { next: () => 0.5, int: (x: number) => x, range: (x: number) => x, pick: <T>(x: readonly T[]) => x[0] as T, getState: () => 0, setState: () => {} }, services: sim.services, emit: () => {} };
     expect(beginAction(a!, { kind: 'hunt', label: 'Hunt', score: 1, category: 'food', animalId: goat.id }, ctx)).toBe(true);
     expect(beginAction(b!, { kind: 'hunt', label: 'Hunt', score: 1, category: 'food', animalId: goat.id }, ctx)).toBe(false);
@@ -109,4 +110,101 @@ describe('wildlife', () => {
     sim.runTicks(1);
     expect(goat.hunterId).toBe(null);
   });
+
+  it('across worlds there are six species in two classes, each on its own habitat, within its caps', () => {
+    const seen = new Set<Species>();
+    for (const seed of ['greenvale', 'stonebrook', 'ashford', SEED]) {
+      const sim = new Simulation({ autoBuild: true, seed });
+      const w = sim.state.wildlife;
+      for (const species of ALL_SPECIES) {
+        const herds = w.herds.filter((h) => h.species === species).length;
+        expect(herds).toBeLessThanOrEqual(Math.max(herdTarget(sim.state.world, species), 0));
+        const spec = WILDLIFE.SPECIES[species];
+        expect(w.animals.filter((a) => a.species === species).length).toBeLessThanOrEqual(spec.maxHerds * spec.herd[1]);
+      }
+      for (const a of w.animals) {
+        seen.add(a.species);
+        if (a.species === 'bird') continue;
+        const t = sim.state.world.terrain[Math.floor(a.y) * sim.state.world.width + Math.floor(a.x)] as number;
+        // Spawned beside its herd's home, which lies on the species' habitat.
+        const herd = w.herds.find((h) => h.id === a.herd)!;
+        const ht = sim.state.world.terrain[Math.floor(herd.hy) * sim.state.world.width + Math.floor(herd.hx)] as number;
+        expect((WILDLIFE.SPECIES[a.species].habitat as readonly number[]).includes(ht)).toBe(true);
+        expect(TERRAIN_INFO[t as Terrain].walkable).toBe(true);
+      }
+      // No two herds of a kind crowd together.
+      for (const h of w.herds) {
+        for (const o of w.herds) {
+          if (o === h || o.species !== h.species) continue;
+          expect(Math.abs(o.hx - h.hx) >= WILDLIFE.HERD_SPACING || Math.abs(o.hy - h.hy) >= WILDLIFE.HERD_SPACING).toBe(true);
+        }
+      }
+    }
+    expect([...seen].sort()).toEqual([...ALL_SPECIES].sort());
+    expect(speciesClass('sheep')).toBe('livestock');
+    expect(speciesClass('goat')).toBe('livestock');
+    expect(speciesClass('rabbit')).toBe('game');
+  }, 120_000);
+
+  it('livestock is never hunted', () => {
+    const sim = new Simulation({ autoBuild: true, seed: SEED });
+    const [a] = sim.state.citizens.filter((c) => stageOf(c) === 'adult');
+    const w = sim.state.wildlife;
+    const p = { x: a!.x, y: a!.y };
+    const sheep: Animal = { id: w.nextId++, species: 'sheep', herd: -1, x: p.x, y: p.y, prevX: p.x, prevY: p.y, tx: p.x, ty: p.y, mode: 'graze', modeTicks: 400, hunterId: null, via: null };
+    w.animals.push(sheep);
+    const ctx = { tick: 0, dtSeconds: 0.1, state: sim.state, rng: { next: () => 0.5, int: (x: number) => x, range: (x: number) => x, pick: <T>(x: readonly T[]) => x[0] as T, getState: () => 0, setState: () => {} }, services: sim.services, emit: () => {} };
+    expect(beginAction(a!, { kind: 'hunt', label: 'Hunt', score: 1, category: 'food', animalId: sheep.id }, ctx)).toBe(false);
+    sim.runTicks(DAY_TICKS * 3);
+    expect(w.hunted.sheep + w.hunted.goat).toBe(0);
+    expect(sim.state.citizens.some((c) => c.action.kind === 'hunt' && speciesClass(w.animals.find((x) => x.id === c.action.hunt?.animalId)?.species ?? 'deer') === 'livestock')).toBe(false);
+  }, 60_000);
+
+  it('never stands in a building or in water, and walks round a building in its way', () => {
+    const sim = new Simulation({ autoBuild: true, seed: 'greenvale' });
+    const { world } = sim.state;
+    for (let k = 0; k < 60; k++) {
+      sim.runTicks(50);
+      for (const a of sim.state.wildlife.animals) if (a.species !== 'bird' && a.mode !== 'fly') expect(animalCanStand(sim.state, a.x, a.y) || sim.state.occupancy[Math.floor(a.y) * world.width + Math.floor(a.x)] !== 0).toBe(true);
+    }
+    // Every land animal is on land, and none ends a tick inside a building it walked into.
+    for (const a of sim.state.wildlife.animals) {
+      if (a.species === 'bird') continue;
+      expect(onLand(sim, a)).toBe(true);
+    }
+
+    // A deer heading east with the hall square in its way goes round instead of stopping.
+    // A building with open ground on both sides of one of its rows.
+    let route: { b: (typeof sim.state.buildings)[number]; y: number } | null = null;
+    for (const b of sim.state.buildings) {
+      for (let row = 0; row < b.height && !route; row++) {
+        const y = b.y + row + 0.5;
+        if (animalCanStand(sim.state, b.x - 1.5, y) && animalCanStand(sim.state, b.x + b.width + 2.5, y)) route = { b, y };
+      }
+      if (route) break;
+    }
+    if (!route) throw new Error('no building to walk round');
+    const hall = route.b;
+    const y = route.y;
+    const start = { x: hall.x - 1.5, y };
+    const deer: Animal = { id: sim.state.wildlife.nextId++, species: 'deer', herd: -1, x: start.x, y: start.y, prevX: start.x, prevY: start.y, tx: hall.x + hall.width + 2.5, ty: y, mode: 'walk', modeTicks: 0, hunterId: null, via: null };
+    sim.state.wildlife.animals.push(deer);
+    // No one near to startle it.
+    const saved = sim.state.citizens.map((c) => [c.x, c.y] as const);
+    let furthest = deer.x;
+    for (let t = 0; t < 160; t++) {
+      for (const c of sim.state.citizens) {
+        c.x = 1;
+        c.y = 1;
+      }
+      sim.runTicks(1);
+      if (deer.mode === 'walk') furthest = Math.max(furthest, deer.x);
+      expect(sim.state.occupancy[Math.floor(deer.y) * world.width + Math.floor(deer.x)]).toBe(0);
+    }
+    sim.state.citizens.forEach((c, k) => {
+      c.x = saved[k]![0];
+      c.y = saved[k]![1];
+    });
+    expect(furthest).toBeGreaterThan(hall.x + hall.width);
+  }, 120_000);
 });

@@ -26,7 +26,7 @@ import { claimTask, getTask, markUnreachable, releaseTask, removeTask } from '..
 import { harvestTile } from '../world/mutate';
 import type { TilePoint } from '../world/WorldMap';
 import { gainKnowledge, modifiers, studyYield } from '../progress';
-import { animalById, huntable, killAnimal, startle } from '../wildlife';
+import { animalById, huntable, killAnimal, speciesClass, startle } from '../wildlife';
 import {
   Activity,
   Occupation,
@@ -134,7 +134,8 @@ export function beginAction(c: Citizen, plan: ActionPlan, ctx: TickContext): boo
   switch (plan.kind) {
     case 'hunt': {
       const animal = animalById(state, plan.animalId);
-      if (!animal || (animal.hunterId !== null && animal.hunterId !== c.id)) return false;
+      // Livestock is never hunted (it is for ranches).
+      if (!animal || speciesClass(animal.species) !== 'game' || (animal.hunterId !== null && animal.hunterId !== c.id)) return false;
       animal.hunterId = c.id;
       c.action = { ...base, phase: 'to_target', targetX: Math.floor(animal.x), targetY: Math.floor(animal.y), hunt: { animalId: animal.id, attempts: 0 } };
       c.activity = Activity.Hunting;
@@ -1249,7 +1250,7 @@ function stepHunt(c: Citizen, ctx: TickContext): void {
       killAnimal(state, animal.id);
       if (c.inventory.good !== 'food') c.inventory.amount = 0;
       c.inventory.good = 'food';
-      c.inventory.amount = Math.min(c.inventory.capacity, c.inventory.amount + spec.meat);
+      c.inventory.amount = Math.min(c.inventory.capacity, c.inventory.amount + spec.food);
       delete a.hunt;
       carryToStorage(c, state);
       return;

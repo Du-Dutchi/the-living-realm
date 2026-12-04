@@ -4,6 +4,15 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Wildlife: six species in two classes
+- **Rabbits** (new game): grassland, fertile soil and forest, in warrens of 3–6. Quick and skittish, 3 food each, and they breed back fastest.
+- **Wild sheep** (new livestock): grassland and hills, in flocks of 4–7. Slow, hardly shy, 8 food each.
+- **Classes:** deer, boar, rabbits and wildfowl are *game* and may be hunted. Wild sheep and goats are *livestock*: no longer hunted, kept for the coming ranches.
+- **Movement:** an animal that meets a building, water or a cliff picks a waypoint round it instead of stopping, and gives up after three tries. Fleeing animals turn aside from obstacles too. No animal ends a tick in a building or in water.
+- **Population:** each species has its own herd limit, roaming range, grazing time and regrowth chance. New herds keep 12 tiles from any herd of their kind. About 230–245 animals per world, at most 300.
+- **Performance:** the people-near-an-animal check uses an 8-tile grid instead of scanning everyone.
+- **Saves:** format 4. Older saves load; rabbits and sheep arrive from out of sight, and goats already on the map become livestock.
+
 ### Main menu
 - **Background:** a summer village rendered by the game itself (dimetric view), under a dark vignette so the menu stays readable.
 - **Title:** 50 % larger (45 px) and set in *Grenze Gotisch*, a calligraphic gothic blackletter (SIL Open Font License, credited on the Credits screen).

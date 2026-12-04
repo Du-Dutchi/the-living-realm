@@ -66,7 +66,7 @@
 | `chronicle/` | ✅ | `ChronicleState`, `recordEvent` (called for simulation events), `ChronicleSystem` (daily: seasons, milestones, shortages with start/end tracking, coalesced policy changes) |
 | `advisors/` | ✅ | Rule-based council: `reviewAdvice` over twelve rules with hysteresis, cooldowns, snooze; `AdvisorSystem` |
 | `reports/` | ✅ | Read-only status bar, resources and progress reports (`buildStatusReport`, `buildProgressReport`) |
-| `wildlife/` | ✅ | Deer, goats, boar and wildfowl: herds, roaming, startling, bird perches by the shore, regrowth out of sight (`WildlifeSystem`, after exploration). Its own saved random stream, so animals never shift the realm's randomness. Hunting is the citizens' `hunt` action (`citizens/actions.ts`) and an AI option (`ai/index.ts`) |
+| `wildlife/` | ✅ | Six species in two classes (game: deer, boar, rabbits, wildfowl; livestock: sheep, goats): herds, roaming with detours round obstacles, startling (people bucketed in a grid), bird perches by the shore, regrowth out of sight (`WildlifeSystem`, after exploration). Its own saved random stream, so animals never shift the realm's randomness. Hunting is the citizens' `hunt` action (`citizens/actions.ts`) and an AI option (`ai/index.ts`) |
 | `climate/` | ✅ | Temperature, seasonal tables, `ClimateSystem` (wild-food regrowth, spoilage, heating fuel) |
 | `wellbeing/` | ✅ metrics | `MetricsSystem`: daily settlement metrics, stability, history, counters (needs themselves live in `citizens/needs.ts`) |
 | `technology/` | ⬜ | Knowledge and unlocks |

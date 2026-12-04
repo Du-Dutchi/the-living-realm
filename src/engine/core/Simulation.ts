@@ -35,7 +35,7 @@ import {
   type TileVisibility,
 } from '../exploration';
 import { chronicle } from '../chronicle';
-import { createWildlifeState, emptyWildlifeState, WildlifeSystem } from '../wildlife';
+import { createWildlifeState, emptyWildlifeState, WildlifeSystem, zeroBySpecies } from '../wildlife';
 import { TileChangeLog } from './changes';
 import {
   FootpathSystem,
@@ -525,6 +525,9 @@ export class Simulation {
       if (typeof b.byPlayer !== 'boolean') b.byPlayer = false;
     }
     if (typeof this.state.planning.autoBuild !== 'boolean') this.state.planning.autoBuild = false;
+    // Saves from before rabbits and sheep (format 3).
+    this.state.wildlife.hunted = { ...zeroBySpecies(), ...this.state.wildlife.hunted };
+    for (const a of this.state.wildlife.animals as Array<{ via?: unknown }>) if (a.via === undefined) a.via = null;
     this.rng.setState(rngState);
     this.clock.restoreTick(tick);
     // Caches and derived services.

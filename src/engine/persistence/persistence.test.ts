@@ -122,6 +122,23 @@ describe('save games', () => {
     expect(loaded.state.buildings.length).toBeLessThanOrEqual(before);
   }, 120_000);
 
+  it('a format 3 game (before rabbits and sheep) loads, and the new species arrive from out of sight', () => {
+    const sim = new Simulation({ autoBuild: true, seed: 'save-c', difficulty: 'peaceful' });
+    sim.runTicks(DAY);
+    const exported = sim.exportState();
+    const old = exported.state as { wildlife: { animals: Array<{ species: string }>; herds: Array<{ species: string }>; hunted: Record<string, number> } };
+    old.wildlife.animals = old.wildlife.animals.filter((a) => a.species !== 'rabbit' && a.species !== 'sheep');
+    old.wildlife.herds = old.wildlife.herds.filter((h) => h.species !== 'rabbit' && h.species !== 'sheep');
+    delete old.wildlife.hunted.rabbit;
+    delete old.wildlife.hunted.sheep;
+    const loaded = new Simulation({ seed: 'save-c', difficulty: 'peaceful' });
+    loaded.importState(old, exported.tick, exported.rng);
+    expect(loaded.state.wildlife.hunted).toMatchObject({ rabbit: 0, sheep: 0 });
+    expect(loaded.state.wildlife.animals.some((a) => a.species === 'rabbit')).toBe(false);
+    loaded.runTicks(DAY * 6);
+    expect(loaded.state.wildlife.animals.some((a) => a.species === 'rabbit')).toBe(true);
+  }, 120_000);
+
   it('detect damaged, foreign, newer and mismatched saves without loading anything', () => {
     const sim = new Simulation({ autoBuild: true, seed: 'save-b', difficulty: 'peaceful' });
     sim.runTicks(DAY * 2);

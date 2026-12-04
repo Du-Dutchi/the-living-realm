@@ -775,17 +775,28 @@ All measures have a 3-day cooldown after they end. Gold is charged only once Cur
 
 ## Wildlife and hunting (`WILDLIFE`, `HUNTING`)
 
-| Species | Habitat | Walk / flee (tiles/s) | Herd | Meat | Flees within | Base hit | Tiles per herd |
-|---|---|---|---|---|---|---|---|
-| Deer | forest, dense forest, grassland | 0.6 / 2.6 | 2–4 | 9 | 3.5 | 0.45 | 420 |
-| Wild goat | hills | 0.5 / 2.0 | 2–5 | 6 | 3 | 0.6 | 260 |
-| Boar | dense forest, forest | 0.45 / 2.1 | 1–3 | 10 | 2.5 | 0.5 | 520 |
-| Wildfowl | perches by water (75%) or on open land | 2.8 / 3.6 (flight) | 3–6 | 4 | 2.5 | 0.35 | 160 shore tiles ÷ 3 |
+All per-species values live in `WILDLIFE.SPECIES`.
+
+| Species | Class | Habitat | Walk / flee (tiles/s) | Herd | Food | Flees within | Base hit | Tiles per herd | Max herds | Roam | Graze (ticks) | Regrow chance |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Deer | game | forest, dense forest, grassland | 0.6 / 2.6 | 2–4 | 9 | 3.5 | 0.45 | 420 | 14 | 7 | 40–160 | 0.6 |
+| Rabbit | game | grassland, fertile soil, forest | 0.8 / 3.4 | 3–6 | 3 | 3 | 0.3 | 380 | 12 | 4 | 30–110 | 1 |
+| Boar | game | dense forest, forest | 0.45 / 2.1 | 1–3 | 10 | 2.5 | 0.5 | 520 | 10 | 6 | 60–200 | 0.45 |
+| Wildfowl | game | perches by water (75%) or on open land | 2.8 / 3.6 (flight) | 3–6 | 4 | 2.5 | 0.35 | 160 shore tiles | 14 | 7 | 40–160 | 0.8 |
+| Wild sheep | livestock | grassland, hills | 0.4 / 1.6 | 4–7 | 8 | 1.5 | — | 900 | 6 | 5 | 80–240 | 0.3 |
+| Wild goat | livestock | hills | 0.5 / 2.0 | 2–5 | 6 | 2 | — | 260 | 10 | 6 | 50–180 | 0.3 |
+
+Livestock is never hunted. Its food value is for the ranches to come.
 
 **Population**
-- At most 220 animals and 14 herds per species. Herds per species = habitat tiles ÷ tiles per herd.
-- A regrowth check every 200 ticks adds up to 2 herds. New herds appear only on tiles out of sight and at least 11 tiles from every hall.
-- Animals wander within 7 tiles of their herd's home and graze 40–160 ticks between moves. The home drifts every 2,400 ticks.
+- At most 300 animals. Herds per species = min(max herds, habitat tiles ÷ tiles per herd).
+- A regrowth check every 200 ticks adds up to 2 herds. Each species below its target regrows with its regrow chance per check. New herds appear only on tiles out of sight, at least 11 tiles from every hall and 12 tiles (`HERD_SPACING`) from any herd of the same species.
+- Animals wander within their species' roam distance of the herd's home and graze for the species' graze time between moves. The home drifts every 2,400 ticks.
+
+**Movement** (`STEER_ANGLES`, `DETOUR_REACH`, `MAX_DETOURS`)
+- A wandering animal whose way is blocked (building, water, cliff) picks a waypoint turned 0.6, 1.2 or 1.9 radians either way, 2, 3.5 or 5 tiles out, preferring one with a clear line on to its target. After 3 detours it gives up and grazes.
+- A fleeing animal turns aside by the same angles to a point it can stand on.
+- People are bucketed in an 8-tile grid (`GRID_CELL`) for the flee checks.
 - Each animal looks around every 4 ticks. A startled animal runs for 30 ticks; a bird flies a leg of up to 18 tiles and perches for 120–420 ticks.
 - **Flee distances:** each species' "flees within" distance applies to other people. A hunter not after this animal startles it only within 2 tiles, and its own hunter not at all.
 
@@ -810,12 +821,14 @@ All measures have a 3-day cooldown after they end. Gold is charged only once Cur
   - A hit adds the meat to the hunter's load (up to carrying capacity), and it is deposited like any harvest.
   - A miss startles the animal. The hunter tries up to 3 throws, and gives up on a bird after one.
 
-**Observed** (60 days, no player input):
+**Observed with six species** (60 days, no player input): greenvale 243 animals (3 birds taken), stonebrook 237 (5 birds), ashford 232 (6 birds, 1 rabbit). Per-species counts held steady from day 1 to day 60: deer 37–43, goats 37–41, boar 14–17, wildfowl 54–70, rabbits 53–55, sheep 27–30. Wildlife costs 0.16 ms per tick at 200 citizens and 0.63 ms at 800 (`npm run perf`).
+
+**Observed before livestock** (60 days, no player input):
 - greenvale: 3 taken, all wildfowl (mammals keep to the woods away from the hall);
 - stonebrook: 10 taken (6 goats, 4 wildfowl);
 - ashford: 12 taken (7 wildfowl, 2 deer, 2 goats, 1 boar).
 
-Each world keeps about 170–190 animals. Hunting is a supplement to foraging and farming, not a replacement.
+Each world keeps about 230–245 animals. Hunting is a supplement to foraging and farming, not a replacement.
 
 ## Presentation (renderer only; no effect on the simulation)
 
@@ -845,6 +858,7 @@ Simulation cost per tick, measured with `npm run perf` (Node; budget 100 ms at 1
 A save is about 270 KB compressed and takes about 55 ms to build; a load takes about 250 ms.
 
 ## Change log
+- 2026-12-04 — Wildlife species: `WILDLIFE.SPECIES` gains `class`, `maxHerds`, `roam`, `graze` and `regrowChance`; rabbits and wild sheep added; goats move to livestock. `MAX_ANIMALS` 220 → 300. `HERD_SPACING` 12, `GRID_CELL` 8, `STEER_ANGLES`, `DETOUR_REACH` and `MAX_DETOURS` 3 added. Save format 4.
 - 2026-12-04 — Paths: `PATHS` added (wood 2 and stone 2 per tile, work 20/30/45, stretches of 12, checks every 10 ticks). Levels 2–4 renamed dirt, wooden and stone path. The realm's road upgrades run only with `autoBuild`.
 - 2026-12-04 — Player building: `PLACEMENT.RADIUS` 30 and `PLACEMENT.DEMOLISH_REFUND` 0.5 added; the planner advises unless `autoBuild` is on; construction runs in build-queue order; player orders never expire.
 - 2026-12-04 — Farms and layout: farms allowed on ordinary grassland (`minFertility` 0.45 → 0.3; poorer soil yields about a fifth less through the fertility term). `PRODUCTION.FARM_GROUP_SIZE`, `FARM_GROUP_BONUS`, `FARM_CROWDING_PENALTY`, `FARM_CROWDING_FLOOR` added. `PLANNING.SITE_WEIGHTS.symmetry` 0.25, `SYMMETRY_RADIUS` and `FARM_GROUP_MAX` added. Rain ambience gain 0.2 → 0.1 (audio only).

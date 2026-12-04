@@ -1,6 +1,6 @@
 /**
- * Wild animals and birds, painted in code (no external assets): deer, wild
- * goats, boar and wildfowl, seen from the side and facing right (the renderer
+ * Wild animals and birds, painted in code (no external assets): deer,
+ * rabbits, boar, wild sheep, wild goats and wildfowl, seen from the side and facing right (the renderer
  * mirrors them to face left). Lit from the upper left like the rest of the
  * dimetric art. One atlas serves both views, painted at the resolution each
  * needs.
@@ -23,7 +23,12 @@ const POSES_OF: Readonly<Record<Species, readonly AnimalPose[]>> = {
   goat: ['graze', 'walk', 'run'],
   boar: ['graze', 'walk', 'run'],
   bird: ['perch', 'fly'],
+  rabbit: ['graze', 'walk', 'run'],
+  sheep: ['graze', 'walk', 'run'],
 };
+
+/** Radius of the soft contact shadow under each species (world units). */
+const SHADOW_RADIUS: Readonly<Record<Species, number>> = { deer: 10.5, goat: 8, boar: 10.5, bird: 4, rabbit: 4.5, sheep: 9 };
 
 export function animalFrameName(species: Species, pose: AnimalPose, frame: number): string {
   return `${species}-${pose}-${frame}`;
@@ -175,6 +180,50 @@ function boar(p: Pen, pose: AnimalPose, frame: number): void {
   ellipse(p, -3, by - 3.6, 4, 1.3, 'rgba(255,235,210,0.14)');
 }
 
+/** A brown hare-like rabbit: crouched to nibble, then bounding with ears laid back. */
+function rabbit(p: Pen, pose: AnimalPose, frame: number): void {
+  const hop = pose === 'run' ? (frame === 0 ? -3 : -0.5) : pose === 'walk' ? (frame === 0 ? -1.4 : 0) : 0;
+  const stretch = pose === 'run' && frame === 0 ? 1.25 : 1;
+  const by = -3.6 + hop;
+  // Hind foot and fore paw.
+  ellipse(p, -2.4, -0.7 + Math.min(0, hop * 0.3), 2.2, 0.8, '#6a5440');
+  line(p, 2.6, by + 2.2, 3.2 + (pose === 'run' && frame === 0 ? 1.6 : 0), -0.3 + Math.min(0, hop * 0.5), 0.9, '#7a6248');
+  ellipse(p, -4.2, by - 0.6, 1.3, 1.2, '#f4efe6'); // white scut
+  ellipse(p, 0, by, 4.4 * stretch, 2.9, bodyFill(p, by, 2.9, '#a88a68', '#6e5640'), '#3e3024');
+  const nibble = pose === 'graze';
+  const hx = 3.8 * stretch + (nibble ? 0.6 : 0);
+  const hy = nibble ? by + 1.4 + (frame === 1 ? 0.5 : 0) : by - 1.6;
+  ellipse(p, hx, hy, 1.9, 1.5, '#9a7c5a', '#3e3024');
+  ellipse(p, hx + 1.5, hy + 0.4, 0.45, 0.4, '#3a2a22'); // nose
+  ellipse(p, hx + 0.4, hy - 0.4, 0.4, 0.4, '#140e0a'); // eye
+  // Long ears: up when still, laid back when running.
+  const back = pose === 'run';
+  line(p, hx - 0.6, hy - 1, back ? hx - 4.4 : hx - 1.2, back ? hy - 2.4 : hy - 5.2, 1, '#8e7254');
+  line(p, hx - 0.1, hy - 1.1, back ? hx - 3.8 : hx - 0.2, back ? hy - 3 : hy - 5.4, 0.9, '#a2866a');
+  ellipse(p, -0.8, by - 1.7, 2.2, 0.8, 'rgba(255,240,215,0.25)');
+}
+
+/** A woolly sheep: a cream fleece of tufts, dark face and legs. */
+function sheep(p: Pen, pose: AnimalPose, frame: number): void {
+  const bob = pose === 'run' ? (frame === 0 ? -1 : 0.3) : 0;
+  const by = -10 + bob;
+  legs(p, 5, -5, by + 3.4, pose, frame, 1.3, '#3a322c', '#26201c', '#141010');
+  // Fleece: overlapping tufts over a base, lit from above-left.
+  ellipse(p, 0, by, 8.6, 5.4, bodyFill(p, by, 5.4, '#f2ecdc', '#bdb3a0'), '#7a7064');
+  for (const [x, y, r] of [[-5.5, -3, 2.2], [-2, -4.4, 2.4], [1.8, -4.2, 2.3], [5, -2.6, 2], [-6.6, 0.4, 2], [6.2, 0.6, 1.9]] as const) {
+    ellipse(p, x, by + y, r, r * 0.85, y < -3 ? '#f8f4ea' : '#e6decc');
+  }
+  const grazing = pose === 'graze';
+  const nod = grazing && frame === 1 ? 0.7 : 0;
+  const hx = grazing ? 9.6 : 9.4;
+  const hy = grazing ? by + 6.4 + nod : by - 2.6;
+  ellipse(p, hx, hy, 2.4, 1.7, '#2e2824', '#141010', grazing ? 0.9 : 0.3);
+  ellipse(p, hx - 1.6, hy - 1.2, 1.6, 1.2, '#efe8d8'); // woolly poll
+  line(p, hx - 1, hy - 0.6, hx - 2.6, hy + 0.6, 1, '#2e2824'); // ear
+  ellipse(p, hx + 0.6, hy - 0.4, 0.4, 0.4, '#d8c890'); // eye glint
+  ellipse(p, -8.4, by + 0.4, 1.1, 1.4, '#e6decc'); // tail
+}
+
 function bird(p: Pen, pose: AnimalPose, frame: number): void {
   if (pose === 'perch') {
     const peck = frame === 1;
@@ -201,7 +250,7 @@ function bird(p: Pen, pose: AnimalPose, frame: number): void {
   line(p, -4.2, -1, -6, -1.4, 1.2, '#4a3e30');
 }
 
-const PAINTERS: Readonly<Record<Species, (p: Pen, pose: AnimalPose, frame: number) => void>> = { deer, goat, boar, bird };
+const PAINTERS: Readonly<Record<Species, (p: Pen, pose: AnimalPose, frame: number) => void>> = { deer, goat, boar, bird, rabbit, sheep };
 
 export interface AnimalAtlas {
   readonly canvas: HTMLCanvasElement;
@@ -234,7 +283,7 @@ export function paintAnimalAtlas(res: number): AnimalAtlas {
     ctx.clip();
     // Soft contact shadow (none under a bird on the wing: the renderer draws its shadow on the ground).
     if (pose !== 'fly') {
-      const r = species === 'bird' ? 4 : species === 'goat' ? 8 : 10.5;
+      const r = SHADOW_RADIUS[species];
       ctx.beginPath();
       ctx.ellipse(pen.X(0), pen.Y(0), r * res, r * 0.32 * res, 0, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(20,16,10,0.28)';

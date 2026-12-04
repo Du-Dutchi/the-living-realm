@@ -1,8 +1,15 @@
 /**
- * Wild animals: deer, goats and boar roaming in herds, and birds flying the
- * map and perching (mostly by the water). They are game for hunters (see
- * citizens/actions.ts, the 'hunt' action) and regrow only where the realm
- * cannot see, so a hunted-out valley refills from beyond the horizon.
+ * Wild animals: deer, rabbits and boar (game), sheep and wild goats
+ * (livestock) roaming in herds, and birds flying the map and perching (mostly
+ * by the water). Game is hunted (citizens/actions.ts, the 'hunt' action);
+ * livestock is never hunted: it is for ranches (a later phase). Herds regrow
+ * only where the realm cannot see, each species at its own rate, and never
+ * crowd one another, so a hunted-out valley refills from beyond the horizon.
+ *
+ * Movement: animals wander about their herd's home and graze. One that meets
+ * water, a mountain or a building turns aside (STEER_ANGLES) and walks round
+ * it; only when every way is blocked does it stop and pick a new way. Targets
+ * and flight paths are chosen on open land, never inside a building.
  *
  * Wildlife has its own random stream (saved in its state), so animals going
  * about their day never shift the randomness the rest of the realm draws.
@@ -13,9 +20,21 @@ import type { SimServices, SimSystem, SimulationState, TickContext } from '../co
 import { TERRAIN_INFO, Terrain } from '../world/terrain';
 import type { WorldMap } from '../world/WorldMap';
 
-export type Species = 'deer' | 'goat' | 'boar' | 'bird';
-export const ALL_SPECIES: readonly Species[] = ['deer', 'goat', 'boar', 'bird'];
-export const SPECIES_NAMES: Readonly<Record<Species, string>> = { deer: 'deer', goat: 'wild goat', boar: 'boar', bird: 'wildfowl' };
+export type Species = 'deer' | 'goat' | 'boar' | 'bird' | 'rabbit' | 'sheep';
+export const ALL_SPECIES: readonly Species[] = ['deer', 'goat', 'boar', 'bird', 'rabbit', 'sheep'];
+export const SPECIES_NAMES: Readonly<Record<Species, string>> = { deer: 'deer', goat: 'wild goat', boar: 'boar', bird: 'wildfowl', rabbit: 'rabbit', sheep: 'wild sheep' };
+
+/** Game is hunted; livestock (sheep, goats) is kept for ranches. */
+export type AnimalClass = 'game' | 'livestock';
+
+export function speciesClass(species: Species): AnimalClass {
+  return WILDLIFE.SPECIES[species].class;
+}
+
+/** A count of zero for every species. */
+export function zeroBySpecies(): Record<Species, number> {
+  return Object.fromEntries(ALL_SPECIES.map((s) => [s, 0])) as Record<Species, number>;
+}
 
 /** What an animal is doing: grazing (or perched, for birds), walking, running from people, or flying. */
 export type AnimalMode = 'graze' | 'walk' | 'flee' | 'fly';
@@ -33,10 +52,12 @@ export interface Animal {
   tx: number;
   ty: number;
   mode: AnimalMode;
-  /** Ticks left in the current mode (grazing, perching, fleeing). */
+  /** Ticks left in the current mode (grazing, perching, fleeing); detours taken on a walk. */
   modeTicks: number;
   /** The citizen hunting it, if any (one hunter per animal). */
   hunterId: number | null;
+  /** A detour point round an obstacle, walked to before heading on to (tx, ty). */
+  via: { x: number; y: number } | null;
 }
 
 export interface Herd {
@@ -85,7 +106,7 @@ export function animalCanStand(state: SimulationState, x: number, y: number): bo
 function habitatOf(world: WorldMap): Habitat {
   const cached = habitatCache.get(world);
   if (cached) return cached;
-  const lists: Record<Species, number[]> = { deer: [], goat: [], boar: [], bird: [] };
+  const lists = Object.fromEntries(ALL_SPECIES.map((s) => [s, [] as number[]])) as Record<Species, number[]>;
   const shore: number[] = [];
   const { width, height } = world;
   for (let i = 0; i < world.terrain.length; i++) {
@@ -99,7 +120,7 @@ function habitatOf(world: WorldMap): Habitat {
   // Birds may perch anywhere open; they prefer the shore.
   lists.bird = lists.deer.concat(shore);
   const habitat: Habitat = {
-    bySpecies: { deer: Int32Array.from(lists.deer), goat: Int32Array.from(lists.goat), boar: Int32Array.from(lists.boar), bird: Int32Array.from(lists.bird) },
+    bySpecies: Object.fromEntries(ALL_SPECIES.map((s) => [s, Int32Array.from(lists[s])])) as Record<Species, Int32Array>,
     shore: Int32Array.from(shore),
   };
   habitatCache.set(world, habitat);
@@ -110,7 +131,8 @@ function habitatOf(world: WorldMap): Habitat {
 export function herdTarget(world: WorldMap, species: Species): number {
   const h = habitatOf(world);
   const tiles = species === 'bird' ? h.shore.length * 3 : h.bySpecies[species].length;
-  return Math.min(WILDLIFE.MAX_HERDS_PER_SPECIES, Math.floor(tiles / WILDLIFE.SPECIES[species].tilesPerHerd));
+  const spec = WILDLIFE.SPECIES[species];
+  return Math.min(spec.maxHerds, Math.floor(tiles / spec.tilesPerHerd));
 }
 
 function streamOf(w: WildlifeState): Rng {
@@ -142,6 +164,8 @@ function spawnHerd(state: SimulationState, w: WildlifeState, rng: Rng, species: 
     if (hidden && !hidden(i)) continue;
     if (distanceToHalls(state, x, y) < WILDLIFE.SPAWN_MIN_HALL_DISTANCE) continue;
     if (species !== 'bird' && !animalCanStand(state, x + 0.5, y + 0.5)) continue;
+    // No crowding: keep clear of the other herds of this kind.
+    if (w.herds.some((h) => h.species === species && Math.abs(h.hx - x) < WILDLIFE.HERD_SPACING && Math.abs(h.hy - y) < WILDLIFE.HERD_SPACING)) continue;
     const herd: Herd = { id: w.nextId++, species, hx: x + 0.5, hy: y + 0.5, movedTick: tick };
     w.herds.push(herd);
     const [min, max] = WILDLIFE.SPECIES[species].herd;
@@ -152,7 +176,7 @@ function spawnHerd(state: SimulationState, w: WildlifeState, rng: Rng, species: 
       const stand = species === 'bird' || animalCanStand(state, ax, ay);
       const px = stand ? ax : herd.hx;
       const py = stand ? ay : herd.hy;
-      w.animals.push({ id: w.nextId++, species, herd: herd.id, x: px, y: py, prevX: px, prevY: py, tx: px, ty: py, mode: 'graze', modeTicks: rng.int(0, 120), hunterId: null });
+      w.animals.push({ id: w.nextId++, species, herd: herd.id, x: px, y: py, prevX: px, prevY: py, tx: px, ty: py, mode: 'graze', modeTicks: rng.int(0, 120), hunterId: null, via: null });
     }
     return true;
   }
@@ -161,12 +185,12 @@ function spawnHerd(state: SimulationState, w: WildlifeState, rng: Rng, species: 
 
 /** No animals yet (filled in once the founding site is settled). */
 export function emptyWildlifeState(): WildlifeState {
-  return { animals: [], herds: [], nextId: 1, rng: 0, hunted: { deer: 0, goat: 0, boar: 0, bird: 0 } };
+  return { animals: [], herds: [], nextId: 1, rng: 0, hunted: zeroBySpecies() };
 }
 
 /** The wildlife of a new world: herds spread over their habitats, clear of the founding site. */
 export function createWildlifeState(state: SimulationState, seed: number): WildlifeState {
-  const w: WildlifeState = { animals: [], herds: [], nextId: 1, rng: (seed ^ 0x2f6b9a31) >>> 0, hunted: { deer: 0, goat: 0, boar: 0, bird: 0 } };
+  const w: WildlifeState = { animals: [], herds: [], nextId: 1, rng: (seed ^ 0x2f6b9a31) >>> 0, hunted: zeroBySpecies() };
   const rng = streamOf(w);
   for (const species of ALL_SPECIES) {
     const target = herdTarget(state.world, species);
@@ -181,9 +205,9 @@ export function animalById(state: SimulationState, id: number | undefined): Anim
   return state.wildlife.animals.find((a) => a.id === id);
 }
 
-/** Can this animal be hunted right now? (Not while a bird is on the wing.) */
+/** Can this animal be hunted right now? Only game, and not a bird on the wing. */
 export function huntable(a: Animal): boolean {
-  return !(a.species === 'bird' && a.mode === 'fly');
+  return speciesClass(a.species) === 'game' && !(a.species === 'bird' && a.mode === 'fly');
 }
 
 /** A hunter's quarry bolts (a near miss, or the hunter came too close). */
@@ -192,13 +216,26 @@ export function startle(state: SimulationState, a: Animal, fromX: number, fromY:
   const dy = a.y - fromY;
   const d = Math.hypot(dx, dy) || 1;
   const run = a.species === 'bird' ? WILDLIFE.BIRD_LEG_TILES : 6;
-  const angle = Math.atan2(dy / d, dx / d) + rng.range(-0.6, 0.6);
+  const away = Math.atan2(dy / d, dx / d) + rng.range(-0.6, 0.6);
   const clampX = (v: number): number => Math.max(0.5, Math.min(state.world.width - 0.5, v));
   const clampY = (v: number): number => Math.max(0.5, Math.min(state.world.height - 0.5, v));
+  // Run away, bending off the straight line if it ends in water or a building.
+  let angle = away;
+  if (a.species !== 'bird') {
+    for (const turn of [0, ...WILDLIFE.STEER_ANGLES]) {
+      const x = clampX(a.x + Math.cos(away + turn) * run);
+      const y = clampY(a.y + Math.sin(away + turn) * run);
+      if (animalCanStand(state, x, y)) {
+        angle = away + turn;
+        break;
+      }
+    }
+  }
   a.tx = clampX(a.x + Math.cos(angle) * run);
   a.ty = clampY(a.y + Math.sin(angle) * run);
   a.mode = a.species === 'bird' ? 'fly' : 'flee';
   a.modeTicks = WILDLIFE.FLEE_TICKS;
+  a.via = null;
 }
 
 /** A hunter takes the animal: it leaves the map and is counted. */
@@ -207,8 +244,37 @@ export function killAnimal(state: SimulationState, id: number): Animal | undefin
   const k = w.animals.findIndex((a) => a.id === id);
   if (k < 0) return undefined;
   const [a] = w.animals.splice(k, 1);
-  if (a) w.hunted[a.species]++;
+  if (a) w.hunted[a.species] = (w.hunted[a.species] ?? 0) + 1;
   return a;
+}
+
+/** Is the straight way from (x0, y0) to (x1, y1) open land all along? */
+function clearLine(state: SimulationState, x0: number, y0: number, x1: number, y1: number): boolean {
+  const d = Math.hypot(x1 - x0, y1 - y0);
+  const n = Math.max(1, Math.ceil(d / 0.2));
+  for (let k = 1; k <= n; k++) {
+    if (!animalCanStand(state, x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n)) return false;
+  }
+  return true;
+}
+
+/**
+ * A point to walk to round whatever blocks the way: off to one side, with
+ * the way there open. Points from which the destination is in plain view
+ * are preferred, so a building is skirted in one or two legs. Null if hemmed in.
+ */
+function detour(state: SimulationState, a: Animal, heading: number): { x: number; y: number } | null {
+  let fallback: { x: number; y: number } | null = null;
+  for (const reach of WILDLIFE.DETOUR_REACH) {
+    for (const turn of WILDLIFE.STEER_ANGLES) {
+      const x = a.x + Math.cos(heading + turn) * reach;
+      const y = a.y + Math.sin(heading + turn) * reach;
+      if (!clearLine(state, a.x, a.y, x, y)) continue;
+      if (clearLine(state, x, y, a.tx, a.ty)) return { x, y };
+      fallback ??= { x, y };
+    }
+  }
+  return fallback;
 }
 
 /** Picks the next perch for a bird: usually by the water, near the flock's home. */
@@ -258,6 +324,16 @@ export class WildlifeSystem implements SimSystem {
     people.forEach((c, k) => {
       if ((quarry[k] as number) >= 0) huntingNow.set(c.id, quarry[k] as number);
     });
+    // People bucketed by GRID_CELL tiles, so an animal only looks at those nearby.
+    const cell = WILDLIFE.GRID_CELL;
+    const cols = Math.ceil(state.world.width / cell);
+    const grid = new Map<number, number[]>();
+    for (let k = 0; k < people.length; k++) {
+      const key = Math.floor((py[k] as number) / cell) * cols + Math.floor((px[k] as number) / cell);
+      const list = grid.get(key);
+      if (list) list.push(k);
+      else grid.set(key, [k]);
+    }
 
     for (const a of w.animals) {
       a.prevX = a.x;
@@ -268,15 +344,27 @@ export class WildlifeSystem implements SimSystem {
 
       // Watch for people (staggered).
       if ((tick + a.id) % WILDLIFE.WATCH_INTERVAL_TICKS === 0 && a.mode !== 'flee' && !(a.species === 'bird' && a.mode === 'fly')) {
-        for (let k = 0; k < people.length; k++) {
-          // Its own hunter creeps up unnoticed; other hunters, stalking low, only up close.
-          const q = quarry[k] as number;
-          const radius = q === a.id ? 0 : q >= 0 ? 2 : spec.fleeRadius;
-          const dx = (px[k] as number) - a.x;
-          const dy = (py[k] as number) - a.y;
-          if (radius > 0 && Math.abs(dx) < radius && Math.abs(dy) < radius && dx * dx + dy * dy < radius * radius) {
-            startle(state, a, a.x + dx, a.y + dy, rng);
-            break;
+        // Flee radii are under one cell, so the animal's cell and its neighbours hold everyone in reach.
+        const cx = Math.floor(a.x / cell);
+        const cy = Math.floor(a.y / cell);
+        let startled = false;
+        for (let gy = cy - 1; gy <= cy + 1 && !startled; gy++) {
+          for (let gx = cx - 1; gx <= cx + 1 && !startled; gx++) {
+            if (gx < 0 || gx >= cols) continue;
+            const near = grid.get(gy * cols + gx);
+            if (!near) continue;
+            for (const k of near) {
+              // Its own hunter creeps up unnoticed; other hunters, stalking low, only up close.
+              const q = quarry[k] as number;
+              const radius = q === a.id ? 0 : q >= 0 ? 2 : spec.fleeRadius;
+              const dx = (px[k] as number) - a.x;
+              const dy = (py[k] as number) - a.y;
+              if (radius > 0 && Math.abs(dx) < radius && Math.abs(dy) < radius && dx * dx + dy * dy < radius * radius) {
+                startle(state, a, a.x + dx, a.y + dy, rng);
+                startled = true;
+                break;
+              }
+            }
           }
         }
       }
@@ -293,8 +381,16 @@ export class WildlifeSystem implements SimSystem {
           }
           const hx = herd?.hx ?? a.x;
           const hy = herd?.hy ?? a.y;
-          a.tx = hx + rng.range(-WILDLIFE.ROAM_RADIUS, WILDLIFE.ROAM_RADIUS);
-          a.ty = hy + rng.range(-WILDLIFE.ROAM_RADIUS, WILDLIFE.ROAM_RADIUS);
+          // Somewhere open about the herd's home (a few tries; never inside a building or in water).
+          let tx = hx;
+          let ty = hy;
+          for (let attempt = 0; attempt < 4; attempt++) {
+            tx = hx + rng.range(-spec.roam, spec.roam);
+            ty = hy + rng.range(-spec.roam, spec.roam);
+            if (animalCanStand(state, tx, ty)) break;
+          }
+          a.tx = tx;
+          a.ty = ty;
           a.mode = 'walk';
           break;
         }
@@ -302,26 +398,51 @@ export class WildlifeSystem implements SimSystem {
         case 'flee':
         case 'fly': {
           if (a.mode === 'flee' || a.mode === 'fly') a.modeTicks--;
-          const dx = a.tx - a.x;
-          const dy = a.ty - a.y;
+          // Heading for a detour point first, if it has one.
+          const gx = a.via?.x ?? a.tx;
+          const gy = a.via?.y ?? a.ty;
+          const dx = gx - a.x;
+          const dy = gy - a.y;
           const d = Math.hypot(dx, dy);
           const step = speed * dtSeconds;
           const flying = a.species === 'bird';
-          const arrived = d <= step;
-          const nx = arrived ? a.tx : a.x + (dx / d) * step;
-          const ny = arrived ? a.ty : a.y + (dy / d) * step;
+          const reached = d <= step;
+          let nx = reached ? gx : a.x + (dx / d) * step;
+          let ny = reached ? gy : a.y + (dy / d) * step;
           if (!flying && !animalCanStand(state, nx, ny) && animalCanStand(state, a.x, a.y)) {
-            // Blocked (water, a building): stop and graze; the next walk picks a new way.
+            // Blocked (water, a building): pick a detour point round it.
             // (One caught where a building has since gone up may walk out.)
-            a.mode = 'graze';
-            a.modeTicks = between(rng, [10, 40]);
-            break;
+            // A way that needs detour after detour (across a river, say) is given up.
+            const tooMany = a.mode === 'walk' && ++a.modeTicks > WILDLIFE.MAX_DETOURS;
+            const via = tooMany ? null : detour(state, a, Math.atan2(dy, dx));
+            const vx = via ? via.x - a.x : 0;
+            const vy = via ? via.y - a.y : 0;
+            const vd = Math.hypot(vx, vy) || 1;
+            const sx = a.x + (vx / vd) * Math.min(step, vd);
+            const sy = a.y + (vy / vd) * Math.min(step, vd);
+            if (!via || !animalCanStand(state, sx, sy)) {
+              // Hemmed in: stop and graze; the next walk picks a new way.
+              a.via = null;
+              a.mode = 'graze';
+              a.modeTicks = between(rng, [10, 40]);
+              break;
+            }
+            a.via = via;
+            nx = sx;
+            ny = sy;
           }
           a.x = nx;
           a.y = ny;
+          if (reached && a.via) {
+            // Round the obstacle: on to the real destination.
+            a.via = null;
+            break;
+          }
+          const arrived = reached;
           if (arrived || (a.mode === 'flee' && a.modeTicks <= 0)) {
+            a.via = null;
             a.mode = 'graze';
-            a.modeTicks = flying ? between(rng, WILDLIFE.PERCH_TICKS) : between(rng, WILDLIFE.GRAZE_TICKS);
+            a.modeTicks = flying ? between(rng, WILDLIFE.PERCH_TICKS) : between(rng, spec.graze);
           }
           break;
         }
@@ -332,8 +453,9 @@ export class WildlifeSystem implements SimSystem {
     for (const h of w.herds) {
       if (tick - h.movedTick < WILDLIFE.HOME_DRIFT_TICKS) continue;
       h.movedTick = tick;
-      const nx = h.hx + rng.range(-WILDLIFE.ROAM_RADIUS, WILDLIFE.ROAM_RADIUS);
-      const ny = h.hy + rng.range(-WILDLIFE.ROAM_RADIUS, WILDLIFE.ROAM_RADIUS);
+      const roam = WILDLIFE.SPECIES[h.species].roam;
+      const nx = h.hx + rng.range(-roam, roam);
+      const ny = h.hy + rng.range(-roam, roam);
       if (h.species === 'bird' || animalCanStand(state, nx, ny)) {
         h.hx = nx;
         h.hy = ny;
@@ -353,6 +475,9 @@ function regrow(state: SimulationState, w: WildlifeState, rng: Rng, tick: number
   for (const species of ALL_SPECIES) {
     const have = w.herds.filter((h) => h.species === species).length;
     const target = herdTarget(state.world, species);
+    if (have >= target) continue;
+    // Each species returns at its own rate: rabbits quickly, livestock slowly.
+    if (rng.next() >= WILDLIFE.SPECIES[species].regrowChance) continue;
     for (let k = have; k < target && added < WILDLIFE.REGROW_HERDS_PER_CHECK; k++) {
       if (w.animals.length >= WILDLIFE.MAX_ANIMALS) return;
       if (spawnHerd(state, w, rng, species, tick, (i) => !services.visibility.isVisible(i))) added++;

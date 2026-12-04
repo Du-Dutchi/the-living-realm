@@ -605,7 +605,7 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
       const drop = dropOffPoint(state, c.settlementId, spot, 'food') ?? storage;
       const skillLevel = c.skills.foraging;
       const tripTiles = octile(here, spot) + octile(spot, drop);
-      const meat = WILDLIFE.SPECIES[quarry.species].meat;
+      const meat = WILDLIFE.SPECIES[quarry.species].food;
       const scored = scoreWork({
         policy,
         demand: demandFactor(state, 'food', c.settlementId, tick),

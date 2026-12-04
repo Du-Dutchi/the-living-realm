@@ -20,7 +20,7 @@ interface AnimalSprite {
 }
 
 /**
- * The deer, goats, boar and wildfowl of the map (presentation only: the
+ * The deer, rabbits, boar, sheep, goats and wildfowl of the map (presentation only: the
  * engine's wildlife system moves them). Like citizens, an animal is drawn
  * only on a tile in sight: the fog hides what moves in it.
  */
