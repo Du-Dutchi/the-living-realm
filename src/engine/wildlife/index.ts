@@ -2,7 +2,8 @@
  * Wild animals: deer, rabbits and boar (game), sheep and wild goats
  * (livestock) roaming in herds, and birds flying the map and perching (mostly
  * by the water). Game is hunted (citizens/actions.ts, the 'hunt' action);
- * livestock is never hunted: it is for ranches (a later phase). Herds regrow
+ * livestock is never hunted: citizens collect it and lead it to a ranch
+ * (the 'collect' action), where it is penned until slaughtered. Herds regrow
  * only where the realm cannot see, each species at its own rate, and never
  * crowd one another, so a hunted-out valley refills from beyond the horizon.
  *
@@ -14,6 +15,7 @@
  * Wildlife has its own random stream (saved in its state), so animals going
  * about their day never shift the randomness the rest of the realm draws.
  */
+import { BUILDING_DEFS, isOperational, type Building } from '../buildings';
 import { WILDLIFE } from '../config/balance';
 import { createRng, type Rng } from '../core/rng';
 import type { SimServices, SimSystem, SimulationState, TickContext } from '../core/types';
@@ -36,13 +38,18 @@ export function zeroBySpecies(): Record<Species, number> {
   return Object.fromEntries(ALL_SPECIES.map((s) => [s, 0])) as Record<Species, number>;
 }
 
-/** What an animal is doing: grazing (or perched, for birds), walking, running from people, or flying. */
-export type AnimalMode = 'graze' | 'walk' | 'flee' | 'fly';
+/**
+ * What an animal is doing: grazing (or perched, for birds), walking, running
+ * from people, or flying; livestock may also be led by its handler or penned
+ * at a ranch.
+ */
+export type AnimalMode = 'graze' | 'walk' | 'flee' | 'fly' | 'led' | 'penned';
 
 export interface Animal {
   readonly id: number;
   readonly species: Species;
-  readonly herd: number;
+  /** Its herd (−1 while led or penned). */
+  herd: number;
   /** Continuous tile-space position, and last tick's (for smooth drawing). */
   x: number;
   y: number;
@@ -58,6 +65,10 @@ export interface Animal {
   hunterId: number | null;
   /** A detour point round an obstacle, walked to before heading on to (tx, ty). */
   via: { x: number; y: number } | null;
+  /** Livestock: the citizen collecting or leading it. */
+  handlerId: number | null;
+  /** Livestock: the ranch it is bound for (a reserved place) or penned in. */
+  penId: number | null;
 }
 
 export interface Herd {
@@ -78,6 +89,8 @@ export interface WildlifeState {
   rng: number;
   /** Animals taken by hunters, by species. */
   hunted: Record<Species, number>;
+  /** Livestock slaughtered at ranches, by species. */
+  slaughtered: Record<Species, number>;
 }
 
 /** Tiles where each species can live (and birds can perch by the water), computed from the map; not saved. */
@@ -191,7 +204,7 @@ function spawnHerd(state: SimulationState, w: WildlifeState, rng: Rng, species: 
       const stand = species === 'bird' || animalCanStand(state, ax, ay);
       const px = stand ? ax : herd.hx;
       const py = stand ? ay : herd.hy;
-      w.animals.push({ id: w.nextId++, species, herd: herd.id, x: px, y: py, prevX: px, prevY: py, tx: px, ty: py, mode: 'graze', modeTicks: rng.int(0, 120), hunterId: null, via: null });
+      w.animals.push({ id: w.nextId++, species, herd: herd.id, x: px, y: py, prevX: px, prevY: py, tx: px, ty: py, mode: 'graze', modeTicks: rng.int(0, 120), hunterId: null, via: null, handlerId: null, penId: null });
     }
     return true;
   }
@@ -200,12 +213,12 @@ function spawnHerd(state: SimulationState, w: WildlifeState, rng: Rng, species: 
 
 /** No animals yet (filled in once the founding site is settled). */
 export function emptyWildlifeState(): WildlifeState {
-  return { animals: [], herds: [], nextId: 1, rng: 0, hunted: zeroBySpecies() };
+  return { animals: [], herds: [], nextId: 1, rng: 0, hunted: zeroBySpecies(), slaughtered: zeroBySpecies() };
 }
 
 /** The wildlife of a new world: herds spread over their habitats, clear of the founding site. */
 export function createWildlifeState(state: SimulationState, seed: number): WildlifeState {
-  const w: WildlifeState = { animals: [], herds: [], nextId: 1, rng: (seed ^ 0x2f6b9a31) >>> 0, hunted: zeroBySpecies() };
+  const w: WildlifeState = { animals: [], herds: [], nextId: 1, rng: (seed ^ 0x2f6b9a31) >>> 0, hunted: zeroBySpecies(), slaughtered: zeroBySpecies() };
   const rng = streamOf(w);
   for (const species of ALL_SPECIES) {
     const target = herdTarget(state.world, species);
@@ -254,6 +267,135 @@ export function startle(state: SimulationState, a: Animal, fromX: number, fromY:
 }
 
 /** A hunter takes the animal: it leaves the map and is counted. */
+// ── Ranches ──────────────────────────────────────────────────────────────
+
+/** Head of livestock a ranch holds. */
+export function ranchCapacity(b: Pick<Building, 'type'>): number {
+  const production = BUILDING_DEFS[b.type].production;
+  return production?.kind === 'ranch' ? production.capacity : 0;
+}
+
+export interface RanchUse {
+  /** In the pen. */
+  readonly penned: number;
+  /** Claimed for this ranch: being collected or led here. */
+  readonly coming: number;
+  readonly bySpecies: Record<Species, number>;
+}
+
+/** Who is in a ranch, and who is on the way. Penned plus coming never exceeds its capacity. */
+export function ranchUse(state: SimulationState, ranchId: number): RanchUse {
+  let penned = 0;
+  let coming = 0;
+  const bySpecies = zeroBySpecies();
+  for (const a of state.wildlife.animals) {
+    if (a.penId !== ranchId) continue;
+    if (a.mode === 'penned') {
+      penned++;
+      bySpecies[a.species]++;
+    } else coming++;
+  }
+  return { penned, coming, bySpecies };
+}
+
+/** The nearest working ranch of a settlement with a free place, if any. */
+export function ranchWithRoom(state: SimulationState, settlementId: number, from: { x: number; y: number }): Building | null {
+  let best: Building | null = null;
+  let bestD = Infinity;
+  for (const b of state.buildings) {
+    if (b.settlementId !== settlementId || BUILDING_DEFS[b.type].production?.kind !== 'ranch' || !b.access || !isOperational(b)) continue;
+    const use = ranchUse(state, b.id);
+    if (use.penned + use.coming >= ranchCapacity(b)) continue;
+    const d = Math.hypot(b.access.x - from.x, b.access.y - from.y);
+    if (d < bestD) {
+      bestD = d;
+      best = b;
+    }
+  }
+  return best;
+}
+
+/** Wild livestock a citizen may collect: not claimed, not led, not penned. */
+export function collectable(a: Animal): boolean {
+  return speciesClass(a.species) === 'livestock' && a.handlerId === null && a.penId === null && (a.mode === 'graze' || a.mode === 'walk' || a.mode === 'flee');
+}
+
+/** Shuts an animal in its pen, somewhere inside the fence. */
+export function penAnimal(a: Animal, ranch: Building, r: () => number): void {
+  const x = ranch.x + 0.6 + r() * (ranch.width - 1.2);
+  const y = ranch.y + 0.6 + r() * (ranch.height - 1.2);
+  a.x = a.tx = x;
+  a.y = a.ty = y;
+  a.mode = 'penned';
+  a.modeTicks = 20;
+  a.handlerId = null;
+  a.penId = ranch.id;
+  a.herd = -1;
+  a.via = null;
+}
+
+/**
+ * Lets livestock go wild again where it stands (a handler interrupted, a ranch
+ * gone): it steps onto open ground, and rejoins the nearest herd of its kind
+ * within 20 tiles or starts a herd of its own.
+ */
+export function releaseToWild(state: SimulationState, a: Animal, tick: number): void {
+  const w = state.wildlife;
+  if (!animalCanStand(state, a.x, a.y)) {
+    let found = false;
+    for (let r = 1; r <= 5 && !found; r++) {
+      for (let dy = -r; dy <= r && !found; dy++) {
+        for (let dx = -r; dx <= r && !found; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const x = Math.floor(a.x) + dx + 0.5;
+          const y = Math.floor(a.y) + dy + 0.5;
+          if (animalCanStand(state, x, y)) {
+            a.x = x;
+            a.y = y;
+            found = true;
+          }
+        }
+      }
+    }
+  }
+  a.prevX = a.x;
+  a.prevY = a.y;
+  a.tx = a.x;
+  a.ty = a.y;
+  a.mode = 'graze';
+  a.modeTicks = 30;
+  a.via = null;
+  a.handlerId = null;
+  a.penId = null;
+  if (w.herds.some((h) => h.id === a.herd)) return;
+  let herd: Herd | null = null;
+  let bestD = 20;
+  for (const h of w.herds) {
+    if (h.species !== a.species) continue;
+    const d = Math.hypot(h.hx - a.x, h.hy - a.y);
+    if (d < bestD) {
+      bestD = d;
+      herd = h;
+    }
+  }
+  if (!herd) {
+    herd = { id: w.nextId++, species: a.species, hx: a.x, hy: a.y, movedTick: tick };
+    w.herds.push(herd);
+  }
+  a.herd = herd.id;
+}
+
+/** Slaughters one penned animal at a ranch (the longest penned first). Returns the food it gives (0 if the pen is empty). */
+export function slaughterOne(state: SimulationState, ranchId: number): number {
+  const w = state.wildlife;
+  const k = w.animals.findIndex((a) => a.penId === ranchId && a.mode === 'penned');
+  if (k < 0) return 0;
+  const [a] = w.animals.splice(k, 1);
+  if (!a) return 0;
+  w.slaughtered[a.species] = (w.slaughtered[a.species] ?? 0) + 1;
+  return WILDLIFE.SPECIES[a.species].food;
+}
+
 /** Animals left in each herd, counted at most once a tick (the same at the same point of a tick, loaded or not). */
 const herdCounts = new WeakMap<WildlifeState, { tick: number; size: Map<number, number> }>();
 
@@ -345,6 +487,28 @@ function nextPerch(state: SimulationState, a: Animal, herd: Herd | undefined, rn
   a.mode = 'fly';
 }
 
+/** A penned animal grazes about inside its fence; if the ranch is gone, it goes wild. */
+function stepPenned(state: SimulationState, a: Animal, rng: Rng, dtSeconds: number, tick: number): void {
+  const ranch = state.buildings.find((b) => b.id === a.penId);
+  if (!ranch || BUILDING_DEFS[ranch.type].production?.kind !== 'ranch') {
+    releaseToWild(state, a, tick);
+    return;
+  }
+  const dx = a.tx - a.x;
+  const dy = a.ty - a.y;
+  const d = Math.hypot(dx, dy);
+  if (d > 0.01) {
+    const step = Math.min(d, WILDLIFE.SPECIES[a.species].walk * 0.6 * dtSeconds);
+    a.x += (dx / d) * step;
+    a.y += (dy / d) * step;
+    return;
+  }
+  if (--a.modeTicks > 0) return;
+  a.tx = ranch.x + 0.6 + rng.next() * (ranch.width - 1.2);
+  a.ty = ranch.y + 0.6 + rng.next() * (ranch.height - 1.2);
+  a.modeTicks = between(rng, WILDLIFE.SPECIES[a.species].graze);
+}
+
 function between(rng: Rng, range: readonly [number, number]): number {
   return rng.int(range[0], range[1] + 1);
 }
@@ -366,6 +530,10 @@ export class WildlifeSystem implements SimSystem {
     people.forEach((c, k) => {
       if ((quarry[k] as number) >= 0) huntingNow.set(c.id, quarry[k] as number);
     });
+    // Livestock each citizen is collecting or leading (never startled by its own handler).
+    const collectingNow = new Map<number, number>();
+    for (const c of state.citizens) if (c.action.kind === 'collect' && c.action.phase !== 'done' && c.action.collect) collectingNow.set(c.id, c.action.collect.animalId);
+    const handling = people.map((c) => collectingNow.get(c.id) ?? -1);
     // People bucketed by GRID_CELL tiles, so an animal only looks at those nearby.
     const cell = WILDLIFE.GRID_CELL;
     const cols = Math.ceil(state.world.width / cell);
@@ -378,8 +546,20 @@ export class WildlifeSystem implements SimSystem {
     }
 
     for (const a of w.animals) {
+      // A handler who gave up (or is gone) lets the animal go; its place at the ranch is freed.
+      if (a.mode === 'led' && (a.handlerId === null || collectingNow.get(a.handlerId) !== a.id)) releaseToWild(state, a, tick);
+      else if (a.handlerId !== null && collectingNow.get(a.handlerId) !== a.id) {
+        a.handlerId = null;
+        if (a.mode !== 'penned') a.penId = null;
+      }
+      // Led: its handler moves it (citizens/actions.ts).
+      if (a.mode === 'led') continue;
       a.prevX = a.x;
       a.prevY = a.y;
+      if (a.mode === 'penned') {
+        stepPenned(state, a, rng, dtSeconds, tick);
+        continue;
+      }
       // A hunter who gave up (or is gone) no longer holds the animal.
       if (a.hunterId !== null && huntingNow.get(a.hunterId) !== a.id) a.hunterId = null;
       const spec = WILDLIFE.SPECIES[a.species];
@@ -398,7 +578,8 @@ export class WildlifeSystem implements SimSystem {
             for (const k of near) {
               // Its own hunter creeps up unnoticed; other hunters, stalking low, only up close.
               const q = quarry[k] as number;
-              const radius = q === a.id ? 0 : q >= 0 ? 2 : spec.fleeRadius;
+              const h = handling[k] as number;
+              const radius = q === a.id || h === a.id ? 0 : q >= 0 || h >= 0 ? 2 : spec.fleeRadius;
               const dx = (px[k] as number) - a.x;
               const dy = (py[k] as number) - a.y;
               if (radius > 0 && Math.abs(dx) < radius && Math.abs(dy) < radius && dx * dx + dy * dy < radius * radius) {

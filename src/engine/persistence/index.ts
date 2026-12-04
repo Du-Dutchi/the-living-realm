@@ -17,7 +17,7 @@ export { CodecError, checksum, decode, encode, base64ToBytes, bytesToBase64 } fr
 
 export const SAVE_FORMAT = 'living-realm-save';
 /** Bump when the saved shape changes, and add a migration from the previous version. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 /** Shown in save lists without loading the whole state. */
 export interface SaveSummary {
@@ -67,11 +67,15 @@ export class SaveError extends Error {
  * An older world has none of the new species at first: their herds arrive
  * from beyond the realm's sight at their regrowth rate. The hunting tally
  * gains zero counts for them (Simulation.importState).
+ *
+ * 4 → 5: ranches. Animals gain a handler and a pen (none, for an older
+ * world), and citizens a tally of game taken (Simulation.importState).
  */
 export const MIGRATIONS: Readonly<Record<number, (save: Record<string, unknown>) => Record<string, unknown>>> = {
   1: (save) => ({ ...save, version: 2 }),
   2: (save) => ({ ...save, version: 3 }),
   3: (save) => ({ ...save, version: 4 }),
+  4: (save) => ({ ...save, version: 5 }),
 };
 
 /** Keys of the state that are rebuilt rather than saved. */

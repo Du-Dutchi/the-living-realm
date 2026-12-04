@@ -4,6 +4,19 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Ranches and livestock
+- **Ranch** (Food): a 4×4 fenced paddock with a shed, hay rack and trough, for 25 wood. It holds 6 sheep or goats. Grassland, fertile soil or hills. Available from the Settlement Age.
+- **Citizens bring livestock in:** with a ranch that has room, citizens fetch wild sheep and goats from explored ground within 20 tiles and lead them home on foot. Each animal has one handler, and its place in the pen is kept for it, so a ranch never overfills.
+- **A living larder:** when food in store falls below 4 days (adjusted by the Food production slider), a citizen slaughters one animal and carries its meat to store (sheep 8, goat 6). Two head are kept back unless food is critical.
+- **Let go safely:** an animal whose handler is interrupted, dies or can't reach it in time is released where it stands and rejoins a herd nearby. A ranch pulled down sets its flock free.
+- **Council:** suggests a ranch once 8 people live in a settlement with 3 or more wild livestock nearby.
+- **Building inspector:** "Livestock 4 / 6 (2 sheep, 2 goats)", how many are being brought in, and when the next slaughter comes.
+- **Art:** the ranch in both views, penned animals visible inside the fence, and herding (crook) and butchering (cleaver) activity bubbles.
+- **Saves:** format 5. Older saves load with empty pens.
+- **Fix: frozen with no fuel.** When homes go unheated, gathering firewood now comes first, and freezing citizens no longer wait by a cold hearth that cannot warm them. Before, a winter with no firewood could leave everyone sitting at home until the realm starved.
+- In 60-day runs the realm builds a ranch on days 20–31 and pens 4–6 head; two of three seeds slaughtered when food ran short.
+
+
 ### Hunting refinements
 - **Hunters know the land:** they go after game anywhere on explored ground within 20 tiles, not only animals someone happens to be looking at.
 - **Game near home:** half of all new land herds appear 11–35 tiles from a hall, still out of sight, so a young realm has game within reach.

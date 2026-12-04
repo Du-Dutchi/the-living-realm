@@ -8,6 +8,8 @@ export const Activity = {
   Exploring: 'exploring',
   GatheringFood: 'gathering_food',
   Hunting: 'hunting',
+  Herding: 'herding',
+  Butchering: 'butchering',
   ChoppingWood: 'chopping_wood',
   GatheringStone: 'gathering_stone',
   Carrying: 'carrying',
@@ -34,6 +36,8 @@ export const ACTIVITY_LABELS: Readonly<Record<Activity, string>> = {
   exploring: 'Exploring',
   gathering_food: 'Gathering wild food',
   hunting: 'Hunting',
+  herding: 'Herding livestock to the ranch',
+  butchering: 'Butchering at the ranch',
   chopping_wood: 'Chopping trees',
   gathering_stone: 'Gathering stone',
   carrying: 'Transporting goods',
@@ -166,6 +170,7 @@ export type ActionKind =
   | 'trade'
   | 'roadwork'
   | 'hunt'
+  | 'collect'
   | 'idle';
 
 /**
@@ -208,6 +213,8 @@ export interface CurrentAction {
   readonly label: string;
   /** A hunt's quarry and how many throws have missed. */
   hunt?: { readonly animalId: number; attempts: number };
+  /** Livestock being collected, and the ranch it goes to. */
+  collect?: { readonly animalId: number; readonly ranchId: number };
 }
 
 export interface PathState {
@@ -250,6 +257,8 @@ export interface CitizenStats {
   game: number;
   gameSeason: number;
   gameThisSeason: number;
+  /** Livestock brought to a ranch. */
+  herded: number;
 }
 
 export type Sex = 'female' | 'male';

@@ -213,7 +213,7 @@ export const TECHNOLOGIES: readonly TechDef[] = [
   { id: 'stone_tools', name: 'Polished stone tools', age: 'settlement', category: 'industry', cost: 35, requires: [], benefit: 'Sharper axes and picks: +10 % timber, stone and firewood per trip.', effects: { gatherYield: 0.1 } },
   { id: 'pottery', name: 'Pottery', age: 'settlement', category: 'civic', cost: 35, requires: [], benefit: 'Sealed jars keep food: 25 % less spoils in store.', effects: { spoilage: -0.25 } },
   { id: 'oral_tradition', name: 'Oral tradition', age: 'settlement', category: 'learning', cost: 30, requires: [], benefit: 'Elders teach what they know: +20 % knowledge.', effects: { knowledge: 0.2 } },
-  { id: 'hunting', name: 'Hunting', age: 'settlement', category: 'agriculture', cost: 40, requires: [], benefit: 'Hunting parties bring in meat and hides.', planned: 'There is no wildlife in the world yet.' },
+  { id: 'hunting', name: 'Hunting', age: 'settlement', category: 'agriculture', cost: 40, requires: [], benefit: 'Hunting parties bring in meat and hides.', planned: 'Citizens hunt from the start without this technology; hides and better weapons are not in the game yet.' },
 
   // ── Age II — Agricultural ───────────────────────────────────────────────
   { id: 'crop_rotation', name: 'Crop rotation', age: 'agricultural', category: 'agriculture', cost: 80, requires: ['field_clearing'], benefit: 'Fields rest in turn and recover: +20 % farm yields.', effects: { farmYield: 0.2 } },
@@ -223,7 +223,7 @@ export const TECHNOLOGIES: readonly TechDef[] = [
   { id: 'specialisation', name: 'Specialised workers', age: 'agricultural', category: 'civic', cost: 80, requires: ['improved_tools'], benefit: 'People settle into trades and master them: skills improve 50 % faster.', effects: { skillGain: 0.5 } },
   { id: 'writing', name: 'Writing', age: 'agricultural', category: 'learning', cost: 60, requires: ['oral_tradition'], benefit: 'Scribes keep records: the planner can build a scriptorium for two more scholars.', buildings: ['scriptorium'] },
   { id: 'bridge_building', name: 'Bridge building', age: 'agricultural', category: 'engineering', cost: 70, requires: ['stone_tools'], benefit: 'Timber bridges over busy fords: dry crossings, faster journeys and no floods closing the way.', features: ['bridges'] },
-  { id: 'livestock', name: 'Livestock', age: 'agricultural', category: 'agriculture', cost: 80, requires: ['field_clearing'], benefit: 'Herds for meat, milk, wool and manure.', planned: 'Animals and pastures are not in the game yet.' },
+  { id: 'livestock', name: 'Livestock', age: 'agricultural', category: 'agriculture', cost: 80, requires: ['field_clearing'], benefit: 'Herds for meat, milk, wool and manure.', planned: 'Ranches need no technology (citizens pen wild sheep and goats from the start); milk, wool, manure and breeding are not in the game yet.' },
   { id: 'milling', name: 'Mills', age: 'agricultural', category: 'agriculture', cost: 90, requires: ['crop_rotation'], benefit: 'Water and wind mills grind grain into flour for bread.', planned: 'Production chains (grain, flour, bread) are not in the game yet.' },
 
   // ── Age III — Commercial ────────────────────────────────────────────────

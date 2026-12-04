@@ -88,7 +88,7 @@ describe('wildlife', () => {
     const w = sim.state.wildlife;
     // A deer strays close to the settlement.
     const spot = [[3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, -2]].map(([dx, dy]) => ({ x: Math.floor(hunter.x) + dx! + 0.5, y: Math.floor(hunter.y) + dy! + 0.5 })).find((p) => animalCanStand(sim.state, p.x, p.y))!;
-    const goat: Animal = { id: w.nextId++, species: 'deer', herd: -1, x: spot.x, y: spot.y, prevX: spot.x, prevY: spot.y, tx: spot.x, ty: spot.y, mode: 'graze', modeTicks: 400, hunterId: null, via: null };
+    const goat: Animal = { id: w.nextId++, species: 'deer', herd: -1, x: spot.x, y: spot.y, prevX: spot.x, prevY: spot.y, tx: spot.x, ty: spot.y, mode: 'graze', modeTicks: 400, hunterId: null, via: null, handlerId: null, penId: null };
     w.animals.push(goat);
     const ctx = { tick: sim.clock.tick, dtSeconds: 0.1, state: sim.state, rng: { next: () => 0.5, int: (a: number) => a, range: (a: number) => a, pick: <T>(x: readonly T[]) => x[0] as T, getState: () => 0, setState: () => {} }, services: sim.services, emit: () => {} };
     const before = hunter.stats.gathered.food;
@@ -172,7 +172,7 @@ describe('wildlife', () => {
       .filter((p) => animalCanStand(sim.state, p.x, p.y) && sim.state.explored[Math.floor(p.y) * sim.state.world.width + Math.floor(p.x)] === 1);
     expect(spots.length).toBeGreaterThanOrEqual(4);
     const herdOf = (n: number): void => {
-      w.animals = spots.slice(0, n).map((p) => ({ id: w.nextId++, species: 'deer' as const, herd: 9999, x: p.x, y: p.y, prevX: p.x, prevY: p.y, tx: p.x, ty: p.y, mode: 'graze' as const, modeTicks: 400, hunterId: null, via: null }));
+      w.animals = spots.slice(0, n).map((p) => ({ id: w.nextId++, species: 'deer' as const, herd: 9999, x: p.x, y: p.y, prevX: p.x, prevY: p.y, tx: p.x, ty: p.y, mode: 'graze' as const, modeTicks: 400, hunterId: null, via: null, handlerId: null, penId: null }));
     };
     const hunt = (tick: number) => evaluateOptions(hunter, { ...ctx, tick }).find((o) => o.key.startsWith('hunt'));
     let tick = ctx.tick;
@@ -205,7 +205,7 @@ describe('wildlife', () => {
     const [a] = sim.state.citizens.filter((c) => stageOf(c) === 'adult');
     const w = sim.state.wildlife;
     const p = { x: a!.x, y: a!.y };
-    const sheep: Animal = { id: w.nextId++, species: 'sheep', herd: -1, x: p.x, y: p.y, prevX: p.x, prevY: p.y, tx: p.x, ty: p.y, mode: 'graze', modeTicks: 400, hunterId: null, via: null };
+    const sheep: Animal = { id: w.nextId++, species: 'sheep', herd: -1, x: p.x, y: p.y, prevX: p.x, prevY: p.y, tx: p.x, ty: p.y, mode: 'graze', modeTicks: 400, hunterId: null, via: null, handlerId: null, penId: null };
     w.animals.push(sheep);
     const ctx = { tick: 0, dtSeconds: 0.1, state: sim.state, rng: { next: () => 0.5, int: (x: number) => x, range: (x: number) => x, pick: <T>(x: readonly T[]) => x[0] as T, getState: () => 0, setState: () => {} }, services: sim.services, emit: () => {} };
     expect(beginAction(a!, { kind: 'hunt', label: 'Hunt', score: 1, category: 'food', animalId: sheep.id }, ctx)).toBe(false);
@@ -241,7 +241,7 @@ describe('wildlife', () => {
     const hall = route.b;
     const y = route.y;
     const start = { x: hall.x - 1.5, y };
-    const deer: Animal = { id: sim.state.wildlife.nextId++, species: 'deer', herd: -1, x: start.x, y: start.y, prevX: start.x, prevY: start.y, tx: hall.x + hall.width + 2.5, ty: y, mode: 'walk', modeTicks: 0, hunterId: null, via: null };
+    const deer: Animal = { id: sim.state.wildlife.nextId++, species: 'deer', herd: -1, x: start.x, y: start.y, prevX: start.x, prevY: start.y, tx: hall.x + hall.width + 2.5, ty: y, mode: 'walk', modeTicks: 0, hunterId: null, via: null, handlerId: null, penId: null };
     sim.state.wildlife.animals.push(deer);
     // No one near to startle it.
     const saved = sim.state.citizens.map((c) => [c.x, c.y] as const);

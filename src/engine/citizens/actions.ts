@@ -7,7 +7,7 @@
  */
 import { hazardEffects } from '../hazards/effects';
 import { BUILDING_DEFS, BuildingStage, fullyDelivered, outstanding, type Building } from '../buildings';
-import { AI, CLIMATE, CONSTRUCTION, EXPANSION, EXPLORATION, HUNTING, NEEDS, POPULATION, TIME, TRADE, WELLBEING, WILDLIFE, WORK } from '../config/balance';
+import { AI, CLIMATE, CONSTRUCTION, EXPANSION, EXPLORATION, HUNTING, NEEDS, POPULATION, RANCH, TIME, TRADE, WELLBEING, WILDLIFE, WORK } from '../config/balance';
 import { chronicle } from '../chronicle';
 import { completeJourney, contributeHallWork } from '../expansion';
 import { bySeason } from '../climate';
@@ -26,7 +26,7 @@ import { claimTask, getTask, markUnreachable, releaseTask, removeTask } from '..
 import { harvestTile } from '../world/mutate';
 import type { TilePoint } from '../world/WorldMap';
 import { gainKnowledge, modifiers, studyYield } from '../progress';
-import { animalById, huntable, killAnimal, speciesClass, startle } from '../wildlife';
+import { animalById, animalCanStand, collectable, huntable, killAnimal, penAnimal, ranchCapacity, ranchUse, releaseToWild, slaughterOne, speciesClass, startle, type Animal } from '../wildlife';
 import {
   Activity,
   Occupation,
@@ -47,8 +47,10 @@ export interface ActionPlan {
   readonly taskId?: number;
   readonly category?: LabourCategory;
   readonly target?: TilePoint;
-  /** The quarry of a hunt. */
+  /** The quarry of a hunt, or the animal to collect. */
   readonly animalId?: number;
+  /** The ranch a collected animal is bound for. */
+  readonly ranchId?: number;
 }
 
 export function tileOf(c: Citizen): TilePoint {
@@ -102,6 +104,12 @@ function buildingOf(state: SimulationState, id: number | null): Building | undef
 export function abandonAction(c: Citizen, state: SimulationState): void {
   if (c.action.taskId !== null) releaseTask(state.board, c.action.taskId, c.id);
   releaseQuarry(c, state);
+  // Livestock being collected or led goes free (the wildlife system lets a led animal go where it stands).
+  const led = animalById(state, c.action.collect?.animalId);
+  if (led && led.handlerId === c.id) {
+    led.handlerId = null;
+    if (led.mode !== 'led') led.penId = null;
+  }
   // A scout pulled away by a pressing need heads home; their news is shared on arrival.
   if (c.expedition && !c.expedition.returning) {
     c.expedition.returning = true;
@@ -139,6 +147,19 @@ export function beginAction(c: Citizen, plan: ActionPlan, ctx: TickContext): boo
       animal.hunterId = c.id;
       c.action = { ...base, phase: 'to_target', targetX: Math.floor(animal.x), targetY: Math.floor(animal.y), hunt: { animalId: animal.id, attempts: 0 } };
       c.activity = Activity.Hunting;
+      break;
+    }
+    case 'collect': {
+      const animal = animalById(state, plan.animalId);
+      const ranch = buildingOf(state, plan.ranchId ?? null);
+      if (!animal || !ranch?.access || !collectable(animal)) return false;
+      const use = ranchUse(state, ranch.id);
+      if (use.penned + use.coming >= ranchCapacity(ranch)) return false;
+      // Claim the animal and reserve its place in the pen.
+      animal.handlerId = c.id;
+      animal.penId = ranch.id;
+      c.action = { ...base, buildingId: ranch.id, phase: 'to_pickup', targetX: Math.floor(animal.x), targetY: Math.floor(animal.y), collect: { animalId: animal.id, ranchId: ranch.id } };
+      c.activity = Activity.Herding;
       break;
     }
     case 'work':
@@ -420,6 +441,10 @@ export function stepAction(c: Citizen, ctx: TickContext): void {
     stepHunt(c, ctx);
     return;
   }
+  if (a.kind === 'collect' && a.phase !== 'done') {
+    stepCollect(c, ctx);
+    return;
+  }
 
   switch (a.phase) {
     case 'to_pickup':
@@ -607,6 +632,18 @@ function onArrive(c: Citizen, ctx: TickContext): void {
       if (production.kind === 'study') {
         depositAll(c, state);
         startPhase(c, 'working', Activity.Studying);
+        return;
+      }
+      if (production.kind === 'ranch') {
+        // Nothing left in the pen: nothing to do.
+        if (ranchUse(state, workplace.id).penned === 0) {
+          removeTask(state.board, a.taskId);
+          a.taskId = null;
+          finish(c);
+          return;
+        }
+        depositAll(c, state);
+        startPhase(c, 'working', Activity.Butchering);
         return;
       }
       if (production.kind === 'craft') {
@@ -1152,7 +1189,7 @@ function operateTick(c: Citizen, ctx: TickContext): void {
   const a = c.action;
   const workplace = buildingOf(state, a.buildingId);
   const production = workplace ? BUILDING_DEFS[workplace.type].production : null;
-  if (!workplace || !production || (production.kind !== 'farm' && production.kind !== 'craft' && production.kind !== 'study')) {
+  if (!workplace || !production || (production.kind !== 'farm' && production.kind !== 'craft' && production.kind !== 'study' && production.kind !== 'ranch')) {
     removeTask(state.board, a.taskId);
     a.taskId = null;
     finish(c);
@@ -1171,6 +1208,21 @@ function operateTick(c: Citizen, ctx: TickContext): void {
     return;
   }
 
+  if (production.kind === 'ranch') {
+    // One animal from the pen, as meat for the stores.
+    const meat = slaughterOne(state, workplace.id);
+    removeTask(state.board, a.taskId);
+    a.taskId = null;
+    if (meat <= 0) {
+      finish(c);
+      return;
+    }
+    c.inventory.good = 'food';
+    c.inventory.amount = Math.min(c.inventory.capacity, meat);
+    c.inventory.forBuilding = null;
+    carryToStorage(c, state);
+    return;
+  }
   const output: Good = production.kind === 'farm' ? 'food' : production.output;
   const made = production.kind === 'farm' ? farmYield(state, workplace, tick) : Math.round(production.amount * (1 + modifiers(state).craftOutput) * 10) / 10;
   c.inventory.good = output;
@@ -1316,6 +1368,109 @@ function stepHunt(c: Citizen, ctx: TickContext): void {
     c.path = null;
     a.targetX = ax;
     a.targetY = ay;
+  }
+}
+
+/** Lets go of livestock being collected or led: back to the wild where it stands. */
+function endCollect(c: Citizen, state: SimulationState, tick: number): void {
+  const animal = animalById(state, c.action.collect?.animalId);
+  if (animal && animal.handlerId === c.id) {
+    if (animal.mode === 'led') releaseToWild(state, animal, tick);
+    else {
+      animal.handlerId = null;
+      animal.penId = null;
+    }
+  }
+  finish(c);
+}
+
+/** A led animal keeps a pace behind its handler, on ground it can stand on. */
+function follow(animal: Animal, c: Citizen, state: SimulationState): void {
+  animal.prevX = animal.x;
+  animal.prevY = animal.y;
+  const dx = c.x - animal.x;
+  const dy = c.y - animal.y;
+  const d = Math.hypot(dx, dy);
+  if (d <= RANCH.LEAD_DISTANCE) return;
+  const nx = c.x - (dx / d) * RANCH.LEAD_DISTANCE;
+  const ny = c.y - (dy / d) * RANCH.LEAD_DISTANCE;
+  if (animalCanStand(state, nx, ny)) {
+    animal.x = nx;
+    animal.y = ny;
+  } else {
+    // Round a corner or over a ford: step where the handler just was.
+    animal.x = c.prevX;
+    animal.y = c.prevY;
+  }
+}
+
+/**
+ * Collecting livestock: walk up to the animal (it does not shy from its
+ * handler), then lead it, a pace behind, to the ranch door, where it is penned.
+ * Any interruption lets it go where it stands.
+ */
+function stepCollect(c: Citizen, ctx: TickContext): void {
+  const { state, tick } = ctx;
+  const a = c.action;
+  const job = a.collect;
+  const animal = animalById(state, job?.animalId);
+  const ranch = buildingOf(state, job?.ranchId ?? null);
+  if (!job || !animal || animal.handlerId !== c.id || !ranch?.access || tick - a.startedTick > RANCH.MAX_TICKS) {
+    endCollect(c, state, tick);
+    return;
+  }
+  if (a.phase === 'to_pickup') {
+    const distance = Math.hypot(animal.x - c.x, animal.y - c.y);
+    if (distance <= RANCH.LEAD_DISTANCE + 0.4) {
+      animal.mode = 'led';
+      animal.via = null;
+      animal.herd = -1;
+      a.phase = 'to_target';
+      a.targetX = ranch.access.x;
+      a.targetY = ranch.access.y;
+      c.path = null;
+      c.activity = Activity.Herding;
+      return;
+    }
+    if (distance <= HUNTING.DIRECT_RANGE && clearLine(state, c.x, c.y, animal.x, animal.y)) {
+      c.path = null;
+      const i = Math.floor(c.y) * state.world.width + Math.floor(c.x);
+      const cost = (state.world.moveCost[i] as number) * pathCostFactor(state.roads, i);
+      const step = Math.min(distance - RANCH.LEAD_DISTANCE, moveBudget(c, ctx) / (Number.isFinite(cost) ? cost : 1));
+      if (step > 0) {
+        c.x += ((animal.x - c.x) / distance) * step;
+        c.y += ((animal.y - c.y) / distance) * step;
+      }
+      return;
+    }
+    const ax = Math.floor(animal.x);
+    const ay = Math.floor(animal.y);
+    if (Math.max(Math.abs(ax - a.targetX), Math.abs(ay - a.targetY)) > HUNTING.RETARGET_TILES && (tick + c.id) % HUNTING.RETARGET_TICKS === 0) {
+      a.targetX = ax;
+      a.targetY = ay;
+      c.path = null;
+    }
+    const result = moveTowardTarget(c, ctx);
+    if (result === 'unreachable') endCollect(c, state, tick);
+    else if (result === 'arrived') {
+      c.path = null;
+      a.targetX = ax;
+      a.targetY = ay;
+    }
+    return;
+  }
+  // Leading it home.
+  const result = moveTowardTarget(c, ctx);
+  follow(animal, c, state);
+  if (result === 'unreachable') {
+    endCollect(c, state, tick);
+    return;
+  }
+  if (result === 'arrived') {
+    penAnimal(animal, ranch, () => ctx.rng.next());
+    c.stats.herded++;
+    c.occupation = OCCUPATION_FOR_CATEGORY.food;
+    finish(c);
   }
 }
 

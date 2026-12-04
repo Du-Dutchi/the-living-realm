@@ -528,6 +528,8 @@ export const WELLBEING = {
   WARM_MIN_WARMTH: 35,
   WARM_ENOUGH: 90,
   CRITICAL_WARMTH: 12,
+  /** Below this share of firewood need met, a freezing citizen gets no survival priority to go home and warm up. */
+  MIN_HEATING_TO_SHELTER: 0.05,
   HYPOTHERMIA_DAMAGE: 0.06,
   // Shelter: how well housed (drifts towards a target set by the home).
   SHELTER_HOUSE: 100,
@@ -566,6 +568,8 @@ export const FUEL = {
   TARGET_DAYS: [4, 6, 14, 8],
   /** Timber kept back from the fire when firewood runs out (for building). */
   WOOD_RESERVE: 20,
+  /** Firewood gathering scores × (1 + this × the share of heating need unmet), so freezing homes get fuel first. */
+  UNHEATED_BOOST: 3,
 } as const;
 
 /** Food: stock targets, spoilage and winter stockpiling. */
@@ -992,6 +996,32 @@ export const WILDLIFE = {
 } as const;
 
 /** Citizens hunting game for food (see citizens/actions.ts hunt). */
+/** Ranches: collecting wild sheep and goats, and slaughtering them when food runs short (see config/buildings.ts for the building). */
+export const RANCH = {
+  /** Head of livestock a ranch holds, by level (1–5). Levels arrive with building upgrades; until then every ranch is level 1. */
+  CAPACITY_BY_LEVEL: [6, 9, 12, 14, 16],
+  /** Wild livestock on explored ground within this many tiles of a citizen can be collected. */
+  SEEK_RADIUS: 20,
+  /** Collecting can wait (unlike game): this share of the AI's longest-wait urgency. */
+  COLLECT_URGENCY: 0.6,
+  /** × the collect score: a whole animal on the hoof is worth a long walk (like game, it beats a basket of berries). */
+  COLLECT_FACTOR: 1.5,
+  /** A led animal keeps this far (tiles) behind its handler. */
+  LEAD_DISTANCE: 0.9,
+  /** A collection not finished in this many ticks is given up (the animal goes free). */
+  MAX_TICKS: 1500,
+  /** Slaughter when the settlement has fewer than this many days of food (× the Food production weight, 0.5–1.5). */
+  SLAUGHTER_BELOW_DAYS: 4,
+  /** × the butchering score: the job exists only when food is short, so it outranks routine work. */
+  BUTCHER_FACTOR: 2,
+  /** Kept back as breeding stock unless food is critical (HUNTING.CRITICAL_FOOD_DAYS). */
+  KEEP: 2,
+  /** The planner suggests a ranch once this many wild sheep and goats graze within PLAN_RADIUS of the settlement (and it has PLAN_MIN_POP people). */
+  PLAN_MIN_LIVESTOCK: 3,
+  PLAN_RADIUS: 25,
+  PLAN_MIN_POP: 8,
+} as const;
+
 export const HUNTING = {
   /** An animal on explored ground within this many tiles of a citizen can be hunted (hunters know where game keeps). */
   SEEK_RADIUS: 20,

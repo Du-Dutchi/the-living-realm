@@ -308,6 +308,40 @@ function paintMarket(ctx: Ctx, w: number): void {
 }
 
 /** Scriptorium: a small stone hall with a slate roof, tall windows and a lectern by the door. */
+function paintRanch(ctx: Ctx, w: number, h: number): void {
+  // Grazed paddock.
+  px(ctx, '#6f8a3e', 1, 1, w - 2, h - 2);
+  for (let k = 0; k < 90; k++) px(ctx, k % 3 === 0 ? '#5a7430' : '#86a04c', 2 + ((k * 37) % (w - 4)), 2 + ((k * 53) % (h - 4)), 1, 1);
+  px(ctx, '#8a6a42', w / 2 - 6, h - 8, 14, 5); // trodden earth by the gate
+  // Plank shed with a thatched roof in the back corner.
+  px(ctx, SHADOW, 4, 8, 20, 12);
+  px(ctx, '#9a6a34', 3, 9, 20, 10);
+  for (let x = 3; x < 23; x += 4) px(ctx, '#7a5230', x, 9, 1, 10);
+  thatchRoof(ctx, 2, 2, 22, 7);
+  px(ctx, '#3a2412', 10, 13, 5, 6);
+  // Hay rack and trough.
+  px(ctx, '#d6b04a', 30, 5, 10, 6);
+  px(ctx, '#b8922e', 30, 10, 10, 1);
+  px(ctx, '#7a5230', 44, 6, 14, 4);
+  px(ctx, '#3e6a8a', 45, 7, 12, 2);
+  // Post-and-rail fence round the edge, open at the gate.
+  const rail = '#7a5230';
+  const post = '#5a3a22';
+  px(ctx, rail, 1, 1, w - 2, 1);
+  px(ctx, rail, 1, 1, 1, h - 2);
+  px(ctx, rail, w - 2, 1, 1, h - 2);
+  px(ctx, rail, 1, h - 2, w / 2 - 6, 1);
+  px(ctx, rail, w / 2 + 8, h - 2, w / 2 - 9, 1);
+  for (let x = 1; x < w - 1; x += 7) {
+    px(ctx, post, x, 0, 2, 3);
+    if (x < w / 2 - 6 || x > w / 2 + 7) px(ctx, post, x, h - 3, 2, 3);
+  }
+  for (let y = 1; y < h - 1; y += 7) {
+    px(ctx, post, 0, y, 2, 3);
+    px(ctx, post, w - 2, y, 2, 3);
+  }
+}
+
 function paintScriptorium(ctx: Ctx): void {
   px(ctx, '#8f7a50', 2, 25, 28, 6);
   px(ctx, SHADOW, 5, 12, 23, 17);
@@ -383,6 +417,9 @@ export function createBuildingCanvas(type: BuildingType, tier: ArchitectureTier 
       break;
     case BuildingType.Scriptorium:
       paintScriptorium(ctx);
+      break;
+    case BuildingType.Ranch:
+      paintRanch(ctx, w, h);
       break;
   }
   if (tier > 0) restyle(ctx, w, h, tier);

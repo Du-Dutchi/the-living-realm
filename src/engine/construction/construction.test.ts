@@ -72,9 +72,9 @@ function plan(sim: Simulation, type: BuildingType): Building {
 // ── Catalogue ──────────────────────────────────────────────────────────────
 
 describe('building catalogue', () => {
-  it('defines the eleven buildings', () => {
+  it('defines the twelve buildings', () => {
     expect([...ALL_BUILDING_TYPES].sort()).toEqual(
-      ['communal_hall', 'farm', 'granary', 'house', 'lumber_camp', 'market', 'quarry', 'scriptorium', 'warehouse', 'well', 'workshop'].sort(),
+      ['communal_hall', 'farm', 'granary', 'house', 'lumber_camp', 'market', 'quarry', 'ranch', 'scriptorium', 'warehouse', 'well', 'workshop'].sort(),
     );
   });
 
@@ -98,7 +98,7 @@ describe('building catalogue', () => {
       else if (d.production && d.production.kind !== 'gather_base') expect(d.workers).toBeGreaterThan(0);
     }
     expect(BUILDING_DEFS.communal_hall.plannable).toBe(false);
-    expect(ALL_BUILDING_TYPES.filter((t) => BUILDING_DEFS[t].plannable)).toHaveLength(10);
+    expect(ALL_BUILDING_TYPES.filter((t) => BUILDING_DEFS[t].plannable)).toHaveLength(11);
   });
 });
 

@@ -113,7 +113,8 @@ Phases are ordered; scope inside each will be refined as we go.
 
 ## Phase 11.5 — Planned systems the tree already names
 - [x] Hunting; wildlife species and classes (rabbits, wild sheep; goats and sheep as livestock)
-- [ ] Ranches; mills and food chains (see `FEATURE_ROADMAP_wildlife-food-buildings.md`, Phases 2–7)
+- [x] Ranches: livestock collection, pens and slaughter on demand
+- [ ] Building upgrades; mills and food chains (see `FEATURE_ROADMAP_wildlife-food-buildings.md`, Phases 4–7)
 - [ ] Security: fortifications, castles, guards and the Defence policy
 - [ ] Public services: hospitals, schools, universities, culture
 - [ ] Diplomacy with other realms

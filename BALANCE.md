@@ -231,6 +231,7 @@ Values for unavailable policies are stored and take effect when those systems sh
 | Well | 1×1 | 4 wood, 12 stone | 120 | 1 | 0 | — | 0 | 10 | — | open ground, moisture ≥ 0.3 | 2 stone |
 | Granary | 2×2 | 25 wood, 8 stone | 260 | 2 | 0 | food 300 | 0 | 0 | — | open ground, suit ≥ 50 | 3 wood |
 | Workshop | 2×2 | 25 wood, 10 stone | 280 | 2 | 2 | — | 0 | 0 | 3 wood + 1 stone → 2 tools, 120-tick shift | open ground, suit ≥ 50 | 3 wood, 1 stone |
+| Ranch | 4×4 | 25 wood | 200 | 2 | 1 | — | 0 | 0 | pen for 6 sheep or goats; one slaughtered per 60-tick job when food is short (see *Ranches*) | grass/fertile/hills, suit ≥ 20 | 2 wood |
 
 Labour is in work points: a builder of building skill 0.5 adds 1 per tick (0.6×–1.4× by skill, + up to 25 % with tools).
 
@@ -363,7 +364,7 @@ Need urgencies:
 | `FUEL.PER_HOME_PER_DAY` (firewood) | 1 | 0.3 | 1.5 | 4 |
 | `FUEL.TARGET_DAYS` (stock wanted) | 4 | 6 | 14 | 8 |
 
-Daily swing ±4 °C (coldest at midnight). Comfort is 14 °C. Granaries protect 80 % of the food they can hold from spoilage. When firewood runs out, homes burn timber above a 20-unit reserve.
+Daily swing ±4 °C (coldest at midnight). Comfort is 14 °C. Granaries protect 80 % of the food they can hold from spoilage. When firewood runs out, homes burn timber above a 20-unit reserve. While homes go unheated, firewood gathering scores × (1 + 3 × the share of heating need unmet) (`FUEL.UNHEATED_BOOST`), and a freezing citizen gets no survival priority to warm up at home while heating is under 0.05 (`WELLBEING.MIN_HEATING_TO_SHELTER`): a cold hearth warms no one, so they fetch fuel instead.
 
 ## Needs (`WELLBEING`) — per tick
 
@@ -786,7 +787,7 @@ All per-species values live in `WILDLIFE.SPECIES`.
 | Wild sheep | livestock | grassland, hills | 0.4 / 1.6 | 4–7 | 8 | 1.5 | — | — | 900 | 6 | 5 | 80–240 | 0.3 |
 | Wild goat | livestock | hills | 0.5 / 2.0 | 2–5 | 6 | 2 | — | — | 260 | 10 | 6 | 50–180 | 0.3 |
 
-Livestock is never hunted. Its food value is for the ranches to come.
+Livestock is never hunted. Its food value is what a ranch gives when it slaughters one.
 
 **Population**
 - At most 300 animals. Herds per species = min(max herds, habitat tiles ÷ tiles per herd).
@@ -846,6 +847,36 @@ Every hunted species was still within 20 tiles of the hall in the last ten days.
 
 Each world keeps about 230–245 animals. Hunting is a supplement to foraging and farming, not a replacement.
 
+## Ranches (`RANCH`)
+
+| Constant | Value | Notes |
+|---|---|---|
+| `CAPACITY_BY_LEVEL` | 6, 9, 12, 14, 16 | head of livestock by ranch level; only level 1 (6) is used until building upgrades arrive |
+| `SEEK_RADIUS` | 20 tiles | wild livestock on explored ground a citizen may go and fetch |
+| `COLLECT_URGENCY` | 0.6 | share of the maximum urgency bonus (a grazing flock waits; game does not) |
+| `COLLECT_FACTOR` | 1.5 | multiplies the collect score |
+| `LEAD_DISTANCE` | 0.9 tiles | a led animal keeps this far behind its handler |
+| `MAX_TICKS` | 1500 | a collection not finished by then is given up and the animal let go |
+| `SLAUGHTER_BELOW_DAYS` | 4 | slaughter when food in store lasts fewer days than this × the Food production weight (clamped 0.5–1.5) |
+| `BUTCHER_FACTOR` | 2 | multiplies the butchering job's score |
+| `KEEP` | 2 | head kept back as breeding stock, unless food is critical (under 2 days) |
+| `PLAN_MIN_LIVESTOCK` | 3 | wild livestock within `PLAN_RADIUS` before the council suggests a ranch |
+| `PLAN_RADIUS` | 25 tiles | |
+| `PLAN_MIN_POP` | 8 | |
+
+- **Collect:** an adult or elder with Food work in mind, whose settlement has a working ranch with a free place, may fetch the nearest unclaimed wild sheep or goat. The score is the work score with policy = Food weight, Food demand, stamina for the round trip, foraging skill, urgency `COLLECT_URGENCY` and the animal's food as the amount, × `COLLECT_FACTOR`. Taking it claims the animal (`handlerId`) and its place in the pen (`penId`), so penned + coming never exceeds capacity. A handler does not startle its own animal; other collectors startle it only within 2 tiles.
+- **Leading:** within `LEAD_DISTANCE` + 0.4 the animal is *led* and follows its handler to the ranch door, stepping where the handler was when its own spot is blocked. At the door it is *penned* and wanders inside the fence.
+- **Slaughter:** one operate job (Food) is posted at a ranch while slaughter is wanted. The butcher works 60 ticks, then carries the animal's food (sheep 8, goat 6) to store. Its score has full urgency × `BUTCHER_FACTOR`.
+- **Release:** an interrupted, removed or timed-out handler lets the animal go where it stands. A ranch that is pulled down or lost lets its flock go. A freed animal steps onto open ground and joins the nearest herd of its kind within 20 tiles, or starts its own.
+
+**Observed with ranches** (60 days, no player input):
+
+| Seed | Ranch built (day) | Penned at day 60 | Slaughtered | Lowest food (days, from day 10) |
+|---|---|---|---|---|
+| greenvale | 24 | 4 | — | 3.4 |
+| stonebrook | 31 | 6 | 3 sheep, 1 goat | 1.9 |
+| ashford | 20 | 6 | 2 sheep | 3.5 |
+
 ## Presentation (renderer only; no effect on the simulation)
 
 | Constant | Value | Where |
@@ -874,6 +905,8 @@ Simulation cost per tick, measured with `npm run perf` (Node; budget 100 ms at 1
 A save is about 270 KB compressed and takes about 55 ms to build; a load takes about 250 ms.
 
 ## Change log
+- 2026-12-04 — Fuel: `FUEL.UNHEATED_BOOST` 3 and `WELLBEING.MIN_HEATING_TO_SHELTER` 0.05 added. Without them a winter with no fuel could stall a realm: everyone sat at cold hearths and nobody gathered firewood (found when the ranch shifted the harsh-difficulty hazard test onto that path).
+- 2026-12-04 — Ranches: `RANCH` added (capacity 6, collect urgency 0.6 × 1.5, slaughter below 4 food days keeping 2, butcher × 2, council suggests one at 3 wild livestock within 25 tiles and 8 people). Ranch building 4×4, 25 wood. Save format 5.
 - 2026-12-04 — Hunting refinements: `HUNTING.SEEK_RADIUS` 16 → 20, on explored ground rather than in sight; `MAX_CHASE_TICKS` replaced by per-species `chase`; `AGE_FACTOR`, `CRITICAL_FOOD_DAYS`, `PLENTY_HERD`, `PLENTY_FLOOR` and `ADVICE_RADIUS` added. `WILDLIFE.NEAR_REALM_SHARE` 0.5 and `NEAR_REALM_RADIUS` 35 added (game too far from the realm kept hunting at 1–2 % of food).
 - 2026-12-04 — Wildlife species: `WILDLIFE.SPECIES` gains `class`, `maxHerds`, `roam`, `graze` and `regrowChance`; rabbits and wild sheep added; goats move to livestock. `MAX_ANIMALS` 220 → 300. `HERD_SPACING` 12, `GRID_CELL` 8, `STEER_ANGLES`, `DETOUR_REACH` and `MAX_DETOURS` 3 added. Save format 4.
 - 2026-12-04 — Paths: `PATHS` added (wood 2 and stone 2 per tile, work 20/30/45, stretches of 12, checks every 10 ticks). Levels 2–4 renamed dirt, wooden and stone path. The realm's road upgrades run only with `autoBuild`.

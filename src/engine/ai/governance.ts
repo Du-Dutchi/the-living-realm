@@ -104,6 +104,7 @@ export function currentBucket(c: Citizen): WorkforceBucket {
     case 'operate':
     case 'roadwork':
     case 'hunt':
+    case 'collect':
       return a.category ? LABOUR_POLICY[a.category] : 'idle';
     case 'explore':
       return LABOUR_POLICY.exploration;
@@ -130,6 +131,7 @@ function optionBucket(o: CandidateOption): WorkforceBucket {
     case 'operate':
     case 'roadwork':
     case 'hunt':
+    case 'collect':
       return o.plan.category ? LABOUR_POLICY[o.plan.category] : 'idle';
     case 'explore':
       return LABOUR_POLICY.exploration;

@@ -3,6 +3,7 @@ import type { Animal } from '../../engine';
 import { ANIMAL_CELL_H, ANIMAL_CELL_W, ANIMAL_FOOT_X, ANIMAL_FOOT_Y, animalFrameName, paintAnimalAtlas, type AnimalPose } from '../art/iso/animals';
 import type { Projection } from '../projection';
 import { renderStats } from '../renderStats';
+import { isoDepth } from './BuildingRenderer';
 import type { DeepReadonly, WorldView } from '../view/WorldView';
 
 /** Canvas pixels per world unit of the painted atlas: dimetric (sharp at close zoom) and classic (16 px tiles). */
@@ -77,6 +78,11 @@ export class AnimalRenderer {
       let depth = this.iso ? 2 + (tx + ty) * 0.01 + a.id * 1e-8 : 9.8;
       const front = this.frontDepthAt?.(Math.floor(tx), Math.floor(ty)) ?? 0;
       if (this.iso && depth <= front) depth = front + 1e-6;
+      // Penned animals stand inside the ranch's footprint, which is one image sorted by its front corner.
+      if (this.iso && a.mode === 'penned' && a.penId !== null) {
+        const pen = this.sim.state.buildings.find((x) => x.id === a.penId);
+        if (pen) depth = Math.max(depth, isoDepth(pen.x + pen.y + pen.width + pen.height - 1) + pen.id * 1e-7 + 1e-6 + a.id * 1e-9);
+      }
       if (flying) depth = 19 + a.id * 1e-8;
       sprite.image
         .setTexture(this.key, animalFrameName(a.species, pose, frame))

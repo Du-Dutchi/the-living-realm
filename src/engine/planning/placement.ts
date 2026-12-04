@@ -30,9 +30,10 @@ import {
   type BuildingType,
 } from '../buildings';
 import { ALL_BUILDING_TYPES } from '../config/buildings';
-import { PLACEMENT, PLANNING, PRODUCTION } from '../config/balance';
+import { PLACEMENT, PLANNING, PRODUCTION, RANCH } from '../config/balance';
 import type { SimServices, SimulationState } from '../core/types';
-import { assignHousing, availableGood, farmGroupFactor } from '../economy';
+import { assignHousing, availableGood, farmGroupFactor, slaughterWanted } from '../economy';
+import { ALL_SPECIES, ranchCapacity, ranchUse, SPECIES_NAMES } from '../wildlife';
 import { buildingUnlocked } from '../progress';
 import { ALL_GOODS, RESOURCE_FOR_CATEGORY, ResourceType, type Good } from '../resources';
 import { returnGoods } from '../settlements';
@@ -313,6 +314,8 @@ export interface BuildingView {
   readonly locked: string | null;
   /** What pulling it down (finished) or cancelling it (unfinished) would give back. */
   readonly refund: string;
+  /** A ranch: who is in the pen and when one is slaughtered; null for other buildings. */
+  readonly ranch: { readonly occupancy: string; readonly coming: number; readonly slaughter: string } | null;
 }
 
 export function buildingView(state: SimulationState, id: number): BuildingView | null {
@@ -345,7 +348,19 @@ export function buildingView(state: SimulationState, id: number): BuildingView |
     byPlayer: b.byPlayer,
     locked: hall ? 'The communal hall is the heart of the settlement.' : null,
     refund: goodsText(refund, '').trim() || 'nothing',
+    ranch: ranchInfo(state, b),
   };
+}
+
+function ranchInfo(state: SimulationState, b: Building): BuildingView['ranch'] {
+  if (BUILDING_DEFS[b.type].production?.kind !== 'ranch') return null;
+  const use = ranchUse(state, b.id);
+  const kinds = ALL_SPECIES.filter((s) => use.bySpecies[s] > 0).map((s) => `${use.bySpecies[s]} ${SPECIES_NAMES[s].replace('wild ', '')}${use.bySpecies[s] > 1 && s === 'goat' ? 's' : ''}`);
+  const occupancy = `${use.penned} / ${ranchCapacity(b)}${kinds.length > 0 ? ` (${kinds.join(', ')})` : ''}`;
+  const slaughter = slaughterWanted(state, b)
+    ? 'Food is short: one animal is being slaughtered.'
+    : `One is slaughtered when food falls below ${RANCH.SLAUGHTER_BELOW_DAYS} days (adjusted by Food production); ${RANCH.KEEP} are kept unless food is critical.`;
+  return { occupancy, coming: use.coming, slaughter };
 }
 
 /** The settlement's unfinished projects in queue order (repairs excluded). */

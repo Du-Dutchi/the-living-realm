@@ -7,12 +7,13 @@
  */
 import { BUILDING_DEFS, BuildingType, sumOver, type Building } from '../buildings';
 import { bySeason } from '../climate';
-import { FOOD, IMMIGRATION, NEEDS, PLANNING, TIME, TRADE, WORK } from '../config/balance';
+import { FOOD, IMMIGRATION, NEEDS, PLANNING, RANCH, TIME, TRADE, WORK } from '../config/balance';
 import { labourWeight, policyOf } from '../policies';
 import { buildingUnlocked } from '../progress';
 import type { SimulationState, WorldAnalysis } from '../core/types';
 import { emptyHouses, housingStatus, isFamilyHousehold, isHouse, pendingMaterialNeeds, toolCoverage, waterCapacity } from '../economy';
 import type { Good } from '../resources';
+import { speciesClass } from '../wildlife';
 
 export interface RawNeed {
   readonly type: BuildingType;
@@ -67,6 +68,17 @@ export function assessNeeds(state: SimulationState, settlementId: number, analys
   if (farms < farmsWanted || (foodDays < seasonalTarget * 0.6 && farms < farmsWanted + 2)) {
     const base = foodDays < 3 ? 1.0 : foodDays < 6 ? 0.7 : 0.45;
     needs.push({ type: BuildingType.Farm, urgency: base, reason: `Food for ${pop} needs ${farmsWanted} farms (have ${farms}); stores last ${foodDays.toFixed(1)} days` });
+  }
+
+  // Livestock: wild sheep and goats grazing nearby are food on the hoof once there's a ranch to keep them.
+  if (pop >= RANCH.PLAN_MIN_POP && count(BuildingType.Ranch) === 0) {
+    const c = settlement.center;
+    let near = 0;
+    for (const a of state.wildlife.animals) {
+      if (speciesClass(a.species) !== 'livestock' || a.penId !== null) continue;
+      if (Math.hypot(a.x - c.x, a.y - c.y) <= RANCH.PLAN_RADIUS && state.explored[Math.floor(a.y) * state.world.width + Math.floor(a.x)] === 1) near++;
+    }
+    if (near >= RANCH.PLAN_MIN_LIVESTOCK) needs.push({ type: BuildingType.Ranch, urgency: 0.3, reason: `${near} wild sheep and goats graze nearby: a ranch would keep them as food on the hoof` });
   }
 
   // Water: natural water near the hall plus wells (including planned ones);

@@ -60,6 +60,14 @@ export function BuildingInspector() {
       )}
       {view.materials && <p className="dim small">Materials on site: {view.materials}</p>}
       {view.residents > 0 && <p className="dim small">Home to {view.residents} {view.residents === 1 ? 'person' : 'people'}.</p>}
+      {view.ranch && (
+        <p className="small">
+          Livestock {view.ranch.occupancy}
+          {view.ranch.coming > 0 && ` · ${view.ranch.coming} being brought in`}
+          <br />
+          <span className="dim">{view.ranch.slaughter}</span>
+        </p>
+      )}
       <p className="dim small">{view.description}</p>
 
       {view.queuePosition !== null && (

@@ -527,9 +527,18 @@ export class Simulation {
     if (typeof this.state.planning.autoBuild !== 'boolean') this.state.planning.autoBuild = false;
     // Saves from before rabbits and sheep (format 3).
     this.state.wildlife.hunted = { ...zeroBySpecies(), ...this.state.wildlife.hunted };
-    for (const a of this.state.wildlife.animals as Array<{ via?: unknown }>) if (a.via === undefined) a.via = null;
+    this.state.wildlife.slaughtered = { ...zeroBySpecies(), ...this.state.wildlife.slaughtered };
+    for (const a of this.state.wildlife.animals as Array<{ via?: unknown; handlerId?: unknown; penId?: unknown }>) {
+      if (a.via === undefined) a.via = null;
+      // Saves from before ranches (format 4).
+      if (a.handlerId === undefined) a.handlerId = null;
+      if (a.penId === undefined) a.penId = null;
+    }
     // Saves from before the hunting record.
-    for (const c of this.state.citizens) if (c.stats.game === undefined) Object.assign(c.stats, { game: 0, gameSeason: 0, gameThisSeason: 0 });
+    for (const c of this.state.citizens) {
+      if (c.stats.game === undefined) Object.assign(c.stats, { game: 0, gameSeason: 0, gameThisSeason: 0 });
+      if (c.stats.herded === undefined) c.stats.herded = 0;
+    }
     this.rng.setState(rngState);
     this.clock.restoreTick(tick);
     // Caches and derived services.

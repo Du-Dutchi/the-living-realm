@@ -23,6 +23,7 @@ export const BuildingType = {
   Workshop: 'workshop',
   Market: 'market',
   Scriptorium: 'scriptorium',
+  Ranch: 'ranch',
 } as const;
 export type BuildingType = (typeof BuildingType)[keyof typeof BuildingType];
 export const ALL_BUILDING_TYPES = Object.values(BuildingType) as readonly BuildingType[];
@@ -42,7 +43,9 @@ export type Production =
       readonly workTicks: number;
     }
   /** Scholars study here: each shift of `workTicks` adds `knowledge` to the realm's research. */
-  | { readonly kind: 'study'; readonly scholars: number; readonly knowledge: number; readonly workTicks: number };
+  | { readonly kind: 'study'; readonly scholars: number; readonly knowledge: number; readonly workTicks: number }
+  /** A pen for collected sheep and goats: a living larder, slaughtered (one animal a job) when food runs short. */
+  | { readonly kind: 'ranch'; readonly capacity: number; readonly workTicks: number };
 
 export interface TerrainRequirement {
   /** Every footprint tile must be one of these. */
@@ -356,6 +359,28 @@ export const BUILDING_DEFS: Readonly<Record<BuildingType, BuildingDef>> = {
     avoid: [BuildingType.Quarry, BuildingType.LumberCamp],
     plannable: true,
     maintenance: { wood: 2, stone: 1 },
+  },
+  [BuildingType.Ranch]: {
+    type: BuildingType.Ranch,
+    name: 'Ranch',
+    description: 'A fenced pen and a shed where collected sheep and goats graze: food on the hoof, slaughtered when the stores run low.',
+    width: 4,
+    height: 4,
+    cost: { wood: 25 },
+    buildWork: 200,
+    builders: 2,
+    labour: 'construction',
+    workers: 1,
+    storage: {},
+    housing: 0,
+    water: 0,
+    production: { kind: 'ranch', capacity: 6, workTicks: 60 },
+    terrain: { allowed: [Terrain.Grassland, Terrain.FertileSoil, Terrain.Hills], minSuitability: 20 },
+    policy: PolicyId.FoodProduction,
+    affinity: [BuildingType.Farm, BuildingType.CommunalHall],
+    avoid: [BuildingType.House, BuildingType.Quarry],
+    plannable: true,
+    maintenance: { wood: 2 },
   },
 };
 

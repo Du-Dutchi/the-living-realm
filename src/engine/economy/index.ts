@@ -16,12 +16,14 @@
 import { hazardEffects } from '../hazards/effects';
 import { modifiers } from '../progress';
 import { BUILDING_DEFS, BuildingStage, BuildingType, acceptsGood, farmGroup, isOperational, storageCapacity, sumOver, type Building } from '../buildings';
-import { HOUSING, PRODUCTION, TIME } from '../config/balance';
+import { HUNTING, HOUSING, PRODUCTION, RANCH, TIME } from '../config/balance';
 import { tickToCalendar } from '../core/calendar';
 import type { SimSystem, SimulationState, TickContext, WorldAnalysis } from '../core/types';
 import { labourWeight, policyOf } from '../policies';
 import { ALL_GOODS, emptyStockpile, type Good, type Stockpile } from '../resources';
 import { postJob } from '../tasks';
+import { dailyFoodNeed } from '../wellbeing/metrics';
+import { ranchUse } from '../wildlife';
 import type { TilePoint } from '../world/WorldMap';
 
 function octile(a: TilePoint, b: TilePoint): number {
@@ -319,6 +321,22 @@ export function canCraft(state: SimulationState, workshop: Building): boolean {
   return ALL_GOODS.every((g) => availableGood(state, workshop.settlementId, g) >= (production.inputs[g] ?? 0));
 }
 
+/**
+ * Should this ranch slaughter an animal now? When the settlement has fewer
+ * than SLAUGHTER_BELOW_DAYS of food (× the Food production weight, 0.5–1.5),
+ * keeping KEEP head back as breeding stock unless food is critical.
+ */
+export function slaughterWanted(state: SimulationState, ranch: Building): boolean {
+  const settlement = state.settlements.find((s) => s.id === ranch.settlementId);
+  if (!settlement) return false;
+  const need = dailyFoodNeed(state, ranch.settlementId);
+  const days = need > 0 ? settlement.stockpile.food / need : Infinity;
+  const critical = days < HUNTING.CRITICAL_FOOD_DAYS;
+  const weight = Math.min(1.5, Math.max(0.5, labourWeight(policyOf(state, ranch.settlementId), 'farming')));
+  const penned = ranchUse(state, ranch.id).penned;
+  return penned > (critical ? 0 : RANCH.KEEP) && days < RANCH.SLAUGHTER_BELOW_DAYS * weight;
+}
+
 const OPERATE_REFRESH_TICKS = 20;
 
 /**
@@ -342,12 +360,13 @@ export class ProductionSystem implements SimSystem {
     for (const b of state.buildings) {
       const def = BUILDING_DEFS[b.type];
       const production = def.production;
-      if (!production || (production.kind !== 'farm' && production.kind !== 'craft' && production.kind !== 'study')) continue;
-      const category = production.kind === 'farm' ? 'farming' : production.kind === 'craft' ? 'crafting' : 'research';
+      if (!production || (production.kind !== 'farm' && production.kind !== 'craft' && production.kind !== 'study' && production.kind !== 'ranch')) continue;
+      const category = production.kind === 'farm' || production.kind === 'ranch' ? 'farming' : production.kind === 'craft' ? 'crafting' : 'research';
       const weight = labourWeight(policyOf(state, b.settlementId), category);
       const mine = state.board.tasks.filter((t) => t.kind === 'operate' && t.buildingId === b.id);
       const working = isOperational(b) && b.access !== null && weight > 0.02;
-      const wanted = working ? (production.kind === 'study' ? production.scholars : def.workers) : 0;
+      // A ranch posts its one butchering job only when food runs short.
+      const wanted = !working ? 0 : production.kind === 'study' ? production.scholars : production.kind === 'ranch' ? (slaughterWanted(state, b) ? 1 : 0) : def.workers;
       // Remove surplus open jobs (the building broke down, or policy ignores the work).
       let excess = mine.length - wanted;
       for (const t of mine) {

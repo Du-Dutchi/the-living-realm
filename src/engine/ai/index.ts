@@ -51,8 +51,8 @@ import {
   type DecisionRecord,
   type ScoredOption,
 } from '../citizens/types';
-import { AI, CONSTRUCTION, EXPLORATION, FOOD, FUEL, HUNTING, NEEDS, POPULATION, PRODUCTION, TRADE, WELLBEING, WILDLIFE, WORK } from '../config/balance';
-import { herdSize, huntable, SPECIES_NAMES, type Animal } from '../wildlife';
+import { AI, CONSTRUCTION, EXPLORATION, FOOD, FUEL, HUNTING, NEEDS, POPULATION, PRODUCTION, RANCH, TRADE, WELLBEING, WILDLIFE, WORK } from '../config/balance';
+import { collectable, herdSize, huntable, ranchWithRoom, SPECIES_NAMES, type Animal } from '../wildlife';
 import { exportPull } from '../trade';
 import { bySeason, dailyFuelNeed } from '../climate';
 import { dailyFoodNeed, stageOf } from '../wellbeing/metrics';
@@ -389,8 +389,10 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
   // ── Survival: warming up ────────────────────────────────────────────
   const chill = coldScore(c.warmth);
   if (chill > 0 && home) {
-    const critical = c.warmth <= WELLBEING.CRITICAL_WARMTH;
     const heating = settlement?.heating ?? 1;
+    // A cold hearth warms no one: with no fuel burnt, freezing is no reason to sit at home
+    // (work brings the firewood in instead).
+    const critical = c.warmth <= WELLBEING.CRITICAL_WARMTH && heating > WELLBEING.MIN_HEATING_TO_SHELTER;
     const score = chill * (0.4 + 0.6 * heating) + (critical ? AI.SURVIVAL_OVERRIDE + AI.SURVIVAL_RANK.warm : 0);
     options.push({
       key: 'warm',
@@ -446,6 +448,8 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
       let inputs: WorkScoreInputs | null = null;
       let verb = '';
       let kind: ActionPlan['kind'] = 'work';
+      /** × the score for work worth more than its factors show (butchering when food is short). */
+      let boost = 1;
 
       switch (task.kind) {
         case 'gather': {
@@ -464,6 +468,8 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
             yieldPerTrip: WORK.YIELD[task.category],
           };
           verb = WORK_VERB[task.category] + (building ? ` (${BUILDING_DEFS[building.type].name.toLowerCase()})` : '');
+          // Homes going unheated: fuel is a matter of survival, not just stock.
+          if (task.category === 'firewood') boost = 1 + FUEL.UNHEATED_BOOST * (1 - clamp(settlement?.heating ?? 1, 0, 1));
           break;
         }
         case 'haul': {
@@ -560,6 +566,26 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
             verb = building.type === 'scriptorium' ? 'Study at the scriptorium' : 'Study with the elders at the hall';
             break;
           }
+          if (production?.kind === 'ranch') {
+            // Butchering: posted only when food runs short, so it is as pressing as food is.
+            const drop = dropOffPoint(state, c.settlementId, site, 'food') ?? storage;
+            const skillLevel = c.skills[SKILL_FOR_LABOUR[task.category]];
+            const tripTiles = octile(here, site) + octile(site, drop);
+            inputs = {
+              ...common,
+              demand: demandFactor(state, 'food', c.settlementId, tick),
+              needs: staminaFactor(c, tripTiles, production.workTicks / (0.6 + 0.8 * skillLevel)),
+              skillLevel,
+              waitedTicks: AI.URGENCY_GROWTH_TICKS * AI.URGENCY_MAX_BONUS,
+              tripTiles,
+              amount: 1,
+              yieldPerTrip: 1,
+            };
+            boost = RANCH.BUTCHER_FACTOR;
+            kind = 'operate';
+            verb = 'Butcher an animal at the ranch';
+            break;
+          }
           if (!production || (production.kind !== 'farm' && production.kind !== 'craft')) continue;
           const output = production.kind === 'farm' ? 'food' : production.output;
           if (production.kind === 'craft' && !canCraft(state, building)) continue;
@@ -582,8 +608,8 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
       }
       if (!inputs) continue;
       const scored = scoreWork(inputs);
-      const score = scored.score * inclination;
-      const factors = inclination === 1 ? scored.factors : { ...scored.factors, inclination: round(inclination) };
+      const score = scored.score * inclination * boost;
+      const factors = { ...scored.factors, ...(inclination === 1 ? {} : { inclination: round(inclination) }), ...(boost === 1 ? {} : { boost }) };
       const label = `${verb} at ${task.x}, ${task.y}`;
       options.push({
         key: actionKey(kind, task.id),
@@ -636,6 +662,40 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
     }
   }
 
+  // ── Livestock: wild sheep and goats to a ranch with room ──────────────
+  if (storage && inclination > 0 && stageOf(c) !== 'child') {
+    const policy = weightOf('food');
+    const found = policy > 0 ? livestockFor(c, ctx) : null;
+    if (found?.ranch.access) {
+      const { animal, ranch } = found;
+      const spot = { x: Math.floor(animal.x), y: Math.floor(animal.y) };
+      const tripTiles = octile(here, spot) + octile(spot, found.ranch.access);
+      const value = WILDLIFE.SPECIES[animal.species].food;
+      const scored = scoreWork({
+        policy,
+        demand: demandFactor(state, 'food', c.settlementId, tick),
+        needs: staminaFactor(c, tripTiles, HUNTING.WORK_TICKS),
+        skillLevel: c.skills.foraging,
+        // Unlike game, a grazing flock will wait a while.
+        waitedTicks: AI.URGENCY_GROWTH_TICKS * AI.URGENCY_MAX_BONUS * RANCH.COLLECT_URGENCY,
+        tripTiles,
+        amount: value,
+        yieldPerTrip: Math.min(value, WORK.YIELD.food),
+        sameOccupation: c.occupation === OCCUPATION_FOR_CATEGORY.food,
+      });
+      const score = scored.score * inclination * RANCH.COLLECT_FACTOR;
+      const label = `Bring the ${SPECIES_NAMES[animal.species]} at ${spot.x}, ${spot.y} to the ranch`;
+      options.push({
+        key: actionKey('collect', animal.id),
+        label,
+        score,
+        factors: { ...scored.factors, herd: RANCH.COLLECT_FACTOR },
+        plan: { kind: 'collect', label, score, category: 'food', animalId: animal.id, ranchId: ranch.id },
+        critical: false,
+      });
+    }
+  }
+
   const playing = stageOf(c) === 'child';
   options.push({
     key: 'idle',
@@ -682,6 +742,28 @@ function quarryFor(c: Citizen, ctx: TickContext): { animal: Animal; plenty: numb
   if (!best) return null;
   const plenty = critical ? 1 : clamp((bestSize - 1) / HUNTING.PLENTY_HERD, HUNTING.PLENTY_FLOOR, 1);
   return { animal: best, plenty };
+}
+
+/** The nearest wild sheep or goat on explored ground within reach, if a ranch of the settlement has room for it. */
+function livestockFor(c: Citizen, ctx: TickContext): { animal: Animal; ranch: Building } | null {
+  const { state } = ctx;
+  const ranch = ranchWithRoom(state, c.settlementId, c);
+  if (!ranch) return null;
+  const width = state.world.width;
+  let best: Animal | null = null;
+  let bestD: number = RANCH.SEEK_RADIUS;
+  for (const a of state.wildlife.animals) {
+    if (!collectable(a)) continue;
+    const dx = Math.abs(a.x - c.x);
+    const dy = Math.abs(a.y - c.y);
+    if (dx > bestD || dy > bestD) continue;
+    const d = Math.hypot(dx, dy);
+    if (d >= bestD) continue;
+    if (state.explored[Math.floor(a.y) * width + Math.floor(a.x)] !== 1) continue;
+    best = a;
+    bestD = d;
+  }
+  return best ? { animal: best, ranch } : null;
 }
 
 const WORK_VERB: Readonly<Record<GatherCategory, string>> = {

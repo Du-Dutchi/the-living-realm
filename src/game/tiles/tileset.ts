@@ -376,6 +376,14 @@ export function createActivityIconsCanvas(activities: readonly string[]): { canv
         o(2, 8, 1, 1, '#8a5a2a'); o(3, 7, 1, 1, '#8a5a2a'); o(4, 6, 1, 1, '#8a5a2a'); o(5, 5, 1, 1, '#8a5a2a'); o(6, 4, 1, 1, '#8a5a2a');
         o(7, 2, 2, 2, '#9aa0a6'); o(8, 2, 1, 1, '#d8dde2'); o(6, 3, 1, 1, '#9aa0a6');
         break;
+      case 'herding':
+        // A shepherd's crook.
+        o(5, 4, 1, 6, '#8a5a2a'); o(5, 2, 1, 1, '#8a5a2a'); o(6, 1, 2, 1, '#8a5a2a'); o(8, 2, 1, 2, '#8a5a2a');
+        break;
+      case 'butchering':
+        // A cleaver.
+        o(2, 3, 5, 4, '#9aa0a6'); o(2, 3, 5, 1, '#d8dde2'); o(7, 5, 3, 1, '#8a5a2a');
+        break;
       case 'chopping_wood':
         o(3, 3, 1, 6, '#8a5a2a'); o(4, 2, 1, 1, '#8a5a2a'); o(5, 2, 3, 3, '#9aa0a6'); o(7, 3, 1, 3, '#d8dde2');
         break;

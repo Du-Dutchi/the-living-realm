@@ -74,6 +74,7 @@ export const BUILDING_ASSETS: readonly BuildingAsset[] = [
   entry(BuildingType.Workshop, 'Workshop', 100),
   entry(BuildingType.Market, 'Marketplace', 70),
   entry(BuildingType.Scriptorium, 'Scriptorium', 130),
+  entry(BuildingType.Ranch, 'Ranch', 60, 1, 'Grazed paddock with a post-and-rail fence (gate at the door), plank shed, hay rack and trough; penned sheep and goats are drawn over it.'),
   {
     id: 'structure.tower',
     building: 'tower',

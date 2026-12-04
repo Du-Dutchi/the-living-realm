@@ -683,6 +683,44 @@ function scriptorium(p: Painter, w: number, h: number): void {
 
 /** Paints a building type. */
 /** A stook: sheaves leaning together, lit on the left. */
+/** A grazed paddock behind a post-and-rail fence (gate at the south door), a plank shed and a hay rack. */
+function ranch(p: Painter, w: number, h: number): void {
+  const { ctx, at, r } = p;
+  poly(ctx, [at(0.05, 0.05), at(w - 0.05, 0.05), at(w - 0.05, h - 0.05), at(0.05, h - 0.05)], '#6f8a3e');
+  for (let k = 0; k < 26 * w * h; k++) {
+    const q = at(0.15 + r() * (w - 0.3), 0.15 + r() * (h - 0.3));
+    ctx.fillStyle = r() < 0.5 ? 'rgba(40,70,20,0.45)' : 'rgba(170,190,90,0.4)';
+    ctx.beginPath();
+    ctx.ellipse(q.x, q.y, (1 + r() * 1.5) * RES, (0.6 + r() * 0.6) * RES, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Trodden earth inside the gate.
+  for (let k = 0; k < 18; k++) {
+    const q = at(1.7 + r() * 1.4, h - 0.9 + r() * 0.7);
+    ctx.fillStyle = r() < 0.5 ? 'rgba(110,80,45,0.55)' : 'rgba(140,105,60,0.45)';
+    ctx.beginPath();
+    ctx.ellipse(q.x, q.y, (2 + r() * 3) * RES, (1 + r()) * RES, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (p.stage !== 'frame') {
+    // The back and side rails first (behind the animals), then the shed.
+    fence(p, [[0.1, h - 0.1], [0.1, 0.1], [w - 0.1, 0.1], [w - 0.1, h - 0.1]]);
+  }
+  house(p, { x0: 0.2, y0: 0.2, x1: 1.5, y1: 1.2, wall: 22, roof: 18, ridge: 'x', door: 'sw', doorAt: 0.55, windows: 0, chimney: null, walls: 'planks', plinth: 2 });
+  if (p.stage === 'complete') {
+    // Hay rack and a water trough along the back fence.
+    block(p, 1.75, 0.25, 2.35, 0.65, 0, 9, '#d6b04a');
+    for (let k = 0; k < 4; k++) line(ctx, at(1.78 + k * 0.18, 0.66, 0), at(1.78 + k * 0.18, 0.66, 12), '#6a4424', 1);
+    block(p, 2.7, 0.3, 3.6, 0.5, 0, 4, '#7a5230', 'planks');
+    poly(ctx, [at(2.75, 0.33, 4), at(3.55, 0.33, 4), at(3.55, 0.47, 4), at(2.75, 0.47, 4)], '#3e6a8a');
+  }
+  if (p.stage !== 'frame') {
+    // Front rails, open at the gate.
+    fence(p, [[w - 0.1, h - 0.1], [3.0, h - 0.1]]);
+    fence(p, [[1.8, h - 0.1], [0.1, h - 0.1]]);
+  }
+}
+
 function stook(p: Painter, x: number, y: number): void {
   const { ctx, at } = p;
   const base = at(x, y);
@@ -776,6 +814,8 @@ export function paintBuildingType(p: Painter, type: BuildingType, w: number, h: 
       return market(p, w, h);
     case BuildingType.Scriptorium:
       return scriptorium(p, w, h);
+    case BuildingType.Ranch:
+      return ranch(p, w, h);
   }
 }
 
