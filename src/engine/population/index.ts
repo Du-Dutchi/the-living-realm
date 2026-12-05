@@ -25,6 +25,7 @@ import { bySeason } from '../climate';
 import { EMIGRATION, FOOD, IMMIGRATION, POPULATION, TIME } from '../config/balance';
 import { chronicle } from '../chronicle';
 import { settleCargo } from '../construction';
+import { releaseSalvage } from '../redOnes/salvage';
 import { loseDiscoveries } from '../exploration';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { assignHousing, emptyHouses, freeBedsByHouse, isHouse, largestFreeHouse } from '../economy';
@@ -58,6 +59,7 @@ const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 /** Takes a citizen out of the simulation (death or departure), keeping everything consistent. */
 export function removeCitizen(ctx: TickContext, c: Citizen, outcome: { died: DeathCause } | { left: true }): void {
   const { state } = ctx;
+  releaseSalvage(state, c, ctx.tick);
   settleCargo(state, c, 'died' in outcome ? 'lost' : 'returned');
   releaseAllFor(state.board, c.id);
   // A scout lost far from home takes unshared discoveries with them.
@@ -75,6 +77,16 @@ export function removeCitizen(ctx: TickContext, c: Citizen, outcome: { died: Dea
   leaveHousehold(state, c);
   const i = state.citizens.indexOf(c);
   if (i >= 0) state.citizens.splice(i, 1);
+  const partyId = state.redOnes.fighters.get(c.id)?.partyId;
+  state.redOnes.fighters.delete(c.id);
+  state.redOnes.citizenHits.delete(c.id);
+  const partyIndex = state.redOnes.parties.findIndex((p) => p.id === partyId);
+  const party = state.redOnes.parties[partyIndex];
+  if (party) {
+    const memberIndex = party.members.indexOf(c.id);
+    if (memberIndex >= 0) party.members.splice(memberIndex, 1);
+    if (!party.members.length) state.redOnes.parties.splice(partyIndex, 1);
+  }
   if ('died' in outcome) {
     recordDeath(metricsOf(state, c.settlementId), outcome.died);
     ctx.emit('citizenDied', { id: c.id, name: c.name, cause: outcome.died });
@@ -240,7 +252,9 @@ export class PopulationSystem implements SimSystem {
     for (const h of [...state.households]) {
       if (h.settlementId !== sid) continue;
       if (rng.next() >= EMIGRATION.CHANCE_PER_DAY * severity * hazardEffects(state, sid).emigration) continue;
-      for (const c of householdMembers(state, h)) removeCitizen(ctx, c, { left: true });
+      const members = householdMembers(state, h);
+      if (members.some((c) => (state.redOnes.fighters.get(c.id)?.partyId ?? null) !== null)) continue;
+      for (const c of members) removeCitizen(ctx, c, { left: true });
     }
   }
 

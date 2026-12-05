@@ -26,6 +26,7 @@
 import {
   BUILDING_DEFS,
   BuildingStage,
+  BuildingType,
   upgradeCost,
   upgradeWork,
   findAccessTile,
@@ -40,6 +41,7 @@ import type { Citizen } from '../citizens/types';
 import { CONSTRUCTION, PLACEMENT, SETTLERS, TIME } from '../config/balance';
 import type { SimServices, SimSystem, SimulationState, TickContext } from '../core/types';
 import { assignHousing, availableGood } from '../economy';
+import { isPreparedByPath } from '../infrastructure';
 import { logPlanning } from '../planning/state';
 import { ALL_GOODS, ResourceType, type Good } from '../resources';
 import { clearTile } from '../world/mutate';
@@ -58,9 +60,9 @@ export function siteStillFree(state: SimulationState, b: Building): boolean {
     for (let x = b.x; x < b.x + b.width; x++) {
       if (x < 0 || y < 0 || x >= world.width || y >= world.height) return false;
       const i = y * world.width + x;
-      if (occupancy[i] !== 0) return false;
+      if (occupancy[i] !== 0 || state.redOnes.vines.has(i)) return false;
       if (!TERRAIN_INFO[world.terrain[i] as Terrain].walkable) return false;
-      if (world.resource[i] !== ResourceType.None && world.resource[i] !== ResourceType.WildFood) return false;
+      if (world.resource[i] !== ResourceType.None && world.resource[i] !== ResourceType.WildFood && !isPreparedByPath(state, i)) return false;
     }
   }
   return true;
@@ -82,14 +84,19 @@ export function reserveSite(state: SimulationState, b: Building): boolean {
   if (!c || b.stage !== BuildingStage.Planned) return false;
   if (!siteStillFree(state, b) || !canReserve(state, b)) return false;
   const { world, occupancy } = state;
+  const preferred = b.access;
+  if (BUILDING_DEFS[b.type].defenceHealth !== undefined && state.buildings.some((other) =>
+    other.id !== b.id && other.construction && other.stage !== BuildingStage.Planned &&
+    other.access?.x === b.x && other.access.y === b.y)) return false;
   stampFootprint(occupancy, world.width, world.height, b);
-  for (let y = b.y; y < b.y + b.height; y++) for (let x = b.x; x < b.x + b.width; x++) clearTile(state, y * world.width + x);
-  const access = findAccessTile(b, (x, y) => isWalkable(world, x, y), occupancy, world.width);
+  const access = preferred && isWalkable(world, preferred.x, preferred.y) && occupancy[preferred.y * world.width + preferred.x] === 0
+    ? preferred : findAccessTile(b, (x, y) => isWalkable(world, x, y), occupancy, world.width);
   if (!access) {
     // Would be sealed in: undo.
     for (let y = b.y; y < b.y + b.height; y++) for (let x = b.x; x < b.x + b.width; x++) occupancy[y * world.width + x] = 0;
     return false;
   }
+  for (let y = b.y; y < b.y + b.height; y++) for (let x = b.x; x < b.x + b.width; x++) clearTile(state, y * world.width + x);
   b.access = access;
   for (const g of ALL_GOODS) c.reserved[g] = c.required[g];
   b.stage = BuildingStage.SiteReserved;
@@ -175,6 +182,7 @@ function postBuildJobs(state: SimulationState, b: Building, tick: number): void 
 function complete(ctx: TickContext, b: Building): void {
   const { state, tick } = ctx;
   b.stage = BuildingStage.Operating;
+  if (b.type === BuildingType.Gate) ctx.services.paths.invalidateTiles(new Set([b.y * state.world.width + b.x]));
   b.construction = null;
   b.condition = 100;
   b.completedTick = tick;
@@ -241,6 +249,8 @@ export function removeBuilding(state: SimulationState, services: Pick<SimService
     }
   }
   if (tiles.size > 0) services.paths.invalidateTiles(tiles);
+  state.redOnes.buildingHits.delete(b.id);
+  state.redOnes.towerShots.delete(b.id);
   removeOpenTasksFor(state.board, b.id);
   // Jobs already taken end themselves when their citizen finds the building gone;
   // a hauler's load goes back to storage (settleCargo).
@@ -394,7 +404,7 @@ export class ConstructionSystem implements SimSystem {
   private decay(state: SimulationState): void {
     for (const b of state.buildings) {
       if (b.stage !== BuildingStage.Operating) continue;
-      b.condition = Math.max(0, b.condition - CONSTRUCTION.DECAY_PER_DAY);
+      if (BUILDING_DEFS[b.type].defenceHealth === undefined) b.condition = Math.max(0, b.condition - CONSTRUCTION.DECAY_PER_DAY);
       if (b.condition < CONSTRUCTION.REPAIR_BELOW && !b.construction) {
         const def = BUILDING_DEFS[b.type];
         b.construction = newConstruction('repair', def.maintenance, Math.round(def.buildWork * CONSTRUCTION.REPAIR_WORK_FRACTION));

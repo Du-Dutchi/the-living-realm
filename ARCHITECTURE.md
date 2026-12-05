@@ -1,5 +1,7 @@
 # Architecture
 
+The isometric and classic renderers share a read-only projection for corruption effects and map picking. Raid orders sent by the world scene are relayed through the UI store to the game session. Save format 7 adds Scar, corruption, and raid state. Existing saves receive the usual grace period before their first Scar.
+
 ## Layers
 
 ```

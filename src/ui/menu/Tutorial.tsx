@@ -67,6 +67,14 @@ const PAGES: ReadonlyArray<{ title: string; body: readonly string[] }> = [
     ],
   },
   {
+    title: 'Scars and Raid Parties',
+    body: [
+      'Scars spread red vines and release Red Ones. Citizens rally in pairs when they spot danger. The Chronicle records sightings.',
+      'Raise a Raid Party in the Settlement panel (O). Left-click a member or drag over several parties to select them. Right-click to move or attack. Their needs pause until you disband them. Middle-drag or use W A S D to pan.',
+      'Sealing the Scar stops new growth. Disband the party to send its members back to work. Peaceful difficulty keeps new Scars from opening.',
+    ],
+  },
+  {
     title: 'Saving',
     body: [
       'The game autosaves every few in-game days (Settings) and when you quit to the menu. Esc opens the game menu to save, load or export.',

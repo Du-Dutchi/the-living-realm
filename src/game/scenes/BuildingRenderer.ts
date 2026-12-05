@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
-import { ALL_GOODS, BuildingType, constructionProgress, tickToCalendar, type Building } from '../../engine';
+import { ALL_GOODS, BUILDING_DEFS, BuildingType, constructionProgress, tickToCalendar, type Building, type BuildingRotation, type PlacementCheck } from '../../engine';
+import { NEIGHBOURS_4 } from '../../engine/world/grid';
 import type { Projection } from '../projection';
 import type { DeepReadonly, WorldView } from '../view/WorldView';
 import { buildingTextureKey, createBuildingCanvas, createSkeletonCanvas } from '../tiles/buildings';
@@ -78,7 +79,7 @@ export class BuildingRenderer {
     if (!manifest || manifest.sprites.length === 0 || !this.scene.sys.isActive()) return;
     const load = this.scene.load;
     for (const s of manifest.sprites) {
-      const key = spriteKey(s.building, s.variant, s.tier, s.stage, s.look);
+      const key = spriteKey(s.building, s.variant, s.tier, s.stage, s.look, s.rotation);
       load.image(`sprite-${key}`, manifest.dir + s.file);
       this.isoArt.set(`sprite-${key}`, { anchorX: s.anchor.x, anchorY: s.anchor.y, width: s.width, height: s.height, scale: s.scale, rise: buildingAsset(s.building as BuildingType).rise });
       if (s.shadow) {
@@ -87,7 +88,7 @@ export class BuildingRenderer {
       }
     }
     load.once('complete', () => {
-      for (const s of manifest.sprites) this.rendered.set(spriteKey(s.building, s.variant, s.tier, s.stage, s.look), s);
+      for (const s of manifest.sprites) this.rendered.set(spriteKey(s.building, s.variant, s.tier, s.stage, s.look, s.rotation), s);
       // Redraw everything with the rendered art where it exists.
       for (const sprite of this.sprites.values()) sprite.key = '';
       this.sinceRefresh = Number.POSITIVE_INFINITY;
@@ -138,6 +139,7 @@ export class BuildingRenderer {
 
   /** Dimetric art geometry (anchor, scale, rise) by texture key. */
   private readonly isoArt = new Map<string, ArtGeometry>();
+  private preview: Phaser.GameObjects.Image | null = null;
 
   private get iso(): boolean {
     return this.projection.id === 'dimetric';
@@ -151,29 +153,54 @@ export class BuildingRenderer {
   }
 
   /** Dimetric sprite from the asset registry for a building's type, variant, age, stage and (farms) crop. */
+  private variant(b: DeepReadonly<Building>): number {
+    if (!BUILDING_DEFS[b.type].defenceHealth || b.type === BuildingType.Tower) return variantFor(b.type, b.id);
+    const { buildings, occupancy, world } = this.simulation.state;
+    let mask = 0;
+    for (let i = 0; i < NEIGHBOURS_4.length; i++) {
+      const [dx, dy] = NEIGHBOURS_4[i]!;
+      const x = b.x + dx;
+      const y = b.y + dy;
+      if (x < 0 || y < 0 || x >= world.width || y >= world.height) continue;
+      const id = occupancy[y * world.width + x];
+      if (id && buildings.some((other) => other.id === id && BUILDING_DEFS[other.type].defenceHealth)) mask |= 1 << i;
+    }
+    return mask || (b.rotation && b.rotation % 2 === 1 ? 12 : 3);
+  }
+
   private isoTexture(b: DeepReadonly<Building>, tier: ArchitectureTier, crop: CropStage, extra: boolean): string {
-    const variant = variantFor(b.type, b.id);
+    const variant = this.variant(b);
     const stage = this.isoStage(b);
     const look = b.type === BuildingType.Farm || crop === 'snow' ? crop : 'green';
-    const renderedKey = spriteKey(b.type, variant, tier, stage, look);
+    const rotation = this.modelRotation(b.type, b.rotation);
+    return this.isoLook(b.type, tier, variant, stage, look, extra, rotation);
+  }
+
+  private modelRotation(type: BuildingType, rotation: BuildingRotation = 0): BuildingRotation {
+    return BUILDING_DEFS[type].defenceHealth && type !== BuildingType.Tower ? 0 : rotation;
+  }
+
+  private isoLook(type: BuildingType, tier: ArchitectureTier, variant: number, stage: Stage, crop: CropStage, extra: boolean, rotation: BuildingRotation): string {
+    const renderedKey = spriteKey(type, variant, tier, stage, crop, rotation);
     if (!extra && this.rendered.has(renderedKey) && this.scene.textures.exists(`sprite-${renderedKey}`)) return `sprite-${renderedKey}`;
-    const key = `iso-${b.type}-${variant}-${tier}-${stage}-${look}${extra ? '-x' : ''}`;
+    const key = `iso-${type}-${variant}-${tier}-${stage}-${crop}-r${rotation}${extra ? '-x' : ''}`;
     if (!this.scene.textures.exists(key)) {
-      const art = paintBuilding(b.type, { tier, variant, stage, crop: look, extra });
+      const art = paintBuilding(type, { tier, variant, stage, crop, extra, rotation });
       this.isoArt.set(key, geometryOf(art));
       this.scene.textures.addCanvas(key, art.canvas);
     }
     return key;
   }
 
-  private isoShadowTexture(b: DeepReadonly<Building>): string {
-    const variant = variantFor(b.type, b.id);
+  private isoShadowTexture(b: DeepReadonly<Building>, texture?: string): string {
+    const variant = this.variant(b);
     const stage = this.isoStage(b);
-    const renderedKey = spriteKey(b.type, variant, 0, stage, 'green');
-    if (this.rendered.get(renderedKey)?.shadow && this.scene.textures.exists(`sprite-shadow-${renderedKey}`)) return `sprite-shadow-${renderedKey}`;
-    const key = `iso-shadow-${b.type}-${variant}-${stage}`;
+    const rotation = this.modelRotation(b.type, b.rotation);
+    const renderedKey = texture?.startsWith('sprite-') ? texture.slice('sprite-'.length) : null;
+    if (renderedKey && this.rendered.get(renderedKey)?.shadow && this.scene.textures.exists(`sprite-shadow-${renderedKey}`)) return `sprite-shadow-${renderedKey}`;
+    const key = `iso-shadow-${b.type}-${variant}-${stage}-r${rotation}`;
     if (!this.scene.textures.exists(key)) {
-      const art = paintBuildingShadow(b.type, variant, stage);
+      const art = paintBuildingShadow(b.type, variant, stage, rotation);
       this.isoArt.set(key, geometryOf(art));
       this.scene.textures.addCanvas(key, art.canvas);
     }
@@ -199,6 +226,34 @@ export class BuildingRenderer {
     if (!art) return;
     image.setOrigin(art.anchorX / art.width, art.anchorY / art.height).setScale(art.scale);
     if (art.alpha !== undefined) image.setAlpha(art.alpha);
+  }
+
+  /** The same art and orientation as a finished building, over the placement guide. */
+  previewPlacement(check: PlacementCheck | null): void {
+    if (!check) {
+      this.preview?.setVisible(false);
+      return;
+    }
+    const { type, x, y, width, height, rotation } = check;
+    const { progress, nextEntityId } = this.simulation.state;
+    const tier = tierForAge(progress.age);
+    const variant = BUILDING_DEFS[type].defenceHealth && type !== BuildingType.Tower
+      ? (rotation % 2 === 1 ? 12 : 3)
+      : variantFor(type, nextEntityId);
+    const calendar = tickToCalendar(this.simulation.clock.tick);
+    const seasonCrop = cropStage(calendar.seasonIndex, calendar.day);
+    const crop = type === BuildingType.Farm || seasonCrop === 'snow' ? seasonCrop : 'green';
+    const key = this.iso
+      ? this.isoLook(type, tier, variant, 'complete', crop, false, this.modelRotation(type, rotation))
+      : this.texture(type, tier, crop, variant);
+    this.preview ??= this.scene.add.image(0, 0, key).setDepth(31.1);
+    const at = this.iso ? this.projection.tileToWorld(x, y) : this.projection.tileToWorld(x + width / 2, y + height / 2);
+    this.preview.setTexture(key).setPosition(at.x, at.y).setVisible(true);
+    if (this.iso) this.anchor(this.preview);
+    else this.preview.setOrigin(0.5).setAngle(rotation * 90);
+    this.preview.setAlpha(check.ok ? 0.68 : 0.43);
+    if (check.ok) this.preview.clearTint();
+    else this.preview.setTint(0xe98779);
   }
 
   /** Texture for a type in a style (and crop stage), painted the first time it is needed. */
@@ -242,7 +297,8 @@ export class BuildingRenderer {
       const tier = tierForAge(finished ? b.level : progress.age);
       const extra = finished && levelAddition(b.type, b.level);
       const farm = b.type === BuildingType.Farm;
-      const key = `${stateKey(b)}|${tier}|${extra ? 'x' : ''}|${farm || (this.iso && crop === 'snow') ? crop : ''}`;
+      const variant = this.variant(b);
+      const key = `${stateKey(b)}|${tier}|${variant}|${extra ? 'x' : ''}|${farm || (this.iso && crop === 'snow') ? crop : ''}`;
       // Camera culling: buildings off screen are hidden (their state is still tracked).
       const fb = this.projection.footprintBounds(b.x, b.y, b.width, b.height);
       const up = this.iso ? 200 : 8;
@@ -253,7 +309,7 @@ export class BuildingRenderer {
         if (this.iso) {
           sprite.image.setTexture(this.isoTexture(b, tier, crop, extra));
           this.anchor(sprite.image);
-        } else sprite.image.setTexture(this.texture(b.type, tier, farm ? crop : undefined, variantFor(b.type, b.id), extra));
+        } else sprite.image.setTexture(this.texture(b.type, tier, farm ? crop : undefined, variant, extra));
         this.redraw(b, sprite);
         sprite.wantImage = sprite.image.visible;
         sprite.wantSkeleton = sprite.skeleton.visible;
@@ -284,13 +340,18 @@ export class BuildingRenderer {
 
   private create(b: DeepReadonly<Building>): BuildingSprite {
     if (this.iso) return this.createIso(b);
-    const at = this.projection.tileToWorld(b.x, b.y);
+    const rotation = b.rotation ?? 0;
+    const at = this.projection.tileToWorld(b.x + (rotation ? b.width / 2 : 0), b.y + (rotation ? b.height / 2 : 0));
     const skeleton = this.scene.add
       .image(at.x, at.y, this.skeletonTexture(b.type))
       .setOrigin(0, 0)
       .setDepth(4.9)
       .setVisible(false);
     const image = this.scene.add.image(at.x, at.y, this.texture(b.type, 0)).setOrigin(0, 0).setDepth(5);
+    if (rotation) {
+      image.setOrigin(0.5).setAngle(rotation * 90);
+      skeleton.setOrigin(0.5).setAngle(rotation * 90);
+    }
     const overlay = this.scene.add.graphics().setDepth(6);
     const sprite: BuildingSprite = { image, skeleton, overlay, key: '', wantImage: true, wantSkeleton: false, inView: true };
     this.sprites.set(b.id, sprite);
@@ -368,8 +429,10 @@ export class BuildingRenderer {
         // The frame goes up first; the finished building rises over it with labour.
         const labour = job ? Math.min(1, job.work / Math.max(1, job.workRequired)) : 1;
         skeleton.setVisible(labour < 1);
-        const shown = Math.round(h * Math.max(0, (labour - 0.15) / 0.85));
-        image.setVisible(shown > 0).setCrop(0, h - shown, w, shown).setAlpha(1).clearTint();
+        const fraction = Math.max(0, (labour - 0.15) / 0.85);
+        const shown = Math.round(h * fraction);
+        const revealed = Math.round(image.height * fraction);
+        image.setVisible(shown > 0).setCrop(0, image.height - revealed, image.width, revealed).setAlpha(1).clearTint();
         // Light scaffolding poles while work goes on.
         g.lineStyle(1, 0xa8733a, 0.8);
         for (let d = 1; d < w; d += 9) g.lineBetween(x + d + 0.5, y + h - shown - 2, x + d + 0.5, y + h - 1);
@@ -460,7 +523,7 @@ export class BuildingRenderer {
       case 'complete': {
         // Frame, then walls, then the roof going on: each its own sprite from the registry.
         image.setVisible(true).setCrop().setAlpha(1).clearTint();
-        skeleton.setTexture(this.isoShadowTexture(b)).setVisible(true);
+        skeleton.setTexture(this.isoShadowTexture(b, image.texture.key)).setVisible(true);
         this.anchor(skeleton);
         if (this.isoStage(b) !== 'complete') {
           g.lineStyle(2, 0xa8733a, 0.8);
@@ -471,7 +534,7 @@ export class BuildingRenderer {
       }
       case 'operating': {
         image.setVisible(true).setCrop().setAlpha(1);
-        skeleton.setTexture(this.isoShadowTexture(b)).setVisible(true);
+        skeleton.setTexture(this.isoShadowTexture(b, image.texture.key)).setVisible(true);
         this.anchor(skeleton);
         const wear = Math.max(0, 50 - b.condition) / 50;
         if (wear > 0) {

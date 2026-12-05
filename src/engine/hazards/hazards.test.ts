@@ -117,8 +117,11 @@ describe('warnings before events', () => {
     const sim = new Simulation({ autoBuild: true, seed: 'hazard-a', difficulty: 'peaceful' });
     sim.runTicks(DAY * 6);
     const s = capital(sim);
-    s.stockpile.food = 0;
-    sim.runTicks(DAY * 2);
+    // Keep food scarce while the advisor samples the risk.
+    for (let t = 0; t < DAY * 2; t++) {
+      s.stockpile.food = 0;
+      sim.runTicks(1);
+    }
     const advice = sim.state.advisors.active.find((a) => a.ruleId === 'hazard-famine');
     expect(advice).toBeDefined();
     expect(advice?.why).toMatch(/food in store/);
@@ -223,6 +226,7 @@ describe('recovery and decline', () => {
   /** A settlement hit by an outbreak and a famine at once, then governed well or badly. */
   const crisis = (govern: (sim: Simulation, sid: number) => void) => {
     const sim = new Simulation({ autoBuild: true, seed: 'hazard-a', difficulty: 'harsh' });
+    sim.state.redOnes.openAt = Infinity;
     sim.runTicks(DAY * 30);
     const s = capital(sim);
     const popBefore = sim.state.citizens.length;

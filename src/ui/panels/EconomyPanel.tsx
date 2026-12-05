@@ -1,3 +1,4 @@
+import { InfoSection } from '../components/InfoSection';
 import { Fragment } from 'react';
 import { BUILDING_DEFS, FOOTPATHS, PATH_LEVEL_NAMES, TRADE, WORKFORCE_BUCKET_LABELS, type TradeGoodStatus } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
@@ -22,8 +23,7 @@ export function EconomyPanel() {
 
   return (
     <div className="economy">
-      <section className="section">
-        <h3 className="section__title">Labour</h3>
+      <InfoSection title="Labour" details={<>
         <WorkforceBar label="Now" workforce={gov.workforce.current} total={total} />
         <WorkforceBar label="Projected" workforce={gov.workforce.projected} total={total} />
         <div className="workforce-legend">
@@ -46,10 +46,12 @@ export function EconomyPanel() {
             <dd>{m.productivity} goods per worker per day</dd>
           </dl>
         )}
-      </section>
+      </>}>
+        <h3 className="section__title">Labour</h3>
+        <p className="small">{m ? Math.round(m.employment * 100) + "% working time" : "First report at dawn"}</p>
+      </InfoSection>
 
-      <section className="section">
-        <h3 className="section__title">Production</h3>
+      <InfoSection title="Production" details={<>
         {producers.length === 0 ? (
           <p className="dim">No farms, camps or workshops yet — order them from the build catalog (B).</p>
         ) : (
@@ -81,7 +83,10 @@ export function EconomyPanel() {
             })}
           </ul>
         )}
-      </section>
+      </>}>
+        <h3 className="section__title">Production</h3>
+        <p className="small">{producers.reduce((n, b) => n + b.operating, 0)} sites in use</p>
+      </InfoSection>
 
       <TradeSection />
       <RoadsSection />
@@ -106,8 +111,7 @@ function TradeSection() {
   const toggleTrade = useGameStore((s) => s.toggleTrade);
   return (
     <>
-      <section className="section">
-        <h3 className="section__title">Treasury and taxes</h3>
+      <InfoSection title="Treasury" details={<>
         <dl className="gov-stats">
           <dt>Treasury</dt>
           <dd>
@@ -134,10 +138,12 @@ function TradeSection() {
           <dd>{spec}</dd>
         </dl>
         <p className="dim small">Coin stays in this settlement's chest; it only travels in a merchant's purse.</p>
-      </section>
+      </>}>
+        <h3 className="section__title">Treasury</h3>
+        <p className="small">{t.treasury} gold</p>
+      </InfoSection>
 
-      <section className="section">
-        <h3 className="section__title">Market: supply and demand</h3>
+      <InfoSection title="Market" details={<>
         {!t.hasMarket && (
           <p className="dim small">
             No market yet. One is built once the settlement has {TRADE.MARKET_MIN_POP} people and a neighbour to trade with; until then
@@ -177,15 +183,12 @@ function TradeSection() {
           </table>
         </div>
         <p className="dim small">Prices rise as stock falls below what the settlement wants. Merchants buy where goods are cheap and sell where they are dear.</p>
-      </section>
+      </>}>
+        <h3 className="section__title">Market</h3>
+        <p className="small">{t.hasMarket ? 'Market open' : 'No market'}</p>
+      </InfoSection>
 
-      <section className="section">
-        <h3 className="section__title">
-          Trade routes{' '}
-          <button type="button" className={`btn btn--small ${showTrade ? 'is-active' : ''}`} onClick={toggleTrade} title="Trade overlay (X)">
-            {showTrade ? 'Hide on map' : 'Show on map'}
-          </button>
-        </h3>
+      <InfoSection title="Trade routes" details={<>
         <p className="small">
           Carts {t.carts - t.cartsOut}/{t.carts} at home · up to {t.merchantLimit} merchant{t.merchantLimit === 1 ? '' : 's'} on the road
         </p>
@@ -237,7 +240,13 @@ function TradeSection() {
           {t.realm.trips} trips, {t.realm.units} units, {Math.round(t.realm.value)} gold so far
           {t.realm.lost > 0 ? ` · ${t.realm.lost} shipments lost` : ''}
         </p>
-      </section>
+      </>}>
+        <h3 className="section__title">Trade routes</h3>
+        <p className="small">{t.routes.length} routes · {t.shipments.length} shipments</p>
+        <button type="button" className="btn btn--small" aria-pressed={showTrade} onClick={toggleTrade}>
+          {showTrade ? 'Hide on map' : 'Show on map'}
+        </button>
+      </InfoSection>
     </>
   );
 }
@@ -248,8 +257,7 @@ function RoadsSection() {
   const rw = session.simulation.getRoadWorks(viewedSettlement());
   const levels = rw.census.levels;
   return (
-    <section className="section">
-      <h3 className="section__title">Roads and bridges</h3>
+    <InfoSection title="Roads and bridges" details={<>
       <dl className="gov-stats">
         {([1, 2, 3, 4] as const).map((lv) => (
           <Fragment key={lv}>
@@ -281,6 +289,8 @@ function RoadsSection() {
         Footpaths wear in where people walk. Busy ways and trade routes are upgraded to dirt, improved and paved roads, paid from local
         timber, stone and gold, faster under a high Infrastructure policy. Bridges replace fords where they shorten important journeys.
       </p>
-    </section>
+    </>}>
+      <h3 className="section__title">Roads and bridges</h3>
+    </InfoSection>
   );
 }

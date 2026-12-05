@@ -8,6 +8,7 @@
  * so a separate ground shadow can be cast from them.
  */
 import { BuildingType } from '../../../engine';
+import { NEIGHBOURS_4 } from '../../../engine/world/grid';
 import type { ArchitectureTier, CropStage } from '../../visual/rules';
 import {
   RES,
@@ -57,6 +58,11 @@ export interface Painter {
   readonly volumes: Volume[];
   /** Where windows and chimney tops were painted (canvas pixels), for night glow and smoke. */
   readonly lights?: LightAnchors;
+  readonly orientation?: {
+    readonly rotation: 1 | 2 | 3;
+    readonly point: (x: number, y: number) => Pt;
+    readonly groundAt: At;
+  };
 }
 
 export interface LightAnchors {
@@ -77,9 +83,18 @@ export function materialsFor(tier: ArchitectureTier): Materials {
 const LIT_SW = 1;
 const LIT_SE = 0.72;
 
+function turnedBounds(point: (x: number, y: number) => Pt, x0: number, y0: number, x1: number, y1: number) {
+  const a = point(x0, y0);
+  const b = point(x1, y1);
+  return { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
+}
+
 /** A small solid block: two visible walls and a top. */
 export function block(p: Painter, x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, colour: string, kind: 'stone' | 'planks' | 'plain' = 'plain'): void {
-  const { ctx, at, r } = p;
+  if (z0 === 0) p.volumes.push({ x0, y0, x1, y1, h: z1 });
+  const { ctx, r, orientation } = p;
+  const at = orientation?.groundAt ?? p.at;
+  if (orientation) ({ x0, y0, x1, y1 } = turnedBounds(orientation.point, x0, y0, x1, y1));
   const paint = (lit: number) => (w: number, h: number) => {
     if (kind === 'stone') stone(ctx, w, h, r, colour, lit);
     else if (kind === 'planks') planks(ctx, w, h, r, colour, lit);
@@ -91,7 +106,6 @@ export function block(p: Painter, x0: number, y0: number, x1: number, y1: number
   face(ctx, at(x0, y1, z0), at(x1, y1, z0), at(x0, y1, z1), paint(LIT_SW));
   face(ctx, at(x1, y1, z0), at(x1, y0, z0), at(x1, y1, z1), paint(LIT_SE));
   poly(ctx, [at(x0, y0, z1), at(x1, y0, z1), at(x1, y1, z1), at(x0, y1, z1)], shade(colour, 1.12), 'rgba(0,0,0,0.25)', 0.6);
-  if (z0 === 0) p.volumes.push({ x0, y0, x1, y1, h: z1 });
 }
 
 /** A barrel standing at (x, y). */
@@ -168,6 +182,26 @@ export interface HouseSpec {
 
 /** A building body: plinth, walls, gable, roof, chimney, door and windows, in construction stage order. */
 export function house(p: Painter, s: HouseSpec): void {
+  p.volumes.push({ x0: s.x0, y0: s.y0, x1: s.x1, y1: s.y1, h: p.stage === 'frame' ? s.wall * 0.3 : s.wall + s.roof * 0.6 });
+  const orientation = p.orientation;
+  if (!orientation) {
+    drawHouse(p, s);
+    return;
+  }
+  const { point, rotation, groundAt } = orientation;
+  const bounds = turnedBounds(point, s.x0, s.y0, s.x1, s.y1);
+  const ridge = rotation % 2 === 1 && s.ridge !== 'hip' ? (s.ridge === 'x' ? 'y' : 'x') : s.ridge;
+  const facade = s.door ?? (s.door === null ? null : 'sw');
+  const door = rotation === 1 && facade === 'se' ? 'sw' : rotation === 3 && facade === 'sw' ? 'se' : null;
+  const chimney = s.chimney == null ? undefined : point(
+    s.x0 + (s.x1 - s.x0) * s.chimney,
+    s.ridge === 'y' ? s.y0 + (s.y1 - s.y0) * 0.3 : (s.y0 + s.y1) / 2 - 0.08,
+  );
+  const { orientation: _local, ...worldPainter } = p;
+  drawHouse({ ...worldPainter, at: groundAt }, { ...s, ...bounds, ridge, door }, chimney);
+}
+
+function drawHouse(p: Painter, s: HouseSpec, chimney?: Pt): void {
   const { ctx, at, r, mats, stage } = p;
   const { x0, y0, x1, y1, wall, roof } = s;
   const plinthH = s.plinth ?? (p.tier >= 1 ? 7 : 4);
@@ -176,7 +210,6 @@ export function house(p: Painter, s: HouseSpec): void {
   const ym = (y0 + y1) / 2;
   const wallKind = s.walls ?? (p.tier === 2 ? 'stone' : 'daub');
   const framed = stage === 'frame';
-  p.volumes.push({ x0, y0, x1, y1, h: stage === 'frame' ? wall * 0.3 : wall + roof * 0.6 });
 
   // Stone plinth.
   face(ctx, at(x0, y1, 0), at(x1, y1, 0), at(x0, y1, plinthH), (w, h) => stone(ctx, w, h, r, mats.stone, LIT_SW));
@@ -198,7 +231,7 @@ export function house(p: Painter, s: HouseSpec): void {
     g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, h - 8 * RES, w, 8 * RES);
-    const doorHere = (s.door ?? 'sw') === along;
+    const doorHere = (s.door === undefined ? 'sw' : s.door) === along;
     const doorU = w * (s.doorAt ?? 0.5);
     if (doorHere) door(ctx, doorU, 9 * RES, Math.min(h - 6 * RES, 18 * RES), mats.timber, lit, s.arched);
     const n = s.windows ?? Math.max(1, Math.round(len * 1.2));
@@ -301,8 +334,8 @@ export function house(p: Painter, s: HouseSpec): void {
   if (stage !== 'complete') rafters(p, s, o, covered);
 
   if (s.chimney != null && stage === 'complete') {
-    const cx = x0 + (x1 - x0) * s.chimney;
-    const cy = s.ridge === 'y' ? y0 + (y1 - y0) * 0.3 : ym - 0.08;
+    const cx = chimney?.x ?? x0 + (x1 - x0) * s.chimney;
+    const cy = chimney?.y ?? (s.ridge === 'y' ? y0 + (y1 - y0) * 0.3 : ym - 0.08);
     const top = wall + roof * 0.85 + 10;
     block(p, cx - 0.09, cy - 0.09, cx + 0.09, cy + 0.09, wall + roof * 0.4, top, mats.stone, 'stone');
     poly(ctx, [at(cx - 0.06, cy - 0.06, top), at(cx + 0.06, cy - 0.06, top), at(cx + 0.06, cy + 0.06, top), at(cx - 0.06, cy + 0.06, top)], '#1a1410');
@@ -825,8 +858,76 @@ function vegetableBeds(p: Painter, crop: CropStage, w: number, h: number, soil: 
   }
 }
 
+export const TOWER_BRAZIER_HEIGHT = 73;
+
+function paintTower(p: Painter): void {
+  block(p, 0.06, 0.06, 0.94, 0.94, 0, 9, '#817465', 'stone');
+  if (p.stage === 'frame') return;
+  const height = p.stage === 'walls' ? 41 : 62;
+  block(p, 0.15, 0.15, 0.85, 0.85, 0, height, '#948b7a', 'stone');
+  const { ctx, at } = p;
+  poly(ctx, [at(0.42, 0.85, 8), at(0.61, 0.85, 8), at(0.61, 0.85, 24), at(0.52, 0.85, 28), at(0.42, 0.85, 24)], '#33281e');
+  if (p.stage === 'walls') return;
+  block(p, 0.06, 0.06, 0.94, 0.94, 59, 65, '#716759', 'stone');
+  for (const x of [0.07, 0.41, 0.75]) {
+    block(p, x, 0.07, x + 0.18, 0.24, 65, 74, '#a19682', 'stone');
+  }
+  for (const y of [0.41, 0.75]) {
+    block(p, 0.75, y, 0.93, y + 0.18, 65, 74, '#a19682', 'stone');
+    block(p, 0.07, y, 0.25, y + 0.18, 65, 74, '#a19682', 'stone');
+  }
+  block(p, 0.41, 0.41, 0.59, 0.59, 65, TOWER_BRAZIER_HEIGHT, '#51392e');
+  block(p, 0.41, 0.75, 0.59, 0.93, 65, 74, '#a19682', 'stone');
+}
+
+function paintBarrier(p: Painter, type: BuildingType, mask: number): void {
+  const stoneWall = type === BuildingType.Wall;
+  const gate = type === BuildingType.Gate;
+  const colour = stoneWall ? '#918777' : '#8b603b';
+  const material = stoneWall ? 'stone' : 'planks';
+  const height = p.stage === 'frame' ? 7 : stoneWall ? 33 : 19;
+  const width = stoneWall ? 0.26 : 0.075;
+  if (mask === 0) mask = 3;
+  if (gate) {
+    const alongX = (mask & 3) !== 0;
+    for (const offset of [0.2, 0.8]) {
+      const x = alongX ? offset : 0.5;
+      const y = alongX ? 0.5 : offset;
+      block(p, x - 0.07, y - 0.07, x + 0.07, y + 0.07, 0, height + 9, '#61442e', 'planks');
+    }
+    if (p.stage !== 'frame') {
+      const [x, y] = alongX ? [0.9, 0.57] : [0.57, 0.9];
+      block(p, 1 - x, 1 - y, x, y, height + 4, height + 9, '#a0764a', 'planks');
+    }
+    return;
+  }
+  for (let i = 0; i < NEIGHBOURS_4.length; i++) {
+    if (!(mask & (1 << i))) continue;
+    const [dx, dy] = NEIGHBOURS_4[i]!;
+    const x = 0.5 + dx * 0.5;
+    const y = 0.5 + dy * 0.5;
+    const x0 = Math.min(0.5, x) - (dy ? width : 0);
+    const x1 = Math.max(0.5, x) + (dy ? width : 0);
+    const y0 = Math.min(0.5, y) - (dx ? width : 0);
+    const y1 = Math.max(0.5, y) + (dx ? width : 0);
+    if (stoneWall || p.stage === 'frame') block(p, x0, y0, x1, y1, 0, height, colour, material);
+    else {
+      for (const z of [6, 13]) block(p, x0, y0, x1, y1, z, z + 4, colour, material);
+      block(p, 0.5 + dx * 0.35 - 0.046, 0.5 + dy * 0.35 - 0.046,
+        0.5 + dx * 0.35 + 0.046, 0.5 + dy * 0.35 + 0.046, 0, height + 4, '#725032', material);
+    }
+  }
+  block(p, 0.5 - width, 0.5 - width, 0.5 + width, 0.5 + width, 0, height + 3, colour, material);
+}
+
 export function paintBuildingType(p: Painter, type: BuildingType, w: number, h: number, variant: number, crop: CropStage): void {
   switch (type) {
+    case BuildingType.Fence:
+    case BuildingType.Gate:
+    case BuildingType.Wall:
+      return paintBarrier(p, type, variant);
+    case BuildingType.Tower:
+      return paintTower(p);
     case BuildingType.CommunalHall:
       return hall(p);
     case BuildingType.House:

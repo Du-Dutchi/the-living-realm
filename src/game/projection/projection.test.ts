@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { DIMETRIC, DimetricProjection, ORTHO, OrthoProjection } from './index';
+import { extendStroke } from './pathStroke';
+
+it('draws corner steps only in diagonal grid mode', () => {
+  const start = { x: 3, y: 4 };
+  const end = { x: 6, y: 1 };
+  const standard = extendStroke([start], end, false);
+  expect(standard).toHaveLength(7);
+  expect(standard.at(-1)).toEqual(end);
+  expect(extendStroke([start], end, true)).toEqual([start, { x: 4, y: 3 }, { x: 5, y: 2 }, end]);
+});
 
 describe('ortho projection (the current view)', () => {
   it('maps tiles to world pixels exactly as the renderer always has (16 px tiles)', () => {

@@ -414,6 +414,33 @@ export function createBuildingCanvas(type: BuildingType, tier: ArchitectureTier 
   if (!ctx) throw new Error('2D canvas unavailable');
   ctx.imageSmoothingEnabled = false;
   switch (type) {
+    case BuildingType.Fence:
+    case BuildingType.Gate:
+    case BuildingType.Wall: {
+      const horizontal = variant === 0 || (variant & 3) !== 0;
+      const wall = type === BuildingType.Wall;
+      const colour = wall ? '#a49a86' : '#88633b';
+      if (type === BuildingType.Gate) {
+        if (horizontal) {
+          px(ctx, colour, 0, 5, 5, 7);
+          px(ctx, colour, 11, 5, 5, 7);
+        } else {
+          px(ctx, colour, 5, 0, 6, 5);
+          px(ctx, colour, 5, 11, 6, 5);
+        }
+      } else {
+        if (horizontal) px(ctx, colour, 0, 5, w, 6);
+        if (variant & 12) px(ctx, colour, 5, 0, 6, h);
+        px(ctx, wall ? '#c1b8a2' : '#bf9363', 6, 6, 4, 4);
+      }
+      break;
+    }
+    case BuildingType.Tower:
+      px(ctx, '#50483c', 2, 3, 12, 12);
+      px(ctx, '#a09882', 3, 2, 10, 10);
+      px(ctx, '#68594b', 5, 4, 6, 6);
+      px(ctx, '#412f29', 7, 6, 2, 2);
+      break;
     case BuildingType.CommunalHall:
       paintHall(ctx, w);
       break;

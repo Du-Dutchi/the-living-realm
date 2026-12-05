@@ -7,6 +7,10 @@ import { ALL_BUILDING_TYPES, BUILDING_DEFS, Terrain } from '../engine';
 import { audio } from '../audio/AudioEngine';
 import { SILENCE, type AmbienceLevels } from '../audio/ambience';
 import { TRACKS } from '../audio/tracks';
+import {
+  paintRedOneAtlas, paintRootAtlas, paintScarAtlas, RED_CELL, REMAINS_FRAME, ROOT_CELL, ROOT_VARIANTS, SCAR_CELL, SCAR_FRAMES,
+} from '../game/art/iso/corruption';
+import { FIG_H, FIG_W, figureFrameName, paintFigureSheet } from '../game/art/iso/figures';
 import { TILE_SIZE } from '../game/palette';
 import { CITIZEN_H, CITIZEN_W, FRAME_ORDER, createCitizenSheets } from '../game/tiles/citizens';
 import {
@@ -55,6 +59,48 @@ function figure(row: HTMLElement, w: number, h: number, caption: string, scale =
 }
 
 const animations: Array<(t: number) => void> = [];
+
+{
+  const row = section('Red Ones and corruption');
+  row.id = 'corruption';
+  const red = paintRedOneAtlas();
+  const scar = paintScarAtlas();
+  const roots = paintRootAtlas();
+  const creature = figure(row, RED_CELL.width, RED_CELL.height, 'Red One · walk and tentacle strike', 2);
+  const rift = figure(row, SCAR_CELL.width, SCAR_CELL.height, 'Scar · ruptured ground', 2);
+  animations.push((t) => {
+    const beat = Math.floor(t / 140) % 20;
+    const pose = beat < 12 ? beat % 4 : beat < 16 ? 5 + beat - 12 : 4;
+    const facing = 1 + Math.floor(t / 2800) % 2;
+    creature.clearRect(0, 0, RED_CELL.width, RED_CELL.height);
+    creature.drawImage(red, facing * RED_CELL.width, pose * RED_CELL.height, RED_CELL.width, RED_CELL.height, 0, 0, RED_CELL.width, RED_CELL.height);
+    rift.clearRect(0, 0, SCAR_CELL.width, SCAR_CELL.height);
+    rift.drawImage(scar, (Math.floor(t / 150) % SCAR_FRAMES) * SCAR_CELL.width, 0, SCAR_CELL.width, SCAR_CELL.height, 0, 0, SCAR_CELL.width, SCAR_CELL.height);
+  });
+  for (const [frame, caption] of [[1, 'Light growth'], [ROOT_VARIANTS + 2, 'Medium growth'], [ROOT_VARIANTS * 2 + 2, 'Thick growth'], [REMAINS_FRAME, 'Remains']] as const) {
+    const ctx = figure(row, ROOT_CELL.width, ROOT_CELL.height, caption, 2);
+    ctx.drawImage(roots, frame * ROOT_CELL.width, 0, ROOT_CELL.width, ROOT_CELL.height, 0, 0, ROOT_CELL.width, ROOT_CELL.height);
+  }
+}
+
+{
+  const row = section('Citizen combat');
+  row.id = 'combat';
+  const sheets = ['gear', 'skin', 'cloth', 'hair-short'].map(paintFigureSheet);
+  for (const [pose, label] of [['thrust', 'Spear thrust'], ['shoot', 'Bow draw and release'], ['crossbow', 'Crossbow aim and recoil']] as const) {
+    const ctx = figure(row, FIG_W, FIG_H, label, 3);
+    animations.push((time) => {
+      const frame = Math.min(4, Math.floor(time / 150) % 9);
+      ctx.clearRect(0, 0, FIG_W, FIG_H);
+      for (const sheet of sheets) {
+        const point = sheet.frames.get(figureFrameName(2, pose, frame));
+        if (!point) continue;
+        const [x, y] = point;
+        ctx.drawImage(sheet.canvas, x, y, sheet.frameW, sheet.frameH, 0, 0, FIG_W, FIG_H);
+      }
+    });
+  }
+}
 
 // ── Terrain through the seasons ──────────────────────────────────────────
 {

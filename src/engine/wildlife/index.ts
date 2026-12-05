@@ -422,12 +422,12 @@ export function gameNear(state: SimulationState, x: number, y: number, radius: n
   return out;
 }
 
-export function killAnimal(state: SimulationState, id: number): Animal | undefined {
+export function killAnimal(state: SimulationState, id: number, hunted = true): Animal | undefined {
   const w = state.wildlife;
   const k = w.animals.findIndex((a) => a.id === id);
   if (k < 0) return undefined;
   const [a] = w.animals.splice(k, 1);
-  if (a) w.hunted[a.species] = (w.hunted[a.species] ?? 0) + 1;
+  if (a && hunted) w.hunted[a.species] = (w.hunted[a.species] ?? 0) + 1;
   return a;
 }
 

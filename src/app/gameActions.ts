@@ -7,6 +7,7 @@ import type { DifficultyId } from '../engine';
 import { SaveError, autosave, loadGame, saveGame, type SlotMeta } from '../persistence';
 import { useAppStore } from '../state/appStore';
 import { useGameStore } from '../state/gameStore';
+import { createFirstScarPlaytest } from './firstScarPlaytest';
 import { createGameSession, type GameSession } from './GameSession';
 
 const timer = (): number => performance.now();
@@ -21,6 +22,12 @@ function begin(session: GameSession, slot: { id: string; name: string } | null):
 
 export function startNewGame(seed: string, difficulty: DifficultyId): void {
   begin(createGameSession({ seed: seed.trim() || String(Math.floor(Math.random() * 0xffffffff)), difficulty }), null);
+}
+
+export function startFirstScarPlaytest(): void {
+  const simulation = createFirstScarPlaytest(timer);
+  begin(createGameSession({ simulation }), null);
+  useGameStore.getState().openPanel('chronicle');
 }
 
 /** Loads a save; resolves to a message for the player when a backup had to be used. */

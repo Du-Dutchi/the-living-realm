@@ -23,6 +23,7 @@ import { tickToCalendar } from '../core/calendar';
 import type { SimulationState } from '../core/types';
 import { TERRAIN_INFO, Terrain } from '../world/terrain';
 import type { TilePoint } from '../world/WorldMap';
+import type { VisibilityMap } from './visibility';
 
 export interface RegionGrid {
   readonly size: number;
@@ -67,6 +68,11 @@ export function expeditionSeason(tick: number): boolean {
   return EXPLORATION.WINTER_EXPEDITIONS || tickToCalendar(tick).seasonIndex !== 3;
 }
 
+/** Scouts react to growth in sight without using information from under fog. */
+export function isVisibleVineGrowth(state: SimulationState, visibility: Pick<VisibilityMap, 'isVisible'>, i: number): boolean {
+  return state.redOnes.vines.has(i) && !state.redOnes.retracting.has(i) && visibility.isVisible(i);
+}
+
 /** Share of a region's known tiles that are impassable or rivers. */
 function regionDanger(state: SimulationState, g: RegionGrid, r: number): number {
   const { world, explored } = state;
@@ -96,7 +102,7 @@ export interface RegionChoice {
  * A known, walkable land tile next to unexplored land, as close as possible to
  * the region's centre (searched within the region and a margin around it).
  */
-export function frontierTile(state: SimulationState, g: RegionGrid, r: number): TilePoint | null {
+export function frontierTile(state: SimulationState, g: RegionGrid, r: number, visibility: Pick<VisibilityMap, 'isVisible'>): TilePoint | null {
   const { world, explored } = state;
   const centre = regionCentre(g, r);
   const margin = g.size;
@@ -109,7 +115,7 @@ export function frontierTile(state: SimulationState, g: RegionGrid, r: number): 
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
       const i = y * world.width + x;
-      if (explored[i] !== 1) continue;
+      if (explored[i] !== 1 || isVisibleVineGrowth(state, visibility, i)) continue;
       const t = world.terrain[i] as Terrain;
       if (!TERRAIN_INFO[t].walkable || TERRAIN_INFO[t].isWater) continue;
       if (explored[i - 1] === 1 && explored[i + 1] === 1 && explored[i - world.width] === 1 && explored[i + world.width] === 1) continue;
@@ -145,7 +151,7 @@ export function rankRegions(state: SimulationState, g: RegionGrid, home: TilePoi
  * Next survey waypoint for a scout inside its region: the frontier tile there
  * with the most unknown around it, at least a few tiles from where they stand.
  */
-export function nextSurveyPoint(state: SimulationState, g: RegionGrid, r: number, from: TilePoint): TilePoint | null {
+export function nextSurveyPoint(state: SimulationState, g: RegionGrid, r: number, from: TilePoint, visibility: Pick<VisibilityMap, 'isVisible'>): TilePoint | null {
   const { world, explored } = state;
   const x0 = Math.max(1, (r % g.cols) * g.size - 4);
   const y0 = Math.max(1, Math.floor(r / g.cols) * g.size - 4);
@@ -156,7 +162,7 @@ export function nextSurveyPoint(state: SimulationState, g: RegionGrid, r: number
   for (let y = y0; y <= y1; y += 2) {
     for (let x = x0; x <= x1; x += 2) {
       const i = y * world.width + x;
-      if (explored[i] !== 1) continue;
+      if (explored[i] !== 1 || isVisibleVineGrowth(state, visibility, i)) continue;
       const t = world.terrain[i] as Terrain;
       if (!TERRAIN_INFO[t].walkable || TERRAIN_INFO[t].isWater) continue;
       const d = Math.hypot(x - from.x, y - from.y);

@@ -1,3 +1,4 @@
+import { InfoSection } from '../components/InfoSection';
 import { useGameSession } from '../../app/GameSession';
 import { EXPANSION, tickToCalendar, type SettlementSummary } from '../../engine';
 import { useGameStore } from '../../state/gameStore';
@@ -27,33 +28,14 @@ export function SettlementsPanel() {
 
   return (
     <div className="settlements">
-      <section className="section">
-        <p className="dim small">
-          Realm policies apply to every settlement unless one sets its own (Government panel). Click a settlement to look at it; [ and ] step between them.
-        </p>
-        <div className="table-wrap">
-          <table className="table settlements__table">
-            <thead>
-              <tr>
-                <th>Settlement</th>
-                <th title="People">Pop.</th>
-                <th title="Stability (0–100)">Stab.</th>
-                <th title="Happiness / public health">Mood</th>
-                <th title="Days of food in store">Food</th>
-              </tr>
-            </thead>
-            <tbody>
-              {settlements.map((s) => (
-                <SettlementRow key={s.id} s={s} active={s.id === viewed} onView={() => session.viewSettlement(s.id)} />
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <section className="section" aria-label="Settlement list">
+        {settlements.map((settlement) => (
+          <SettlementRow key={settlement.id} s={settlement} active={settlement.id === viewed} onView={() => session.viewSettlement(settlement.id)} />
+        ))}
       </section>
 
       {colonies.length > 0 && (
-        <section className="section">
-          <h3 className="section__title">Expeditions under way</h3>
+        <InfoSection title="Expeditions" details={<>
           {colonies.map((c) => (
             <div key={c.settlementId} className="colony">
               <button type="button" className="link" onClick={() => session.camera.focusTile(c.site.x, c.site.y)}>
@@ -72,18 +54,17 @@ export function SettlementsPanel() {
               </dl>
             </div>
           ))}
-        </section>
+        </>}>
+          <h3 className="section__title">Expeditions</h3>
+          <p className="small">{colonies.length} under way</p>
+        </InfoSection>
       )}
 
-      <section className="section">
-        <h3 className="section__title">Found a new settlement</h3>
+      <InfoSection title="Found a settlement" details={<>
         <p className="dim small">
           Point out roughly where; the council chooses the exact site, chooses willing settlers and sends them with supplies ({EXPANSION.SUPPLIES.food} food,{' '}
           {EXPANSION.SUPPLIES.wood} timber, {EXPANSION.SUPPLIES.stone} stone). Once their hall stands, the new settlement grows on its own.
         </p>
-        <button type="button" className={`btn ${designating ? 'is-active' : ''}`} onClick={() => setDesignating(!designating)} title="Click the map where the settlement should go (N)">
-          {designating ? 'Click the map… (Esc to cancel)' : 'Plan a settlement on the map (N)'}
-        </button>
         {sites.length > 0 && (
           <ul className="site-list">
             {sites.map((d) => (
@@ -104,7 +85,10 @@ export function SettlementsPanel() {
         <p className="dim small">
           Founded {expansion.founded} · expeditions lost {expansion.lost} · households moved between settlements {expansion.migrations}
         </p>
-      </section>
+      </>}>
+        <h3 className="section__title">Found a settlement</h3>
+        <button type="button" className="btn" onClick={() => setDesignating(!designating)}>{designating ? 'Click the map…' : 'Plan a settlement'}</button>
+      </InfoSection>
     </div>
   );
 }
@@ -112,34 +96,22 @@ export function SettlementsPanel() {
 function SettlementRow({ s, active, onView }: { s: SettlementSummary; active: boolean; onView: () => void }) {
   const founded = tickToCalendar(s.foundedTick);
   return (
-    <tr className={`is-clickable ${active ? 'is-selected' : ''}`} onClick={onView} title={`Look at ${s.name}`}>
-      <td>
-        <strong>{s.name}</strong>
-        {s.capital && <span className="badge badge--current">capital</span>}
-        <div className="dim small">
-          {s.status === 'expedition' ? 'Settlers on the road' : s.specialisation}
-          {s.status === 'established' && ` · ${s.buildings} buildings`}
-          {s.overrides > 0 && ` · ${s.overrides} local polic${s.overrides === 1 ? 'y' : 'ies'}`}
-          {!s.capital && s.status === 'established' && ` · founded year ${founded.year}`}
-        </div>
-        <div className="dim small" title="Timber and stone in store; yesterday's output of food, timber and firewood, stone and tools">
-          Stores {s.stockpile.wood} timber, {s.stockpile.stone} stone · made {s.output.food} food, {s.output.wood + s.output.firewood} wood, {s.output.stone} stone
-          {s.output.tools > 0 ? `, ${s.output.tools} tools` : ''}
-        </div>
-      </td>
-      <td>{s.population}</td>
-      <td className={tone(s.stability, 70, 45)}>{dash(s.stability)}</td>
-      <td>
-        <span className={tone(s.happiness, 60, 40)} title="Happiness">
-          {dash(s.happiness, '%')}
-        </span>
-        <div className={`small ${tone(s.health, 70, 45)}`} title="Public health">
-          {dash(s.health, '%')}
-        </div>
-      </td>
-      <td className={tone(s.foodDays, 8, 3)} title={`${s.stockpile.food} food in store`}>
-        {s.foodDays === null ? s.stockpile.food : `${s.foodDays}d`}
-      </td>
-    </tr>
+    <InfoSection title={s.name} details={
+      <dl className="gov-stats">
+        <dt>Status</dt><dd>{s.status === 'expedition' ? 'Settlers on the road' : s.specialisation}</dd>
+        <dt>Founded</dt><dd>Year {founded.year}</dd>
+        <dt>Buildings</dt><dd>{s.buildings}</dd>
+        <dt>Local policies</dt><dd>{s.overrides}</dd>
+        <dt>Happiness</dt><dd>{dash(s.happiness, '%')}</dd>
+        <dt>Health</dt><dd>{dash(s.health, '%')}</dd>
+        <dt>Stocks</dt><dd>{s.stockpile.wood} timber · {s.stockpile.stone} stone</dd>
+        <dt>Output</dt><dd>{s.output.food} food · {s.output.wood + s.output.firewood} wood · {s.output.stone} stone · {s.output.tools} tools</dd>
+      </dl>
+    }>
+      <button type="button" className="link" onClick={onView} aria-current={active ? 'true' : undefined}>{s.name}</button>
+      <p className="small">{s.population} people · <span className={tone(s.foodDays, 8, 3)}>{dash(s.foodDays, ' days of food')}</span>
+        {s.stability !== null && ` · Stability ${s.stability}`}
+      </p>
+    </InfoSection>
   );
 }

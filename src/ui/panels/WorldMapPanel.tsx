@@ -1,3 +1,4 @@
+import { InfoSection } from '../components/InfoSection';
 import { useGameSession } from '../../app/GameSession';
 import { RESOURCE_MINIMAP_COLOURS, TERRAIN_COLOURS } from '../../game/palette';
 import { ResourceType, Terrain, tickToCalendar, type DiscoveryView } from '../../engine';
@@ -40,16 +41,21 @@ export function WorldMapPanel() {
 
   return (
     <div className="world-map">
-      <section className="section">
-        <Minimap size={296} embedded />
+      <InfoSection title="Map legend" details={<>
         <p className="dim small">
           Click or drag on the map to travel. Black land is unexplored; dim land was charted but is out of sight, and shows how it last looked.
         </p>
-      </section>
+        <ul className="legend">
+          {LEGEND.map(([label, colour]) => (
+            <li key={label}><i style={{ background: colour }} /> {label}</li>
+          ))}
+        </ul>
+      </>}>
+        <h3 className="section__title">Explored {(explored * 100).toFixed(1)}%</h3>
+        <Minimap size={256} embedded />
+      </InfoSection>
       <section className="section">
         <dl className="gov-stats">
-          <dt>Explored</dt>
-          <dd>{(explored * 100).toFixed(1)}% of the realm</dd>
           <dt>Settlements</dt>
           <dd>
             {settlements.map((x, k) => (
@@ -65,17 +71,17 @@ export function WorldMapPanel() {
         </dl>
       </section>
 
-      <section className="section">
-        <h3 className="section__title">Settlement suitability</h3>
-        <SuitabilityToggle />
+      <InfoSection title="Settlement suitability" details={<>
         <p className="dim small">
           Rates known land for a future settlement: buildable ground, fertile soil, fresh water, timber and stone nearby. Unexplored land is never rated.
         </p>
         {overlay && <SuitabilityLegend />}
-      </section>
+      </>}>
+        <h3 className="section__title">Settlement suitability</h3>
+        <SuitabilityToggle />
+      </InfoSection>
 
-      <section className="section">
-        <h3 className="section__title">Scouts in the field ({expeditions.length})</h3>
+      <InfoSection title="Scouts" details={<>
         {expeditions.length === 0 ? (
           <p className="dim small">No expeditions out. Scouts set out when the Exploration policy gives them priority, but not in winter.</p>
         ) : (
@@ -93,10 +99,12 @@ export function WorldMapPanel() {
             ))}
           </ul>
         )}
-      </section>
+      </>}>
+        <h3 className="section__title">Scouts</h3>
+        <p className="small">{expeditions.length} in the field</p>
+      </InfoSection>
 
-      <section className="section">
-        <h3 className="section__title">Discoveries ({discoveries.length})</h3>
+      <InfoSection title="Discoveries" details={<>
         {discoveries.length === 0 && <p className="dim small">Nothing reported yet.</p>}
         {[...groups.entries()].map(([kind, list]) => (
           <details key={kind} className="discoveries" open={list.length <= 4}>
@@ -126,18 +134,11 @@ export function WorldMapPanel() {
             </ul>
           </details>
         ))}
-      </section>
+      </>}>
+        <h3 className="section__title">Discoveries</h3>
+        <p className="small">{discoveries.length} recorded</p>
+      </InfoSection>
 
-      <section className="section">
-        <h3 className="section__title">Legend</h3>
-        <ul className="legend">
-          {LEGEND.map(([label, colour]) => (
-            <li key={label}>
-              <i style={{ background: colour }} /> {label}
-            </li>
-          ))}
-        </ul>
-      </section>
     </div>
   );
 }

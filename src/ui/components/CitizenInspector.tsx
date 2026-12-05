@@ -7,7 +7,7 @@ function Bar({ label, value, invert = false }: { label: string; value: number; i
   const goodness = invert ? 100 - value : value;
   const tone = goodness >= 60 ? 'good' : goodness >= 30 ? 'warn' : 'bad';
   return (
-    <div className="need">
+    <div className="need" role="meter" aria-label={label} aria-valuenow={Math.round(value)} aria-valuemin={0} aria-valuemax={100}>
       <span className="need__label">{label}</span>
       <span className="need__track">
         <span className={`need__fill need__fill--${tone}`} style={{ width: `${Math.max(0, Math.min(100, value))}%` }} />
@@ -74,12 +74,8 @@ export function CitizenInspector() {
       <div className="needs">
         <Bar label="Hunger" value={view.hunger} invert />
         <Bar label="Thirst" value={view.thirst} invert />
-        <Bar label="Energy" value={view.energy} />
-        <Bar label="Warmth" value={view.warmth} />
-        <Bar label="Shelter" value={view.shelter} />
-        <Bar label="Social" value={view.social} />
-        <Bar label="Health" value={view.health} />
-        <Bar label="Happiness" value={view.happiness} />
+        <Bar label="Rest" value={view.rest} />
+        <Bar label="Stress" value={view.stress} invert />
       </div>
 
       <dl className="facts">

@@ -1,3 +1,4 @@
+import { InfoSection } from '../components/InfoSection';
 import { useState } from 'react';
 import type { CitizenSummary } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
@@ -44,7 +45,8 @@ export function PopulationPanel() {
   const r = session.simulation.getSettlementReport(viewedSettlement());
   const m = r.metrics;
   const t = r.totals;
-  const people = session.simulation.getCitizenList();
+  const settlementId = useGameStore((s) => s.snapshot?.settlementId);
+  const people = session.simulation.getCitizenList(settlementId);
   const sorted = [...people].sort((a, b) =>
     sort === 'name' ? a.name.localeCompare(b.name) : sort === 'age' ? b.age - a.age : a[sort] - b[sort],
   );
@@ -58,7 +60,7 @@ export function PopulationPanel() {
   return (
     <div className="population">
       {m && (
-        <section className="section">
+        <InfoSection title="Population change" details={<>
           <dl className="gov-stats">
             <dt>People</dt>
             <dd>
@@ -92,22 +94,27 @@ export function PopulationPanel() {
             <dt>Newcomers</dt>
             <dd>{r.immigration}</dd>
           </dl>
-        </section>
+        </>}>
+          <h3 className="section__title">Population change</h3>
+          <p className="small">{m.population} people · {m.households} households</p>
+        </InfoSection>
       )}
 
-      <section className="section">
-        <h3 className="section__title">Ages</h3>
+      <InfoSection title="Ages" details={<>
         <Pyramid people={people} />
         <p className="dim small">Lives are compressed: citizens age four years for every year of the calendar.</p>
-      </section>
+      </>}>
+        <h3 className="section__title">Ages</h3>
+      </InfoSection>
 
-      <section className="section">
-        <h3 className="section__title">Population over time</h3>
+      <InfoSection title="Population history" details={<>
         <HistoryChart history={r.history} series={[{ key: 'population', label: 'Population', className: 'history__population' }]} />
-      </section>
+      </>}>
+        <h3 className="section__title">Population history</h3>
+        <p className="small">{r.history.length} days recorded</p>
+      </InfoSection>
 
-      <section className="section">
-        <h3 className="section__title">Citizens</h3>
+      <InfoSection title="Citizen directory" details={<>
         <div className="table-wrap">
           <table className="table">
             <thead>
@@ -147,7 +154,10 @@ export function PopulationPanel() {
             </tbody>
           </table>
         </div>
-      </section>
+      </>}>
+        <h3 className="section__title">Citizen directory</h3>
+        <p className="small">{people.length} residents · {people.filter((p) => p.sick).length} ill</p>
+      </InfoSection>
     </div>
   );
 }

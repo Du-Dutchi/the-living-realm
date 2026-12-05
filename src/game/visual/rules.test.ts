@@ -109,7 +109,7 @@ describe('crops and architecture', () => {
 
 describe('indoors and hunting', () => {
   it('hides people eating, sleeping, storing goods or working a craft at a finished building’s door', () => {
-    for (const phase of ['eating', 'resting', 'warming', 'socialising', 'depositing']) expect(isIndoors({ activity: 'idle', phase }, false, true)).toBe(true);
+    for (const phase of ['eating', 'resting', 'depositing']) expect(isIndoors({ activity: 'idle', phase }, false, true)).toBe(true);
     expect(isIndoors({ activity: 'crafting', phase: 'working' }, false, true)).toBe(true);
     expect(isIndoors({ activity: 'studying', phase: 'working' }, false, true)).toBe(true);
   });

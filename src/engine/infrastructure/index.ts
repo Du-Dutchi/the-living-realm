@@ -82,6 +82,13 @@ export function canHoldPath(state: Pick<SimulationState, 'world' | 'occupancy'>,
   return info.walkable && !info.isWater && state.occupancy[index] === 0;
 }
 
+/** A completed built path prepares dry land for foundations. */
+export function isPreparedByPath(state: Pick<SimulationState, 'world' | 'roads'>, index: number): boolean {
+  if ((state.roads.level[index] ?? 0) < PathLevel.DirtRoad) return false;
+  const info = TERRAIN_INFO[state.world.terrain[index] as Terrain];
+  return info.walkable && !info.isWater;
+}
+
 /**
  * Decays traffic by `retention` and promotes/demotes organic footpaths.
  * Returns the number of tiles whose level changed.

@@ -106,6 +106,7 @@ const CAUSE_TEXT: Readonly<Record<DeathCause, string>> = {
   exhaustion: 'died of exhaustion',
   'old age': 'died peacefully of old age',
   disaster: 'was killed in a disaster',
+  'red ones': 'was killed by the Red Ones',
 };
 
 /** Records a simulation event in the chronicle (called by the Simulation for each event). */
@@ -144,7 +145,7 @@ export function recordEvent<K extends keyof SimEvents>(state: SimulationState, t
         category: 'death',
         severity: natural ? 'info' : 'critical',
         title: `${p.name} ${CAUSE_TEXT[p.cause]}`,
-        detail: natural ? 'Mourned by the settlement.' : `A death from ${p.cause} that better provision might have prevented.`,
+        detail: natural || p.cause === 'red ones' ? 'Mourned by the settlement.' : `A death from ${p.cause} that better provision might have prevented.`,
       });
       return;
     }

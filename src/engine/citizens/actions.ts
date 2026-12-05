@@ -6,8 +6,8 @@
  * Every step onto a new tile is recorded as foot traffic (footpaths).
  */
 import { hazardEffects } from '../hazards/effects';
-import { BUILDING_DEFS, BuildingStage, fullyDelivered, outstanding, rateOf, type Building } from '../buildings';
-import { AI, CLIMATE, CONSTRUCTION, EXPANSION, EXPLORATION, HUNTING, NEEDS, POPULATION, RANCH, TIME, TRADE, WELLBEING, WILDLIFE, WORK } from '../config/balance';
+import { BUILDING_DEFS, BuildingStage, fullyDelivered, isOpenGate, outstanding, rateOf, type Building } from '../buildings';
+import { AI, CLIMATE, CONSTRUCTION, EXPANSION, EXPLORATION, HUNTING, NEEDS, POPULATION, RANCH, STRESS, TIME, TRADE, WELLBEING, WILDLIFE, WORK } from '../config/balance';
 import { chronicle } from '../chronicle';
 import { completeJourney, contributeHallWork } from '../expansion';
 import { bySeason } from '../climate';
@@ -15,7 +15,7 @@ import { stageOf } from '../wellbeing/metrics';
 import { finishConstructionWork, settleCargo } from '../construction';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { canCraft, farmYield, nearestStore, settlementCapacity, toolSpeed } from '../economy';
-import { EXPEDITION_MAX_TICKS, nextSurveyPoint, returnFromExpedition } from '../exploration';
+import { EXPEDITION_MAX_TICKS, isVisibleVineGrowth, nextSurveyPoint, returnFromExpedition } from '../exploration';
 import { TERRAIN_INFO, Terrain } from '../world/terrain';
 import { contributeRoadWork, pathCostFactor, recordStep, roadProject } from '../infrastructure';
 import { arriveAtMarket, completeShipment, fordMishap, marketDoor, routeOpen, shipmentOf, turnBack } from '../trade';
@@ -27,6 +27,9 @@ import { harvestTile } from '../world/mutate';
 import type { TilePoint } from '../world/WorldMap';
 import { gainKnowledge, modifiers, studyYield } from '../progress';
 import { animalById, animalCanStand, collectable, huntable, killAnimal, penAnimal, ranchCapacity, ranchUse, releaseToWild, slaughterOne, speciesClass, startle, type Animal } from '../wildlife';
+import { releaseSalvage } from '../redOnes/salvage';
+import { CORRUPTION } from '../config/redOnes';
+import { idleAction } from './generate';
 import {
   Activity,
   Occupation,
@@ -51,6 +54,7 @@ export interface ActionPlan {
   readonly animalId?: number;
   /** The ranch a collected animal is bound for. */
   readonly ranchId?: number;
+  readonly remainsTile?: number;
 }
 
 export function tileOf(c: Citizen): TilePoint {
@@ -102,6 +106,7 @@ function buildingOf(state: SimulationState, id: number | null): Building | undef
  * interrupted hauler's load goes back into store (still reserved for the site).
  */
 export function abandonAction(c: Citizen, state: SimulationState): void {
+  releaseSalvage(state, c);
   if (c.action.taskId !== null) releaseTask(state.board, c.action.taskId, c.id);
   releaseQuarry(c, state);
   // Livestock being collected or led goes free (the wildlife system lets a led animal go where it stands).
@@ -140,6 +145,17 @@ export function beginAction(c: Citizen, plan: ActionPlan, ctx: TickContext): boo
   };
 
   switch (plan.kind) {
+    case 'salvage': {
+      const index = plan.remainsTile;
+      if (index === undefined) return false;
+      const pile = state.redOnes.remains.get(index);
+      if (!pile || pile.units <= 0 || pile.claimedBy !== null) return false;
+      pile.claimedBy = c.id;
+      c.action = { ...base, phase: 'to_target', targetX: index % state.world.width,
+        targetY: Math.floor(index / state.world.width), salvage: { pile: index, pickedAt: null } };
+      c.activity = Activity.Walking;
+      break;
+    }
     case 'hunt': {
       const animal = animalById(state, plan.animalId);
       // Livestock is never hunted (it is for ranches).
@@ -183,16 +199,14 @@ export function beginAction(c: Citizen, plan: ActionPlan, ctx: TickContext): boo
       break;
     }
     case 'eat':
-    case 'warm':
     case 'rest': {
-      const point = plan.kind === 'eat' ? foodPoint(state, c) : homePoint(state, c);
+      const point = plan.kind === 'eat' ? foodPoint(state, c) : homePoint(state, c) ?? tileOf(c);
       if (!point) return false;
       c.action = { ...base, phase: 'to_target', targetX: point.x, targetY: point.y };
       c.activity = Activity.Walking;
       break;
     }
-    case 'drink':
-    case 'socialise': {
+    case 'drink': {
       const point = plan.target ?? storagePoint(state, c.settlementId);
       if (!point) return false;
       c.action = { ...base, phase: 'to_target', targetX: point.x, targetY: point.y };
@@ -247,13 +261,13 @@ export function beginAction(c: Citizen, plan: ActionPlan, ctx: TickContext): boo
   return true;
 }
 
-type MoveResult = 'arrived' | 'moving' | 'waiting' | 'unreachable';
+type MoveResult = 'arrived' | 'moving' | 'waiting' | 'unreachable' | 'vines';
 
 /** Tiles' worth of walking this tick (before terrain cost). */
 function moveBudget(c: Citizen, ctx: TickContext): number {
   let budget = c.speed * ctx.dtSeconds * bySeason(CLIMATE.SEASON_MOVE, ctx.tick) * lifeSpeed(c);
   if (c.energy <= NEEDS.CRITICAL_ENERGY) budget *= NEEDS.EXHAUSTED_SPEED;
-  if (c.inventory.amount > 0) budget *= NEEDS.CARRYING_SPEED;
+  if (c.inventory.amount > 0 || c.action.salvage?.pickedAt != null) budget *= NEEDS.CARRYING_SPEED;
   if (c.shipmentId !== null) budget *= TRADE.CART_SPEED;
   return budget;
 }
@@ -267,7 +281,8 @@ function clearLine(state: SimulationState, x0: number, y0: number, x1: number, y
     const y = Math.floor(y0 + ((y1 - y0) * k) / steps);
     if (x < 0 || y < 0 || x >= world.width || y >= world.height) return false;
     const i = y * world.width + x;
-    if (!Number.isFinite(world.moveCost[i] as number) || state.occupancy[i] !== 0) return false;
+    const id = state.occupancy[i] ?? 0;
+    if (!Number.isFinite(world.moveCost[i] as number) || (id !== 0 && !isOpenGate(state.buildings, id))) return false;
   }
   return true;
 }
@@ -289,10 +304,18 @@ function moveTowardTarget(c: Citizen, ctx: TickContext): MoveResult {
   const path = c.path;
   const startTileX = Math.floor(c.x);
   const startTileY = Math.floor(c.y);
+  const surveying = c.action.kind === 'explore' && c.action.phase === 'to_target';
   let budget = moveBudget(c, ctx);
 
   while (budget > 0 && path.index < path.tiles.length) {
     const tile = path.tiles[path.index] as number;
+    if (surveying && isVisibleVineGrowth(state, ctx.services.visibility, tile)) return 'vines';
+    const id = state.occupancy[tile] ?? 0;
+    if (id !== 0 && state.buildings.some((b) => b.id === id && BUILDING_DEFS[b.type].defenceHealth !== undefined)
+      && !isOpenGate(state.buildings, id)) {
+      c.path = null;
+      return tile === target ? 'unreachable' : 'waiting';
+    }
     const wx = (tile % world.width) + 0.5;
     const wy = Math.floor(tile / world.width) + 0.5;
     const terrainCost = world.moveCost[tile] as number;
@@ -379,17 +402,23 @@ function practise(c: Citizen, category: LabourCategory | null, gain: number = WO
   c.skills[key] = Math.min(1, c.skills[key] + gain);
 }
 
-function handleUnreachable(c: Citizen, ctx: TickContext): void {
+function handleUnreachable(c: Citizen, ctx: TickContext, vineGrowth = false): void {
+  if (c.action.salvage) {
+    const index = c.action.salvage.pickedAt === null ? c.action.salvage.pile : Math.floor(c.y) * ctx.state.world.width + Math.floor(c.x);
+    releaseSalvage(ctx.state, c, ctx.tick);
+    const pile = ctx.state.redOnes.remains.get(index);
+    if (pile) pile.retryAt = ctx.tick + CORRUPTION.REMAINS_RETRY_SECONDS * TIME.TICKS_PER_SECOND;
+  }
   if (c.action.kind === 'explore' && c.expedition) {
     const exp = c.expedition;
     if (c.action.phase === 'to_storage') {
       // Can't find the way home from here: give up on the route; the AI takes over.
       returnFromExpedition(ctx.state, c, ctx.tick);
     } else {
-      if (exp.legs === 0) ctx.state.exploration.regionCooldown[exp.regionId] = ctx.tick + EXPLORATION.REGION_COOLDOWN_TICKS;
+      if (exp.legs === 0 || vineGrowth) ctx.state.exploration.regionCooldown[exp.regionId] = ctx.tick + EXPLORATION.REGION_COOLDOWN_TICKS;
       removeTask(ctx.state.board, c.action.taskId);
       c.action.taskId = null;
-      beginReturn(c, ctx.state, 'the way was impassable');
+      beginReturn(c, ctx.state, vineGrowth ? 'red vines blocked the way' : 'the way was impassable');
       return;
     }
   }
@@ -452,6 +481,7 @@ export function stepAction(c: Citizen, ctx: TickContext): void {
     case 'to_storage': {
       const result = moveTowardTarget(c, ctx);
       if (result === 'unreachable') handleUnreachable(c, ctx);
+      else if (result === 'vines') handleUnreachable(c, ctx, true);
       else if (result === 'arrived') onArrive(c, ctx);
       return;
     }
@@ -469,6 +499,9 @@ export function stepAction(c: Citizen, ctx: TickContext): void {
     case 'working': {
       a.phaseTicks++;
       switch (a.kind) {
+        case 'salvage':
+          if (a.phaseTicks >= WORK.DEPOSIT_TICKS) pickRemains(c, ctx);
+          return;
         case 'build':
           buildTick(c, ctx);
           return;
@@ -494,6 +527,16 @@ export function stepAction(c: Citizen, ctx: TickContext): void {
     case 'depositing': {
       a.phaseTicks++;
       if (a.phaseTicks >= WORK.DEPOSIT_TICKS) {
+        if (a.kind === 'salvage') {
+          const stores = storagePoint(state, c.settlementId);
+          if (stores?.x === a.targetX && stores.y === a.targetY && a.salvage?.pickedAt != null) {
+            const stock = state.redOnes.salvaged;
+            stock.set(c.settlementId, (stock.get(c.settlementId) ?? 0) + 1);
+            delete a.salvage;
+          } else releaseSalvage(state, c, ctx.tick);
+          finish(c);
+          return;
+        }
         const good = c.inventory.good;
         const amount = c.inventory.amount;
         depositAll(c, state);
@@ -530,7 +573,8 @@ export function stepAction(c: Citizen, ctx: TickContext): void {
       if (c.sickTicks > 0) c.activity = Activity.Sick;
       // The sick stay in bed a while longer.
       const sickStay = c.sickTicks > 0 && a.phaseTicks < TIME_IN_BED_WHEN_SICK;
-      if (c.energy >= NEEDS.RESTED_ENERGY && !sickStay) finish(c);
+      const windingDown = c.stress > STRESS.RESTED_THRESHOLD && a.phaseTicks < STRESS.MAX_REST_TICKS;
+      if (c.energy >= NEEDS.RESTED_ENERGY && !sickStay && !windingDown) finish(c);
       return;
     }
 
@@ -538,16 +582,6 @@ export function stepAction(c: Citizen, ctx: TickContext): void {
       a.phaseTicks++;
       c.thirst = Math.max(0, c.thirst - 100 / WELLBEING.DRINK_TICKS);
       if (a.phaseTicks >= WELLBEING.DRINK_TICKS) finish(c);
-      return;
-
-    case 'warming':
-      a.phaseTicks++;
-      if (c.warmth >= WELLBEING.WARM_ENOUGH || a.phaseTicks >= MAX_WARMING_TICKS) finish(c);
-      return;
-
-    case 'socialising':
-      a.phaseTicks++;
-      if (c.social >= 95 || a.phaseTicks >= WELLBEING.SOCIALISE_TICKS) finish(c);
       return;
 
     case 'idling': {
@@ -567,12 +601,35 @@ function startPhase(c: Citizen, phase: CurrentAction['phase'], activity: Activit
   c.activity = activity;
 }
 
+function pickRemains(c: Citizen, ctx: TickContext): void {
+  const { state, tick } = ctx;
+  const load = c.action.salvage;
+  const pile = load ? state.redOnes.remains.get(load.pile) : undefined;
+  const stores = storagePoint(state, c.settlementId);
+  if (!load || !pile || pile.claimedBy !== c.id || pile.units <= 0 || !stores || state.redOnes.vines.get(load.pile)?.stage === 'thick') {
+    releaseSalvage(state, c, tick);
+    finish(c);
+    return;
+  }
+  pile.units--;
+  pile.claimedBy = null;
+  if (pile.units === 0) state.redOnes.remains.delete(load.pile);
+  load.pickedAt = tick;
+  c.action.targetX = stores.x;
+  c.action.targetY = stores.y;
+  startPhase(c, 'to_storage', Activity.Carrying);
+}
+
 function onArrive(c: Citizen, ctx: TickContext): void {
   const { state } = ctx;
   const a = c.action;
   c.path = null;
 
   switch (a.kind) {
+    case 'salvage':
+      if (a.phase === 'to_storage') startPhase(c, 'depositing', Activity.Depositing);
+      else startPhase(c, 'working', Activity.GatheringRemains);
+      return;
     case 'hunt':
     case 'work': {
       if (a.phase === 'to_storage') {
@@ -672,14 +729,6 @@ function onArrive(c: Citizen, ctx: TickContext): void {
     case 'drink':
       startPhase(c, 'drinking', Activity.Drinking);
       return;
-    case 'warm':
-      depositAll(c, state);
-      startPhase(c, 'warming', Activity.Warming);
-      return;
-    case 'socialise':
-      depositAll(c, state);
-      startPhase(c, 'socialising', Activity.Socialising);
-      return;
     case 'rest':
       depositAll(c, state);
       startPhase(c, 'resting', Activity.Resting);
@@ -756,7 +805,7 @@ function onExpeditionArrive(c: Citizen, ctx: TickContext): void {
   }
   // At the frontier or a survey waypoint: on to the next, or home.
   exp.legs++;
-  const next = exp.legs < EXPLORATION.SURVEY_LEGS ? nextSurveyPoint(state, ctx.services.regions, exp.regionId, tileOf(c)) : null;
+  const next = exp.legs < EXPLORATION.SURVEY_LEGS ? nextSurveyPoint(state, ctx.services.regions, exp.regionId, tileOf(c), ctx.services.visibility) : null;
   if (!next) {
     beginReturn(c, state, exp.legs >= EXPLORATION.SURVEY_LEGS ? 'the survey was done' : 'the region was charted');
     return;
@@ -904,7 +953,7 @@ function besideFreshWater(state: SimulationState, c: Citizen): boolean {
 
 /**
  * A scout's upkeep in the field, every tick: eat a ration when hungry, drink
- * at rivers, and turn for home when supplies, health or warmth run low or
+ * at rivers, and turn for home when supplies, health or morale run low or
  * the expedition has gone on too long (avoiding needless danger).
  */
 function expeditionUpkeep(c: Citizen, ctx: TickContext): void {
@@ -945,8 +994,8 @@ function expeditionUpkeep(c: Citizen, ctx: TickContext): void {
       ? 'their rations ran out'
       : c.thirst >= E.RETURN_THIRST && exp.water === 0
         ? 'there was no water to be found'
-        : c.warmth <= E.RETURN_WARMTH
-          ? 'the cold'
+        : c.stress >= STRESS.SCOUT_RETURN_THRESHOLD
+          ? 'the stress of the journey'
           : c.health <= E.RETURN_HEALTH || c.sickTicks > 0
             ? 'ill health'
             : ctx.tick - exp.startedTick >= EXPEDITION_MAX_TICKS
@@ -1486,8 +1535,6 @@ function finishForaging(c: Citizen, ctx: TickContext): void {
   finish(c);
 }
 
-/** Longest a citizen sits by the fire in one go (a cold hearth warms slowly). */
-const MAX_WARMING_TICKS = 300;
 /** Minimum ticks a sick citizen stays in bed once resting. */
 const TIME_IN_BED_WHEN_SICK = 200;
 
@@ -1497,6 +1544,16 @@ export class CitizenActionSystem implements SimSystem {
 
   update(ctx: TickContext): void {
     for (const c of ctx.state.citizens) {
+      const fighter = ctx.state.redOnes.fighters.get(c.id);
+      if (fighter && fighter.partyId !== null) {
+        // An older save may have a raider partway through an urgent need.
+        if (isActive(c.action)) {
+          abandonAction(c, ctx.state);
+          c.action = idleAction(ctx.tick);
+        }
+        continue;
+      }
+      if (fighter && !isActive(c.action)) continue;
       c.prevX = c.x;
       c.prevY = c.y;
       stepAction(c, ctx);

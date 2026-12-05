@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import '@fontsource/grenze-gotisch/latin-600.css';
-import { loadSlot, startNewGame } from '../../app/gameActions';
+import { loadSlot, startFirstScarPlaytest, startNewGame } from '../../app/gameActions';
 import { DIFFICULTIES, DIFFICULTY_IDS, type DifficultyId } from '../../engine';
 import { GAME_VERSION, latestSave, type SlotMeta } from '../../persistence';
 import { useAppStore } from '../../state/appStore';
@@ -9,10 +9,11 @@ import { SaveList } from './SaveList';
 import { SettingsForm } from './SettingsForm';
 import { Tutorial } from './Tutorial';
 
-type Screen = 'home' | 'new' | 'load' | 'settings' | 'tutorial' | 'credits';
+type Screen = 'home' | 'new' | 'playtest' | 'load' | 'settings' | 'tutorial' | 'credits';
 
 const TITLES: Readonly<Record<Exclude<Screen, 'home'>, string>> = {
   new: 'New game',
+  playtest: 'The First Scar',
   load: 'Load game',
   settings: 'Settings',
   tutorial: 'How to play',
@@ -100,6 +101,9 @@ export function MainMenu() {
             <button type="button" className="btn" onClick={() => setScreen('new')}>
               New game
             </button>
+            <button type="button" className="btn" onClick={() => { setError(null); setScreen('playtest'); }}>
+              Playtest · The First Scar
+            </button>
             <button type="button" className="btn" onClick={() => setScreen('load')}>
               Load game
             </button>
@@ -118,6 +122,26 @@ export function MainMenu() {
           <section className="main-menu__screen">
             <h2>{TITLES[screen]}</h2>
             {screen === 'new' && <NewGameForm />}
+            {screen === 'playtest' && (
+              <div className="menu-form">
+                <p>Seal the Scar outside Wilton before the Red Ones overrun the village.</p>
+                <ol>
+                  <li>Use the Scar sighting in the Chronicle to find it. The game starts paused.</li>
+                  <li>Build a tower from the Defense tab to protect Wilton. Raise a Raid Party from the Settlement panel.</li>
+                  <li>Select the party and right-click the Scar to attack. Unpause to start the raid. The Chronicle records the outcome.</li>
+                </ol>
+                <button type="button" className="btn menu-primary" onClick={() => {
+                  try {
+                    startFirstScarPlaytest();
+                  } catch (cause) {
+                    setError(cause instanceof Error ? cause.message : String(cause));
+                  }
+                }}>
+                  Begin playtest
+                </button>
+                {error && <p className="menu-error" role="alert">{error}</p>}
+              </div>
+            )}
             {screen === 'load' && <SaveList />}
             {screen === 'settings' && <SettingsForm />}
             {screen === 'tutorial' && <Tutorial />}
@@ -127,7 +151,7 @@ export function MainMenu() {
             </button>
           </section>
         )}
-        <footer className="dim small main-menu__footer">v{GAME_VERSION} · saves are kept in this browser; export them to keep a copy</footer>
+        <footer className="dim small main-menu__footer">v{GAME_VERSION} · saves are stored locally. Export a copy from Load game.</footer>
       </div>
     </div>
   );

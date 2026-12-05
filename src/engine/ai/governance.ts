@@ -106,6 +106,8 @@ export function currentBucket(c: Citizen): WorkforceBucket {
     case 'hunt':
     case 'collect':
       return a.category ? LABOUR_POLICY[a.category] : 'idle';
+    case 'salvage':
+      return LABOUR_POLICY.wood;
     case 'explore':
       return LABOUR_POLICY.exploration;
     case 'trade':
@@ -114,8 +116,6 @@ export function currentBucket(c: Citizen): WorkforceBucket {
     case 'eat':
     case 'forage_eat':
     case 'drink':
-    case 'warm':
-    case 'socialise':
     case 'rest':
       return 'personal_needs';
     case 'idle':
@@ -133,6 +133,8 @@ function optionBucket(o: CandidateOption): WorkforceBucket {
     case 'hunt':
     case 'collect':
       return o.plan.category ? LABOUR_POLICY[o.plan.category] : 'idle';
+    case 'salvage':
+      return LABOUR_POLICY.wood;
     case 'explore':
       return LABOUR_POLICY.exploration;
     case 'trade':
@@ -141,8 +143,6 @@ function optionBucket(o: CandidateOption): WorkforceBucket {
     case 'eat':
     case 'forage_eat':
     case 'drink':
-    case 'warm':
-    case 'socialise':
     case 'rest':
       return 'personal_needs';
     case 'idle':

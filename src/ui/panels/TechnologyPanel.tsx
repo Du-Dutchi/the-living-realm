@@ -3,6 +3,7 @@ import { useGameSession } from '../../app/GameSession';
 import type { CharterId, ProgressReport } from '../../engine';
 import { useGameStore } from '../../state/gameStore';
 import { Icon } from '../icons';
+import { InfoSection } from '../components/InfoSection';
 
 /**
  * Historical ages, knowledge and research. The player does not pick
@@ -18,15 +19,8 @@ export function TechnologyPanel() {
 
   return (
     <div className="technology">
-      <section className="section">
-        <h3 className="section__title">
-          <Icon name="age" /> Age {r.age.numeral} · {r.age.name}
-          <span className="badge badge--current">current</span>
-        </h3>
-        <p className="small">
-          <strong>Focus:</strong> {r.age.focus}
-        </p>
-        <p className="dim small">{r.age.description}</p>
+      <InfoSection title={r.age.name} details={<>
+        <p className="small">{r.age.description}</p>
         {r.charters.length > 0 && (
           <ul className="list small">
             {r.charters.map((c) => (
@@ -41,14 +35,17 @@ export function TechnologyPanel() {
         <p className="dim small">
           Settlements {r.settlements.count} of {r.settlements.max} · best road: {ROAD_NAMES[r.maxRoadLevel] ?? '—'}
         </p>
+        <AgesSection r={r} />
+      </>}>
+        <h3 className="section__title"><Icon name="age" /> Age {r.age.numeral} · {r.age.name}</h3>
+        <p className="small">{r.age.focus}</p>
         <button type="button" className="btn" onClick={() => setTree(true)}>
-          Open the technology tree
+          Technology tree
         </button>
-      </section>
+      </InfoSection>
 
       <ResearchSection r={r} />
       {r.next && <NextAgeSection r={r} />}
-      <AgesSection r={r} />
     </div>
   );
 }
@@ -61,13 +58,21 @@ function ResearchSection({ r }: { r: ProgressReport }) {
   const queue = r.techs.filter((t) => t.priority !== null && t.state === 'available').sort((a, b) => (a.priority ?? 0) - (b.priority ?? 0));
   const upcoming = queue.slice(r.research ? 0 : 1, (r.research ? 0 : 1) + 3);
   return (
-    <section className="section">
-      <h3 className="section__title">Knowledge and research</h3>
+    <InfoSection title="Research" details={<>
+      <p className="small"><strong>Knowledge</strong> {r.knowledge} gathered · {r.knowledgePerDay}/day</p>
+      <p className="dim small">Scholars study at the communal hall and in scriptoria. Work also generates knowledge. Council priorities guide what scholars study.</p>
+      <ul className="fields">
+        {r.fields.map((f) => (
+          <li key={f.id}>
+            <span className="fields__name">{f.name}</span>
+            <span className="bar bar--thin"><span className="bar__fill" style={{ width: `${(f.weight / top) * 100}%` }} /></span>
+          </li>
+        ))}
+      </ul>
+      {upcoming.length > 0 && <p className="small">Likely next: {upcoming.map((t) => t.name).join(', ')}</p>}
+    </>}>
+      <h3 className="section__title">Research</h3>
       <dl className="gov-stats">
-        <dt>Knowledge</dt>
-        <dd>
-          <strong>{r.knowledge}</strong> gathered · {r.knowledgePerDay}/day
-        </dd>
         <dt>Researching</dt>
         <dd>
           {r.research ? (
@@ -84,31 +89,16 @@ function ResearchSection({ r }: { r: ProgressReport }) {
           ) : (
             <span className="dim">
               {queue[0]
-                ? `not started: the scholars will begin with ${queue[0].name}`
-                : 'nothing: every technology of this age that exists in the game is known'}
+                ? `Next: ${queue[0].name}`
+                : 'All research for this age is complete'}
             </span>
           )}
         </dd>
       </dl>
-      <p className="dim small">
-        Scholars study at the communal hall and in scriptoria, and every day&apos;s work teaches a little. They choose what to study from the
-        council&apos;s priorities:
-      </p>
-      <ul className="fields">
-        {r.fields.map((f) => (
-          <li key={f.id}>
-            <span className="fields__name">{f.name}</span>
-            <span className="bar bar--thin">
-              <span className="bar__fill" style={{ width: `${(f.weight / top) * 100}%` }} />
-            </span>
-          </li>
-        ))}
-      </ul>
-      {upcoming.length > 0 && <p className="small">Then likely: {upcoming.map((t) => t.name).join(', ')}</p>}
       <button type="button" className="btn btn--small" onClick={() => showPolicy('research')}>
         Research priority…
       </button>
-    </section>
+    </InfoSection>
   );
 }
 
@@ -118,23 +108,15 @@ function NextAgeSection({ r }: { r: ProgressReport }) {
   const [message, setMessage] = useState<string | null>(null);
   const next = r.next;
   if (!next) return null;
-  const met = next.requirements.filter((q) => q.met).length;
+  const unmet = next.requirements.filter((q) => !q.met);
   const proclaim = (id: CharterId): void => {
     const res = session.proclaimAge(id);
     setMessage(res.ok ? `The ${res.age.name} is proclaimed.` : res.reason);
     setChoosing(false);
   };
   return (
-    <section className="section">
-      <h3 className="section__title">
-        <Icon name={r.ready ? 'age' : 'lock'} /> Next: Age {next.numeral} · {next.name}
-        <span className="badge">
-          {met} of {next.requirements.length}
-        </span>
-      </h3>
-      <p className="small">
-        <strong>Focus:</strong> {next.focus}
-      </p>
+    <InfoSection title={next.name} details={<>
+      <p className="small">{next.focus}</p>
       <ul className="age-reqs">
         {next.requirements.map((q) => (
           <li key={q.label} className={q.met ? 'is-met' : ''}>
@@ -149,6 +131,9 @@ function NextAgeSection({ r }: { r: ProgressReport }) {
           </li>
         ))}
       </ul>
+    </>}>
+      <h3 className="section__title"><Icon name={r.ready ? 'age' : 'lock'} /> Next: {next.name}</h3>
+      {unmet.length > 0 && <p className="small">{unmet.length} left · {unmet[0]?.label} ({unmet[0]?.progress})</p>}
       {!choosing ? (
         <button
           type="button"
@@ -179,7 +164,7 @@ function NextAgeSection({ r }: { r: ProgressReport }) {
         </div>
       )}
       {message && <p className="small">{message}</p>}
-    </section>
+    </InfoSection>
   );
 }
 

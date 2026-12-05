@@ -10,9 +10,7 @@
  *             with demand from the region's worth
  *   eat     = curve(hunger)          (+ SURVIVAL_OVERRIDE when critical)
  *   drink   = curve(thirst)          (+ SURVIVAL_OVERRIDE when critical)
- *   warm    = curve(cold) × heating  (+ SURVIVAL_OVERRIDE when critical)
  *   rest    = curve(fatigue)         (+ SURVIVAL_OVERRIDE when critical; more when sick)
- *   socialise = curve(loneliness)
  *   idle    = IDLE_SCORE             (children play)
  *
  * Children never work or explore; elders and the sick are less inclined to
@@ -51,8 +49,10 @@ import {
   type DecisionRecord,
   type ScoredOption,
 } from '../citizens/types';
-import { AI, CONSTRUCTION, EXPLORATION, FOOD, FUEL, HUNTING, NEEDS, POPULATION, PRODUCTION, RANCH, TRADE, WELLBEING, WILDLIFE, WORK } from '../config/balance';
+import { AI, CONSTRUCTION, EXPLORATION, FOOD, FUEL, HUNTING, NEEDS, POPULATION, PRODUCTION, RANCH, STRESS, TRADE, WELLBEING, WILDLIFE, WORK } from '../config/balance';
 import { collectable, herdSize, huntable, ranchWithRoom, SPECIES_NAMES, type Animal } from '../wildlife';
+import { findSalvage } from '../redOnes/salvage';
+import { CORRUPTION } from '../config/redOnes';
 import { exportPull } from '../trade';
 import { bySeason, dailyFuelNeed } from '../climate';
 import { dailyFoodNeed, stageOf } from '../wellbeing/metrics';
@@ -89,6 +89,10 @@ export function hungerScore(hunger: number): number {
   if (hunger < NEEDS.EAT_MIN_HUNGER) return 0;
   const t = clamp((hunger - NEEDS.EAT_MIN_HUNGER) / (NEEDS.CRITICAL_HUNGER - NEEDS.EAT_MIN_HUNGER), 0, 1);
   return 0.2 + Math.pow(t, 1.5);
+}
+
+export function stressScore(stress: number): number {
+  return Math.max(0, (stress - STRESS.REST_THRESHOLD) / (100 - STRESS.REST_THRESHOLD)) * 0.8;
 }
 
 export function fatigueScore(energy: number): number {
@@ -162,16 +166,6 @@ export function thirstScore(thirst: number): number {
   return 0.25 + Math.pow(t, 1.5);
 }
 
-export function coldScore(warmth: number): number {
-  if (warmth > WELLBEING.WARM_MIN_WARMTH) return 0;
-  const t = clamp((WELLBEING.WARM_MIN_WARMTH - warmth) / (WELLBEING.WARM_MIN_WARMTH - WELLBEING.CRITICAL_WARMTH), 0, 1);
-  return 0.2 + Math.pow(t, 1.5);
-}
-
-export function lonelinessScore(social: number): number {
-  if (social >= WELLBEING.SOCIALISE_MIN_NEED) return 0;
-  return 0.08 + 0.45 * ((WELLBEING.SOCIALISE_MIN_NEED - social) / WELLBEING.SOCIALISE_MIN_NEED);
-}
 
 /** How inclined a citizen is to work at all (children 0, elders and the sick less). */
 export function workInclination(c: Citizen): number {
@@ -321,6 +315,7 @@ export function scoreWork(i: WorkScoreInputs): FactorScore {
 }
 
 export interface EvaluateOptions {
+  readonly survivalOnly?: boolean;
   /** Override the policy weight per labour category (used for workforce projection). */
   readonly weightOf?: (category: LabourCategory) => number;
 }
@@ -386,56 +381,37 @@ export function evaluateOptions(c: Citizen, ctx: TickContext, opts: EvaluateOpti
     }
   }
 
-  // ── Survival: warming up ────────────────────────────────────────────
-  const chill = coldScore(c.warmth);
-  if (chill > 0 && home) {
-    const heating = settlement?.heating ?? 1;
-    // A cold hearth warms no one: with no fuel burnt, freezing is no reason to sit at home
-    // (work brings the firewood in instead).
-    const critical = c.warmth <= WELLBEING.CRITICAL_WARMTH && heating > WELLBEING.MIN_HEATING_TO_SHELTER;
-    const score = chill * (0.4 + 0.6 * heating) + (critical ? AI.SURVIVAL_OVERRIDE + AI.SURVIVAL_RANK.warm : 0);
-    options.push({
-      key: 'warm',
-      label: 'Warm up by the fire',
-      score,
-      factors: { warmth: round(c.warmth), need: round(chill), heating: round(heating), critical: critical ? 1 : 0 },
-      plan: { kind: 'warm', label: 'Warm up by the fire at home', score },
-      critical,
-    });
-  }
-
-  // ── Social ──────────────────────────────────────────────────────────
-  const lonely = lonelinessScore(c.social);
-  if (lonely > 0 && storage) {
-    options.push({
-      key: 'socialise',
-      label: 'Gather with others at the hall',
-      score: lonely,
-      factors: { social: round(c.social), need: round(lonely) },
-      plan: { kind: 'socialise', label: 'Gather with others at the hall', score: lonely, target: storage },
-      critical: false,
-    });
-  }
-
   // ── Survival: resting ───────────────────────────────────────────────
-  const fatigue = Math.max(fatigueScore(c.energy), c.sickTicks > 0 ? 0.6 : 0);
-  if (fatigue > 0 && home) {
+  const fatigue = Math.max(fatigueScore(c.energy), stressScore(c.stress), c.sickTicks > 0 ? 0.6 : 0);
+  if (fatigue > 0) {
     const critical = c.energy <= NEEDS.CRITICAL_ENERGY;
     const score = fatigue + (critical ? AI.SURVIVAL_OVERRIDE : 0);
     const where = state.buildings.find((b) => b.id === c.homeId);
-    const place = where && where.type !== 'communal_hall' ? 'Rest at home' : 'Rest in the communal hall';
+    const place = !home ? 'Rest where they are' : where && where.type !== 'communal_hall' ? 'Rest at home' : 'Rest in the communal hall';
     options.push({
       key: 'rest',
       label: place,
       score,
-      factors: { energy: round(c.energy), need: round(fatigue), critical: critical ? 1 : 0 },
+      factors: { energy: round(c.energy), stress: round(c.stress), need: round(fatigue), critical: critical ? 1 : 0 },
       plan: { kind: 'rest', label: place, score },
       critical,
     });
   }
 
+  if (opts.survivalOnly) return options.filter((option) => option.critical).sort((a, b) => b.score - a.score);
+
   // ── Work from the task board ────────────────────────────────────────
   const inclination = workInclination(c);
+  if (storage && inclination > 0 && state.redOnes.remains.size > 0) {
+    const priority = weightOf('wood');
+    const remainsTile = priority > 0 ? findSalvage(ctx, c, storage) : undefined;
+    if (remainsTile !== undefined) {
+      const score = CORRUPTION.REMAINS_PRIORITY * inclination * priority;
+      const label = 'Collect Red One remains';
+      options.push({ key: `salvage:${remainsTile}`, label, score, factors: { priority, inclination },
+        plan: { kind: 'salvage', label, score, remainsTile }, critical: false });
+    }
+  }
   if (storage && inclination > 0) {
     for (const task of state.board.tasks) {
       if (task.settlementId !== c.settlementId) continue;
@@ -777,6 +753,7 @@ type Trigger = 'finished' | 'critical' | 'reassess';
 
 /** Survival rank of what the citizen is doing now (−1 = not a survival action). */
 function currentSurvivalRank(c: Citizen): number {
+  if (!isActive(c.action)) return -1;
   const ranks: Readonly<Record<string, number>> = AI.SURVIVAL_RANK;
   return ranks[c.action.kind] ?? -1;
 }
@@ -791,7 +768,6 @@ function needsCriticalAttention(c: Citizen): boolean {
   const R = AI.SURVIVAL_RANK;
   if (c.thirst >= WELLBEING.CRITICAL_THIRST && current < R.drink) return true;
   if (c.hunger >= NEEDS.CRITICAL_HUNGER && current < R.eat) return true;
-  if (c.warmth <= WELLBEING.CRITICAL_WARMTH && current < R.warm) return true;
   if (c.energy <= NEEDS.CRITICAL_ENERGY && current < R.rest) return true;
   return false;
 }
@@ -800,7 +776,7 @@ function needsCriticalAttention(c: Citizen): boolean {
 function isInterruptible(c: Citizen): boolean {
   const k = c.action.kind;
   // Expeditions are committed like work trips; only a critical need turns a scout back.
-  return k === 'idle' || k === 'rest' || k === 'socialise';
+  return k === 'idle' || k === 'rest';
 }
 
 /** Runs the decision for one citizen if one is due. Exported for tests. */
@@ -876,6 +852,24 @@ export class CitizenAISystem implements SimSystem {
 
   private decide(ctx: TickContext): void {
     for (const c of ctx.state.citizens) {
+      const fighter = ctx.state.redOnes.fighters.get(c.id);
+      if (fighter) {
+        if (fighter.partyId !== null) continue;
+        if (needsCriticalAttention(c)) {
+          const options = evaluateOptions(c, ctx, { survivalOnly: true });
+          for (const option of options) {
+            if (isActive(c.action) && (AI.SURVIVAL_RANK[option.plan.kind as keyof typeof AI.SURVIVAL_RANK] ?? -1) <= currentSurvivalRank(c)) continue;
+            if (!beginAction(c, option.plan, ctx)) continue;
+            // Defence needs a new route after the citizen tends to the need.
+            fighter.route = null;
+            delete fighter.windup;
+            delete fighter.attack;
+            record(c, ctx, option, 'Tending to an urgent need before returning to defence', options);
+            break;
+          }
+        }
+        continue;
+      }
       thinkFor(c, ctx);
     }
   }

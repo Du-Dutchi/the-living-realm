@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { coldScore, evaluateOptions, lonelinessScore, thirstScore, workInclination } from '../ai';
+import { evaluateOptions, stressScore, thirstScore, workInclination } from '../ai';
 import { BuildingStage, createBuilding, findAccessTile, stampFootprint, type Building } from '../buildings';
 import { TICKS_PER_AGE_YEAR } from '../citizens/generate';
 import type { Citizen } from '../citizens/types';
@@ -155,13 +155,11 @@ describe('seasons and climate', () => {
 // ── Needs ──────────────────────────────────────────────────────────────────
 
 describe('citizen needs', () => {
-  it('scores thirst, cold and loneliness only when they matter', () => {
+  it('scores thirst and stress only when they matter', () => {
     expect(thirstScore(10)).toBe(0);
     expect(thirstScore(WELLBEING.CRITICAL_THIRST)).toBeGreaterThan(thirstScore(50));
-    expect(coldScore(90)).toBe(0);
-    expect(coldScore(WELLBEING.CRITICAL_WARMTH)).toBeGreaterThan(coldScore(30));
-    expect(lonelinessScore(90)).toBe(0);
-    expect(lonelinessScore(5)).toBeGreaterThan(lonelinessScore(40));
+    expect(stressScore(20)).toBe(0);
+    expect(stressScore(95)).toBeGreaterThan(stressScore(65));
   });
 
   it('thirsty citizens go and drink, and are quenched', () => {
@@ -190,34 +188,28 @@ describe('citizen needs', () => {
     expect(best?.key).toBe('drink');
   });
 
-  it('the cold drive people home, where a heated hearth warms them', () => {
+  it('seeks rest to recover from stress even with energy to spare', () => {
     const sim = new Simulation({ autoBuild: true, seed: SEED });
     sim.runTicks(5);
     const c = sim.state.citizens[0] as Citizen;
-    c.warmth = WELLBEING.CRITICAL_WARMTH - 1;
-    expect(evaluateOptions(c, ctxOf(sim))[0]?.key).toBe('warm');
-  });
-
-  it('lonely people seek company', () => {
-    const sim = new Simulation({ autoBuild: true, seed: SEED });
-    sim.runTicks(5);
-    const c = sim.state.citizens[0] as Citizen;
-    c.social = 0;
+    c.stress = 95;
     c.hunger = 0;
     c.thirst = 0;
     c.energy = 100;
-    const options = evaluateOptions(c, ctxOf(sim));
-    expect(options.find((o) => o.key === 'socialise')?.score).toBeGreaterThan(0.4);
+    expect(evaluateOptions(c, ctxOf(sim)).find((o) => o.key === 'rest')?.score).toBeGreaterThan(0.5);
+    c.action.phase = 'resting';
+    sim.runTicks(12);
+    expect(c.stress).toBeLessThan(90);
   });
 
-  it('crowding, cold, bad water and age raise the risk of illness', () => {
+  it('crowding, stress and bad water raise the risk of illness', () => {
     const sim = new Simulation({ autoBuild: true, seed: SEED });
     const c = sim.state.citizens[0] as Citizen;
     const calm = { waterShortage: 0, heating: 1, hallCrowded: false };
     const base = sicknessChance(c, calm, false);
     expect(sicknessChance(c, { ...calm, waterShortage: 1 }, false)).toBeGreaterThan(base);
     expect(sicknessChance(c, calm, true)).toBeGreaterThan(base);
-    c.warmth = 10;
+    c.stress = 92;
     expect(sicknessChance(c, calm, false)).toBeGreaterThan(base);
   });
 
@@ -226,7 +218,7 @@ describe('citizen needs', () => {
     for (let d = 0; d < 10; d++) {
       sim.runTicks(DAY);
       for (const c of sim.state.citizens) {
-        for (const v of [c.hunger, c.thirst, c.energy, c.warmth, c.shelter, c.social, c.health, c.happiness]) {
+        for (const v of [c.hunger, c.thirst, c.energy, c.stress]) {
           expect(v).toBeGreaterThanOrEqual(0);
           expect(v).toBeLessThanOrEqual(100);
         }
@@ -433,7 +425,7 @@ describe('settlement metrics', () => {
     a.runTicks(DAY * 5);
     b.runTicks(DAY * 5);
     expect(a.state.households).toEqual(b.state.households);
-    expect(a.state.citizens.map((c) => [c.name, c.age, c.thirst, c.warmth])).toEqual(b.state.citizens.map((c) => [c.name, c.age, c.thirst, c.warmth]));
+    expect(a.state.citizens.map((c) => [c.name, c.age, c.thirst, c.stress])).toEqual(b.state.citizens.map((c) => [c.name, c.age, c.thirst, c.stress]));
   });
 });
 

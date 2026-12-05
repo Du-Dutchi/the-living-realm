@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { ALL_ACTIVITIES, type Citizen } from '../../engine';
-import { FIG_H, FIG_OX, FIG_OY, FIG_RES, FIG_W, figureFrameName, paintFigureSheet } from '../art/iso/figures';
+import { FIG_H, FIG_OX, FIG_OY, FIG_RES, FIG_W, figureFrameName, isoPoseFrames, paintFigureSheet } from '../art/iso/figures';
 import { FIGURE_HEIGHT, facingOf, figureDetail, hatFor, paintedFacing, strideFrame, type CargoGood } from '../art/iso/rig';
 import { COLOURS } from '../palette';
 import type { Projection } from '../projection';
@@ -8,9 +8,14 @@ import { renderStats } from '../renderStats';
 import type { DeepReadonly, WorldView } from '../view/WorldView';
 import { CITIZEN_H, CITIZEN_W, FRAME_ORDER, createCitizenSheets, frameName } from '../tiles/citizens';
 import { ICON_SIZE, createActivityIconsCanvas } from '../tiles/tileset';
-import { HAIRS, POSE_ANIMATION, SKINS, TUNICS, appearanceOf, fieldSpot, isIndoors, poseFor, poseFrame, type Pose } from '../visual/rules';
+import { HAIRS, SKINS, TUNICS, appearanceOf, fieldSpot, isIndoors, poseFor, poseFrame, strikeFrame, type Pose } from '../visual/rules';
 
-const GOOD_COLOURS: Record<string, number> = { food: 0xc0394a, wood: 0x8a5a2a, stone: 0xb5b0a8, firewood: 0x9a6a34, tools: 0x6e6660 };
+const GOOD_COLOURS: Record<string, number> = { food: 0xc0394a, wood: 0x8a5a2a, stone: 0xb5b0a8, firewood: 0x9a6a34, tools: 0x6e6660, remains: 0x983f4b };
+
+interface StrikePose {
+  readonly frame: number;
+  readonly target: { readonly x: number; readonly y: number };
+}
 /** Activity bubbles appear at this zoom and closer (and always for the observed citizen). */
 const ICON_ZOOM = 2.2;
 /** Dimetric figures are drawn at this scale (an adult stands about 30 world px, a third of a cottage's height). */
@@ -184,11 +189,14 @@ export class CitizenRenderer {
       const sprite = this.sprites.get(c.id) ?? this.create(c);
       if (sprite.occupation !== c.occupation) this.dress(c, sprite);
       sprite.visible = true;
-      const carrying = c.inventory.good !== null && c.inventory.amount > 0;
-      const pose = poseFor({ activity: c.activity, phase: c.action.phase, carrying, sick: c.sickTicks > 0 }, moving);
+      const cargo: CargoGood | null = c.action.salvage?.pickedAt != null ? 'remains' : c.inventory.amount > 0 ? c.inventory.good : null;
+      const attack = c.activity === 'defending' ? this.simulation.state.redOnes.fighters.get(c.id)?.attack : undefined;
+      const frame = attack ? strikeFrame(attack.tick, attack.releaseAt, this.simulation.clock.tick + alpha) : null;
+      const strike = attack && frame !== null && !moving ? { frame, target: attack.target } : null;
+      const pose = strike && attack ? attack.style : poseFor({ activity: c.activity, phase: c.action.phase, carrying: cargo !== null, sick: c.sickTicks > 0 }, moving);
       const showIcon = iconsByZoom || c.id === selectedId;
-      if (sprite.iso) this.poseIso(c, sprite, sprite.iso, pose, moving, carrying, alpha, now, detail, showIcon);
-      else this.poseClassic(c, sprite, pose, carrying, alpha, now, showIcon);
+      if (sprite.iso) this.poseIso(c, sprite, sprite.iso, pose, moving, cargo, alpha, now, detail, showIcon, strike);
+      else this.poseClassic(c, sprite, pose, cargo, alpha, now, showIcon, strike);
     }
 
     // Citizens who are gone return their sprites to the pool.
@@ -204,7 +212,7 @@ export class CitizenRenderer {
     renderStats.citizenMs = performance.now() - t0;
   }
 
-  private poseClassic(c: DeepReadonly<Citizen>, sprite: CitizenSprite, pose: Pose, carrying: boolean, alpha: number, now: number, showIcon: boolean): void {
+  private poseClassic(c: DeepReadonly<Citizen>, sprite: CitizenSprite, pose: Pose, good: CargoGood | null, alpha: number, now: number, showIcon: boolean, strike: StrikePose | null): void {
     const body = sprite.body as Phaser.GameObjects.Image;
     const hair = sprite.hair as Phaser.GameObjects.Image;
     const cargo = sprite.cargo as Phaser.GameObjects.Rectangle;
@@ -212,14 +220,15 @@ export class CitizenRenderer {
     hair.setVisible(true);
     const { x, y } = this.positionOf(c, alpha);
     const dx = c.activity === 'farming' && c.action.phase === 'working' ? this.tilePointOf(c, alpha, 400).x - this.tilePointOf(c, alpha).x : c.x - c.prevX;
-    if (Math.abs(dx) > 1e-4) sprite.left = dx < 0;
-    const frame = frameName(pose, poseFrame(pose, now, sprite.phase));
+    if (strike) sprite.left = strike.target.x < c.x;
+    else if (Math.abs(dx) > 1e-4) sprite.left = dx < 0;
+    const frame = frameName(pose, strike?.frame ?? poseFrame(pose, now, sprite.phase));
     const scale = c.age < 16 ? 0.75 : 1;
     // Feet a little below the citizen's point, so the figure stands on its tile.
     body.setPosition(x, y + 4).setFrame(`${sprite.bodyRow}:${frame}`).setFlipX(sprite.left).setScale(scale);
     hair.setPosition(x, y + 4).setFrame(`${sprite.hairRow}:${frame}`).setFlipX(sprite.left).setScale(scale);
-    cargo.setVisible(carrying && pose === 'carry').setPosition(x + (sprite.left ? 2 : -2), y - 4 * scale);
-    if (carrying && c.inventory.good) cargo.setFillStyle(GOOD_COLOURS[c.inventory.good] ?? 0xffffff);
+    cargo.setVisible(good !== null && pose === 'carry').setPosition(x + (sprite.left ? 2 : -2), y - 4 * scale);
+    if (good) cargo.setFillStyle(GOOD_COLOURS[good] ?? 0xffffff);
     sprite.icon.setVisible(showIcon);
     if (showIcon) sprite.icon.setPosition(x, y + 4 - (CITIZEN_H + 6) * scale).setFrame(c.activity);
   }
@@ -230,11 +239,12 @@ export class CitizenRenderer {
     layers: IsoLayers,
     pose: Pose,
     moving: boolean,
-    carrying: boolean,
+    cargo: CargoGood | null,
     alpha: number,
     now: number,
     detail: 'full' | 'simple',
     showIcon: boolean,
+    strike: StrikePose | null,
   ): void {
     const { x: tx, y: ty } = this.tilePointOf(c, alpha);
     // Stride by the ground actually covered (a jump of 2+ tiles is a teleport, not a step).
@@ -243,7 +253,8 @@ export class CitizenRenderer {
     sprite.lastTx = tx;
     sprite.lastTy = ty;
     // Face the way they walk; at work, face the work's tile when it is beside them.
-    if (moving) sprite.facing = facingOf(c.x - c.prevX, c.y - c.prevY);
+    if (strike) sprite.facing = facingOf(strike.target.x - tx, strike.target.y - ty);
+    else if (moving) sprite.facing = facingOf(c.x - c.prevX, c.y - c.prevY);
     else if (c.activity === 'farming' && c.action.phase === 'working') {
       // Working along the row: face the way the hoe is moving.
       const ahead = this.tilePointOf(c, alpha, 400);
@@ -253,14 +264,14 @@ export class CitizenRenderer {
       const fy = c.action.targetY + 0.5 - ty;
       if (fx * fx + fy * fy > 0.12) sprite.facing = facingOf(fx, fy);
     }
-    const frames = POSE_ANIMATION[pose].frames;
-    const f = pose === 'walk' || pose === 'carry' ? strideFrame(sprite.walked + sprite.phase * 0.36, frames) : detail === 'simple' ? 0 : poseFrame(pose, now, sprite.phase);
+    const frames = isoPoseFrames(pose);
+    const f = strike?.frame ?? (pose === 'walk' || pose === 'carry' ? strideFrame(sprite.walked + sprite.phase * 0.36, frames) : detail === 'simple' ? 0 : poseFrame(pose, now, sprite.phase));
     const { column, flip } = paintedFacing(sprite.facing);
     const name = figureFrameName(column, pose, f);
     const { x, y } = this.projection.tileToWorld(tx, ty);
     const age = c.age < 16 ? 0.75 : 1;
     const scale = (age * ISO_FIGURE_SCALE) / FIG_RES;
-    const good = carrying && pose === 'carry' ? (c.inventory.good as CargoGood) : null;
+    const good = pose === 'carry' ? cargo : null;
     const full = detail === 'full';
     // Frames, mirroring, scale and which layers show change far less often than positions: only touch them on change.
     const look = `${name}|${flip ? 1 : 0}|${age}|${good ?? ''}|${full ? sprite.hat ?? 1 : 0}`;

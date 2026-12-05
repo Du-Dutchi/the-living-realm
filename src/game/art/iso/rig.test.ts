@@ -91,7 +91,7 @@ describe('figure rig', () => {
       expect(Math.min(r.footL.z, r.footR.z)).toBeLessThan(1.6);
     }
     expect(rigFor('walk', 0).cargo).toBeNull();
-    expect(CARGO_GOODS).toEqual(['food', 'wood', 'stone', 'tools', 'firewood']);
+    expect(CARGO_GOODS).toEqual(['food', 'wood', 'stone', 'tools', 'firewood', 'remains']);
   });
 });
 

@@ -1,3 +1,4 @@
+import { InfoSection } from '../components/InfoSection';
 import { useState } from 'react';
 import { formatCalendar, tickToCalendar, type ChronicleCategory, type ChronicleEntry, type ChronicleSeverity } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
@@ -46,12 +47,6 @@ export function ChroniclePanel() {
   const [filter, setFilter] = useState<Filter>('all');
   const [hideRoutine, setHideRoutine] = useState(false);
   const entries = session.simulation.getChronicle();
-  const counts: Record<Filter, number> = { all: entries.length, positive: 0, warnings: 0, critical: 0 };
-  for (const e of entries) {
-    if (e.severity === 'positive') counts.positive++;
-    if (e.severity === 'warning') counts.warnings++;
-    if (e.severity === 'critical') counts.critical++;
-  }
   const routine: ReadonlySet<ChronicleCategory> = new Set(['birth', 'migration', 'building', 'season']);
   const shown = entries.filter((e) => MATCH[filter](e.severity) && !(hideRoutine && routine.has(e.category))).reverse();
 
@@ -76,7 +71,7 @@ export function ChroniclePanel() {
             onClick={() => setFilter(id)}
             aria-pressed={filter === id}
           >
-            {label} <span className="filter__count">{counts[id]}</span>
+            {label}
           </button>
         ))}
         <label className="toggle">
@@ -90,10 +85,13 @@ export function ChroniclePanel() {
           <ol className="chronicle__list">
             {g.items.map((e) => (
               <li key={e.id} className={`entry entry--${e.severity}`}>
+                <InfoSection title={e.title} className="entry__info" details={<>
                 <div className="entry__head">
                   <span className="entry__category">{CATEGORY_LABEL[e.category]}</span>
                   <span className="entry__date dim">{formatCalendar(tickToCalendar(e.tick)).split(' · ').pop()}</span>
                 </div>
+                {e.detail && <p className="entry__detail">{e.detail}</p>}
+                </>}>
                 {e.location ? (
                   <button type="button" className="entry__title link" onClick={() => e.location && session.camera.focusTile(e.location.x, e.location.y)} title="Show on the map">
                     {e.title}
@@ -101,7 +99,7 @@ export function ChroniclePanel() {
                 ) : (
                   <div className="entry__title">{e.title}</div>
                 )}
-                {e.detail && <div className="entry__detail dim">{e.detail}</div>}
+                </InfoSection>
               </li>
             ))}
           </ol>

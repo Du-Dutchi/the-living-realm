@@ -25,6 +25,7 @@ import {
   expeditionLimit,
   expeditionSeason,
   frontierTile,
+  isVisibleVineGrowth,
   rankRegions,
   regionOf,
   type RegionGrid,
@@ -196,26 +197,31 @@ export class ExplorationSystem implements SimSystem {
 
   /** Keeps the right number of scout tasks posted, aimed at the most worthwhile regions. */
   private plan(ctx: TickContext, regions: RegionGrid): void {
-    const { state, tick } = ctx;
+    const { state, tick, services: { visibility } } = ctx;
     const settlement = state.settlements[0];
     const hall = state.buildings.find((b) => b.id === settlement?.storageBuildingId);
     if (!settlement || !hall?.access) return;
     const limit = expeditionSeason(tick) ? expeditionLimit(labourWeight(policyOf(state, settlement.id), 'exploration'), state.citizens.filter((c) => c.settlementId === settlement.id).length) : 0;
     const mine = state.board.tasks.filter((t): t is Extract<WorkTask, { kind: 'scout' }> => t.kind === 'scout');
-    // Withdraw open tasks beyond the limit (e.g. winter, or the policy lowered).
+    const corrupted = new Set<number>();
+    for (const i of state.redOnes.vines.keys()) {
+      if (isVisibleVineGrowth(state, visibility, i)) corrupted.add(regionOf(i, state.world.width, regions.size, regions.cols));
+    }
+    // Withdraw open tasks beyond the limit or in a region with visible vine growth.
     let excess = mine.length - limit;
     for (const t of [...mine].reverse()) {
-      if (excess <= 0) break;
       if (t.reservedBy !== null) continue;
+      if (excess <= 0 && !corrupted.has(t.regionId) && !isVisibleVineGrowth(state, visibility, t.tileIndex)) continue;
       state.board.tasks.splice(state.board.tasks.indexOf(t), 1);
       mine.splice(mine.indexOf(t), 1);
       excess--;
     }
     if (mine.length >= limit || settlement.stockpile.food < EXPLORATION.RATIONS * 2) return;
     const skip = new Set(mine.map((t) => t.regionId));
+    for (const region of corrupted) skip.add(region);
     for (const choice of rankRegions(state, regions, hall.access, skip, tick)) {
       if (mine.length >= limit) break;
-      const target = frontierTile(state, regions, choice.region);
+      const target = frontierTile(state, regions, choice.region, visibility);
       if (!target) {
         state.exploration.regionCooldown[choice.region] = tick + EXPLORATION.REGION_COOLDOWN_TICKS;
         continue;

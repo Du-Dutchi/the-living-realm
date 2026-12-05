@@ -22,10 +22,10 @@ export const Activity = {
   Studying: 'studying',
   CollectingFirewood: 'collecting_firewood',
   Drinking: 'drinking',
-  Warming: 'warming',
-  Socialising: 'socialising',
   Playing: 'playing',
   Sick: 'sick',
+  Defending: 'defending',
+  GatheringRemains: 'gathering_remains',
 } as const;
 export type Activity = (typeof Activity)[keyof typeof Activity];
 export const ALL_ACTIVITIES = Object.values(Activity) as readonly Activity[];
@@ -50,10 +50,10 @@ export const ACTIVITY_LABELS: Readonly<Record<Activity, string>> = {
   studying: 'Studying',
   collecting_firewood: 'Collecting firewood',
   drinking: 'Drinking',
-  warming: 'Warming by the fire',
-  socialising: 'Socialising',
   playing: 'Playing',
   sick: 'Sick in bed',
+  defending: 'Defending',
+  gathering_remains: 'Collecting Red One remains',
 };
 
 export const WORK_ACTIVITY: Readonly<Record<GatherCategory, Activity>> = {
@@ -162,8 +162,6 @@ export type ActionKind =
   | 'eat'
   | 'forage_eat'
   | 'drink'
-  | 'warm'
-  | 'socialise'
   | 'rest'
   | 'explore'
   | 'journey'
@@ -171,6 +169,7 @@ export type ActionKind =
   | 'roadwork'
   | 'hunt'
   | 'collect'
+  | 'salvage'
   | 'idle';
 
 /**
@@ -187,8 +186,6 @@ export type ActionPhase =
   | 'depositing'
   | 'eating'
   | 'drinking'
-  | 'warming'
-  | 'socialising'
   | 'resting'
   | 'idling'
   | 'done';
@@ -215,6 +212,7 @@ export interface CurrentAction {
   hunt?: { readonly animalId: number; attempts: number };
   /** Livestock being collected, and the ranch it goes to. */
   collect?: { readonly animalId: number; readonly ranchId: number };
+  salvage?: { readonly pile: number; pickedAt: number | null };
 }
 
 export interface PathState {
@@ -299,7 +297,7 @@ export type LifeStage = 'child' | 'adult' | 'elder';
 export const LIFE_STAGE_LABELS: Readonly<Record<LifeStage, string>> = { child: 'Child', adult: 'Adult', elder: 'Elder' };
 
 /** Why someone died. */
-export type DeathCause = 'starvation' | 'dehydration' | 'cold' | 'illness' | 'exhaustion' | 'old age' | 'disaster';
+export type DeathCause = 'starvation' | 'dehydration' | 'cold' | 'illness' | 'exhaustion' | 'old age' | 'disaster' | 'red ones';
 
 export interface Citizen {
   readonly id: number;
@@ -328,12 +326,8 @@ export interface Citizen {
   thirst: number;
   /** 100 = rested … 0 = exhausted. */
   energy: number;
-  /** 100 = warm … 0 = freezing. */
-  warmth: number;
-  /** 100 = well housed … 0 = sleeping rough. */
-  shelter: number;
-  /** 100 = content … 0 = lonely. */
-  social: number;
+  /** 0 = calm, 100 = severe stress. */
+  stress: number;
   health: number;
   happiness: number;
   /** Ticks of illness left (0 = healthy). */

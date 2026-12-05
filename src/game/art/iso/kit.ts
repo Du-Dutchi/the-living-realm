@@ -143,7 +143,15 @@ export function timberFrame(ctx: Ctx, w: number, h: number, colour: string, lit:
   ctx.fillRect(0, h - t, w, t);
   if (h > 24 * RES) ctx.fillRect(0, h * 0.52, w, t * 0.8);
   const n = Math.max(2, Math.round(w / (20 * RES)));
-  for (let k = 0; k <= n; k++) ctx.fillRect(Math.min(w - t, (k * w) / n - t / 2), 0, t, h);
+  for (let k = 0; k <= n; k++) {
+    const x = Math.max(0, Math.min(w - t, (k * w) / n - t / 2));
+    ctx.fillStyle = c;
+    ctx.fillRect(x, 0, t, h);
+    ctx.fillStyle = shade(colour, lit * 1.36);
+    ctx.fillRect(x + t * 0.16, t, RES * 0.6, Math.max(0, h - t * 2));
+    ctx.fillStyle = shade(colour, lit * 0.56);
+    for (const y of [t * 0.7, h - t * 0.9]) ctx.fillRect(x + t * 0.53, y, RES * 0.78, RES * 0.78);
+  }
   if (braces && w > 30 * RES) {
     ctx.strokeStyle = c;
     ctx.lineWidth = t * 0.8;
@@ -168,6 +176,10 @@ export function stone(ctx: Ctx, w: number, h: number, r: () => number, base: str
       ctx.fillRect(x + 0.6 * RES, y + 0.6 * RES, bw - 1.2 * RES, course - 1.2 * RES);
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
       ctx.fillRect(x + 0.6 * RES, y + course - 1.8 * RES, bw - 1.2 * RES, 1 * RES);
+      ctx.fillStyle = shade(base, lit * 0.68);
+      ctx.fillRect(x + bw * 0.7, y + 1.3 * RES, bw * 0.1, 0.65 * RES);
+      ctx.fillStyle = shade(base, lit * 1.2);
+      ctx.fillRect(x + bw * 0.29, y + course * 0.52, bw * 0.2, 0.55 * RES);
       x += bw;
     }
   }
@@ -200,6 +212,10 @@ export function planks(ctx: Ctx, w: number, h: number, r: () => number, base: st
 export function roofing(ctx: Ctx, w: number, h: number, r: () => number, kind: Materials['roof'], base: string, lit: number): void {
   ctx.fillStyle = shade(base, lit);
   ctx.fillRect(0, 0, w, h);
+  const light = ctx.createLinearGradient(0, 0, w, h);
+  light.addColorStop(0, 'rgba(30,20,14,0.19)');
+  light.addColorStop(0.52, 'rgba(0,0,0,0)');
+  light.addColorStop(1, 'rgba(255,225,168,0.13)');
   if (kind === 'thatch') {
     // Bundles of straw laid in courses, lighter where the sun catches them.
     for (let k = 0; k < (w * h) / (7 * RES * RES); k++) {
@@ -223,6 +239,8 @@ export function roofing(ctx: Ctx, w: number, h: number, r: () => number, kind: M
     ctx.fillRect(0, h - 4 * RES, w, 4 * RES);
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     for (let x = 4 * RES; x < w; x += 9 * RES) ctx.fillRect(x, h - 4 * RES, 1 * RES, 4 * RES);
+    ctx.fillStyle = light;
+    ctx.fillRect(0, 0, w, h);
     return;
   }
   const rowH = (kind === 'slate' ? 3.4 : kind === 'shingle' ? 4 : 4.6) * RES;
@@ -234,6 +252,8 @@ export function roofing(ctx: Ctx, w: number, h: number, r: () => number, kind: M
       ctx.fillRect(x + 0.4 * RES, y, tileW - 0.8 * RES, rowH);
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
       ctx.fillRect(x + 0.4 * RES, y, tileW - 0.8 * RES, 0.9 * RES);
+      ctx.fillStyle = 'rgba(255,231,199,0.13)';
+      ctx.fillRect(x + 0.7 * RES, y + rowH - 0.9 * RES, tileW - 1.7 * RES, 0.55 * RES);
       x += tileW;
     }
   }
@@ -243,6 +263,8 @@ export function roofing(ctx: Ctx, w: number, h: number, r: () => number, kind: M
   }
   ctx.fillStyle = shade(base, lit * 0.72);
   ctx.fillRect(0, h - 3 * RES, w, 3 * RES);
+  ctx.fillStyle = light;
+  ctx.fillRect(0, 0, w, h);
 }
 
 /** Lying snow over a roof face (winter): thick on the lower slope, thinner towards the ridge, with gaps. */
@@ -277,6 +299,12 @@ export function door(ctx: Ctx, u: number, width: number, height: number, timber:
     ctx.ellipse(u, height, width / 2, width / 3, 0, 0, Math.PI);
     ctx.fill();
   }
+  ctx.fillStyle = shade('#9b907b', lit);
+  ctx.fillRect(x - 1.5 * RES, 0, width + 3 * RES, 1.4 * RES);
+  ctx.fillStyle = shade('#504a42', lit);
+  for (const y of [height * 0.23, height * 0.78]) ctx.fillRect(x, y, width * 0.29, 0.8 * RES);
+  ctx.fillStyle = '#b0935f';
+  ctx.fillRect(x + width * 0.73, height * 0.48, RES, 0.9 * RES);
 }
 
 /** A small window with shutters; `glow` lights it from inside. */
@@ -285,7 +313,11 @@ export function window_(ctx: Ctx, u: number, v: number, size: number, timber: st
   const h = size * 1.2;
   ctx.fillStyle = shade(timber, lit);
   ctx.fillRect(u - w / 2 - 1.5 * RES, v - 1.2 * RES, w + 3 * RES, h + 2.4 * RES);
-  ctx.fillStyle = '#20160e';
+  const glass = ctx.createLinearGradient(u - w / 2, v, u + w / 2, v + h);
+  glass.addColorStop(0, '#1b1918');
+  glass.addColorStop(0.65, '#382d23');
+  glass.addColorStop(1, '#686052');
+  ctx.fillStyle = glass;
   ctx.fillRect(u - w / 2, v, w, h);
   if (arched) {
     ctx.beginPath();
@@ -294,6 +326,11 @@ export function window_(ctx: Ctx, u: number, v: number, size: number, timber: st
   }
   ctx.fillStyle = 'rgba(240,200,120,0.35)';
   ctx.fillRect(u - w / 2 + 0.8 * RES, v + h * 0.45, w * 0.35, h * 0.4);
+  ctx.fillStyle = shade(timber, lit * 1.2);
+  ctx.fillRect(u - 0.35 * RES, v, 0.7 * RES, h);
+  ctx.fillRect(u - w / 2, v + h * 0.5, w, 0.65 * RES);
+  ctx.fillStyle = shade('#c1ad88', lit * 0.82);
+  ctx.fillRect(u - w / 2 - 1.5 * RES, v - 1.4 * RES, w + 3 * RES, 1.2 * RES);
   // Open shutters either side.
   ctx.fillStyle = shade(timber, lit * 1.15);
   ctx.fillRect(u - w / 2 - 4 * RES, v, 2.6 * RES, h);

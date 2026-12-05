@@ -36,10 +36,8 @@ export interface CitizenView {
   readonly sick: boolean;
   readonly hunger: number;
   readonly thirst: number;
-  readonly energy: number;
-  readonly warmth: number;
-  readonly shelter: number;
-  readonly social: number;
+  readonly rest: number;
+  readonly stress: number;
   readonly health: number;
   readonly happiness: number;
   readonly speed: number;
@@ -106,19 +104,18 @@ export function describeCitizen(state: SimulationState, c: Citizen, tick: number
     partner: state.citizens.find((x) => x.id === c.partnerId)?.name ?? null,
     sick: c.sickTicks > 0,
     thirst: r1(c.thirst),
-    warmth: r1(c.warmth),
-    shelter: r1(c.shelter),
-    social: r1(c.social),
+    stress: r1(c.stress),
     occupation: OCCUPATION_LABELS[c.occupation],
     activity: ACTIVITY_LABELS[c.activity],
     activityKey: c.activity,
     hunger: r1(c.hunger),
-    energy: r1(c.energy),
+    rest: r1(c.energy),
     health: r1(c.health),
     happiness: r1(c.happiness),
     speed: c.speed,
     skills: { ...c.skills },
-    inventory: c.inventory.good ? `${c.inventory.amount}/${c.inventory.capacity} ${GOOD_NAMES[c.inventory.good].toLowerCase()}` : 'Empty',
+    inventory: c.action.salvage?.pickedAt != null ? '1 Red One remains'
+      : c.inventory.good ? `${c.inventory.amount}/${c.inventory.capacity} ${GOOD_NAMES[c.inventory.good].toLowerCase()}` : 'Empty',
     home: home ? `${BUILDING_DEFS[home.type].name} (${home.access?.x ?? home.x}, ${home.access?.y ?? home.y})` : 'Homeless',
     location: { x: Math.floor(c.x), y: Math.floor(c.y) },
     task: {

@@ -159,6 +159,7 @@ export type TechId =
   | 'raised_granaries'
   | 'improved_tools'
   | 'timber_framing'
+  | 'stone_walls'
   | 'specialisation'
   | 'writing'
   | 'bridge_building'
@@ -220,6 +221,7 @@ export const TECHNOLOGIES: readonly TechDef[] = [
   { id: 'raised_granaries', name: 'Raised granaries', age: 'agricultural', category: 'agriculture', cost: 60, requires: ['pottery'], benefit: 'Granaries on stilts: dry, vermin-proof stores that protect most of the harvest from spoiling.', buildings: ['granary'] },
   { id: 'improved_tools', name: 'Improved tools', age: 'agricultural', category: 'industry', cost: 70, requires: ['stone_tools'], benefit: 'Workshops turn timber and stone into tools that speed every job by up to 25 %. Unlocks the Industry policy.', buildings: ['workshop'], features: ['industry'] },
   { id: 'timber_framing', name: 'Improved housing', age: 'agricultural', category: 'civic', cost: 70, requires: [], benefit: 'Timber-framed, daubed houses: 25 % less firewood per home and +4 happiness for those living in a house.', effects: { fuelUse: -0.25, homeComfort: 4 } },
+  { id: 'stone_walls', name: 'Stone wall construction', age: 'agricultural', category: 'engineering', cost: 65, requires: ['stone_tools'], benefit: 'Build stone walls with 20 health per section.', buildings: ['wall'] },
   { id: 'specialisation', name: 'Specialised workers', age: 'agricultural', category: 'civic', cost: 80, requires: ['improved_tools'], benefit: 'People settle into trades and master them: skills improve 50 % faster.', effects: { skillGain: 0.5 } },
   { id: 'writing', name: 'Writing', age: 'agricultural', category: 'learning', cost: 60, requires: ['oral_tradition'], benefit: 'Scribes keep records: the planner can build a scriptorium for two more scholars.', buildings: ['scriptorium'] },
   { id: 'bridge_building', name: 'Bridge building', age: 'agricultural', category: 'engineering', cost: 70, requires: ['stone_tools'], benefit: 'Timber bridges over busy fords: dry crossings, faster journeys and no floods closing the way.', features: ['bridges'] },
@@ -237,7 +239,7 @@ export const TECHNOLOGIES: readonly TechDef[] = [
   // ── Age IV — Kingdom ────────────────────────────────────────────────────
   { id: 'advanced_engineering', name: 'Advanced engineering', age: 'kingdom', category: 'engineering', cost: 300, requires: ['road_building'], benefit: 'Cranes, mortar and surveyors: paved roads and 20 % faster construction.', roadLevel: 4, effects: { buildSpeed: 0.2 } },
   { id: 'regional_administration', name: 'Regional administration', age: 'kingdom', category: 'civic', cost: 300, requires: ['town_charters', 'bookkeeping'], benefit: 'Reeves and shires: four more settlements, and 3 points more tax tolerated.', effects: { settlements: 4, taxTolerance: 0.03 } },
-  { id: 'fortifications', name: 'Fortifications', age: 'kingdom', category: 'engineering', cost: 250, requires: ['advanced_engineering'], benefit: 'Palisades, walls and gatehouses.', planned: 'Security, banditry and defence are not in the game yet.' },
+  { id: 'fortifications', name: 'Fortifications', age: 'kingdom', category: 'engineering', cost: 250, requires: ['advanced_engineering'], benefit: 'Advanced gatehouses and larger fortifications.', planned: 'Advanced gatehouses and larger fortifications are planned.' },
   { id: 'castles', name: 'Castles', age: 'kingdom', category: 'engineering', cost: 350, requires: ['fortifications'], benefit: 'Stone keeps that anchor a region.', planned: 'Security and defence are not in the game yet.' },
   { id: 'professional_guards', name: 'Professional guards', age: 'kingdom', category: 'civic', cost: 250, requires: ['regional_administration'], benefit: 'Paid watchmen keep the peace; enables the Defence policy.', planned: 'Security and the Defence policy are not in the game yet.' },
   { id: 'hospitals', name: 'Hospitals', age: 'kingdom', category: 'civic', cost: 280, requires: ['writing'], benefit: 'Infirmaries where the sick recover faster.', planned: 'Healthcare buildings are not in the game yet.' },
@@ -367,6 +369,7 @@ export const AGES: readonly AgeDef[] = [
       { name: 'Wells', tech: null },
       { name: 'Timber, stone and firewood gathering', tech: null },
       { name: 'Footpaths and dirt roads', tech: null },
+      { name: 'Fences, gates and defensive towers', tech: null },
       { name: 'Scholars at the communal hall', tech: null },
     ],
     maxSettlements: 2,
@@ -394,6 +397,7 @@ export const AGES: readonly AgeDef[] = [
       { name: 'Granaries', tech: 'raised_granaries' },
       { name: 'Improved tools (workshops)', tech: 'improved_tools' },
       { name: 'Improved housing', tech: 'timber_framing' },
+      { name: 'Stone walls', tech: 'stone_walls' },
       { name: 'Specialised workers', tech: 'specialisation' },
       { name: 'Writing and the scriptorium', tech: 'writing' },
       { name: 'Bridges', tech: 'bridge_building' },

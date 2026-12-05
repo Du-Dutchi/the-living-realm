@@ -34,22 +34,24 @@ import {
   createBuilding,
   edgesTouch,
   farmGroup,
-  footprintOrigin,
+  buildingFootprint,
   type Building,
   type BuildingType,
+  type BuildingRotation,
 } from '../buildings';
 import { ALL_BUILDING_TYPES } from '../config/buildings';
 import { PLACEMENT, PLANNING, PRODUCTION, RANCH, UPGRADES } from '../config/balance';
 import { demolitionRefund, refundDelivered, removeBuilding } from '../construction';
 import type { SimServices, SimulationState } from '../core/types';
 import { availableGood, farmGroupFactor, slaughterWanted } from '../economy';
+import { isPreparedByPath } from '../infrastructure';
 import { ALL_SPECIES, ranchCapacity, ranchUse, SPECIES_NAMES } from '../wildlife';
 import { buildingUnlocked } from '../progress';
-import { ALL_GOODS, RESOURCE_FOR_CATEGORY, ResourceType, type Good } from '../resources';
+import { ALL_GOODS, ResourceType, type Good } from '../resources';
 import { removeOpenTasksFor } from '../tasks';
 import { TERRAIN_INFO, type Terrain } from '../world/terrain';
 import type { TilePoint } from '../world/WorldMap';
-import { createSiteContext, evaluateSite, rectGap, type SiteContext } from './sites';
+import { createSiteContext, evaluateSite, rectGap, resourceNear, type SiteContext } from './sites';
 import { logPlanning } from './state';
 
 /** What the player can order (the communal hall comes only with a new settlement). */
@@ -60,6 +62,7 @@ export interface PlacementCheck {
   /** Why it can't go here (null when ok). */
   readonly reason: string | null;
   readonly type: BuildingType;
+  readonly rotation: BuildingRotation;
   readonly settlementId: number | null;
   /** Footprint (top-left and size). */
   readonly x: number;
@@ -111,12 +114,12 @@ export function checkPlacement(
   type: BuildingType,
   centre: TilePoint,
   cached?: SiteContext | null,
+  rotation: BuildingRotation = 0,
 ): PlacementCheck {
   const def = BUILDING_DEFS[type];
-  const origin = footprintOrigin(def, centre);
-  const rect = { x: origin.x, y: origin.y, width: def.width, height: def.height };
+  const rect = { ...buildingFootprint(def, centre, rotation), rotation };
   const notes: string[] = [];
-  const base = { type, x: rect.x, y: rect.y, width: rect.width, height: rect.height };
+  const base = { type, ...rect };
   const refuse = (reason: string, settlementId: number | null = null): PlacementCheck => ({ ...base, ok: false, reason, settlementId, access: null, notes, quality: null });
 
   if (!CATALOG_TYPES.includes(type)) return refuse('A communal hall comes only with a new settlement.');
@@ -137,14 +140,18 @@ export function checkPlacement(
       const i = y * world.width + x;
       if (explored[i] !== 1) return refuse("That land hasn't been explored.", settlementId);
       if (occupancy[i] !== 0) return refuse('Something is already built there.', settlementId);
-      const r = world.resource[i];
-      if (r === ResourceType.Timber) return refuse('Trees stand in the way: build on open ground.', settlementId);
-      if (r !== ResourceType.None && r !== ResourceType.WildFood) return refuse('Rock stands in the way: build on open ground.', settlementId);
-      const terrain = world.terrain[i] as Terrain;
-      const info = TERRAIN_INFO[terrain];
-      if (!info.walkable) return refuse(`Can't build on ${info.name.toLowerCase()}.`, settlementId);
-      if (!req.allowed.includes(terrain)) return refuse(`A ${def.name.toLowerCase()} can't stand on ${info.name.toLowerCase()}.`, settlementId);
-      if ((world.buildSuitability[i] as number) < req.minSuitability) return refuse('The ground is too rough here.', settlementId);
+      if (state.redOnes.vines.has(i)) return refuse('Clear the red vines before building here.', settlementId);
+      if (!isPreparedByPath(state, i)) {
+        const terrain = world.terrain[i] as Terrain;
+        const info = TERRAIN_INFO[terrain];
+        if (!info.walkable || info.isWater) return refuse(`Can't build on ${info.name.toLowerCase()}.`, settlementId);
+        const r = world.resource[i];
+        if (r === ResourceType.Timber) return refuse('Lay a path to prepare this wooded tile for building.', settlementId);
+        if (r !== ResourceType.None && r !== ResourceType.WildFood) return refuse('Lay a path to prepare this rocky tile for building.', settlementId);
+        if (!req.allowed.includes(terrain) || (world.buildSuitability[i] as number) < req.minSuitability) {
+          return refuse('Lay a path to prepare this rough ground for building.', settlementId);
+        }
+      }
       fertility += world.fertility[i] as number;
       moisture += world.moisture[i] as number;
     }
@@ -163,10 +170,11 @@ export function checkPlacement(
   for (const b of state.buildings) {
     const gap = rectGap(rect, b);
     const bothFarms = type === 'farm' && b.type === 'farm';
-    if (gap < (bothFarms ? 0 : PLANNING.SITE_SPACING)) {
+    const bothDefences = def.defenceHealth !== undefined && BUILDING_DEFS[b.type].defenceHealth !== undefined;
+    if (gap < (bothFarms || bothDefences ? 0 : PLANNING.SITE_SPACING)) {
       return refuse(gap < 0 ? `Overlaps the ${BUILDING_DEFS[b.type].name.toLowerCase()} there.` : 'Leave a free tile between buildings (only fields may touch).', settlementId);
     }
-    if (b.access && b.access.x >= rect.x && b.access.x < rect.x + rect.width && b.access.y >= rect.y && b.access.y < rect.y + rect.height) {
+    if (!bothDefences && b.access && b.access.x >= rect.x && b.access.x < rect.x + rect.width && b.access.y >= rect.y && b.access.y < rect.y + rect.height) {
       return refuse(`Would block the door of the ${BUILDING_DEFS[b.type].name.toLowerCase()}.`, settlementId);
     }
   }
@@ -186,15 +194,7 @@ export function checkPlacement(
   // Gather bases need their resource close by.
   if (req.nearResource) {
     const { category, radius, minAmount } = req.nearResource;
-    const want = RESOURCE_FOR_CATEGORY[category];
-    let amount = 0;
-    for (let y = Math.max(0, centre.y - radius); y <= Math.min(world.height - 1, centre.y + radius); y++) {
-      for (let x = Math.max(0, centre.x - radius); x <= Math.min(world.width - 1, centre.x + radius); x++) {
-        const i = y * world.width + x;
-        if (world.resource[i] !== want || explored[i] !== 1 || (x - centre.x) ** 2 + (y - centre.y) ** 2 > radius * radius) continue;
-        amount += world.resourceAmount[i] as number;
-      }
-    }
+    const amount = resourceNear(ctx, centre, category, radius, rect);
     if (amount < minAmount) {
       const what = category === 'wood' ? 'standing timber' : 'stone';
       return refuse(`Not enough ${what} within ${radius} tiles (${Math.floor(amount)} of ${minAmount} needed).`, settlementId);
@@ -218,7 +218,7 @@ export function checkPlacement(
     else if (group < 1) notes.push(`A group of ${size} fields crowds the land: ${pct(1 - group)} less each.`);
     else notes.push(`Joins a group of ${size} fields (four give a bonus).`);
   }
-  const site = evaluateSite(ctx, type, centre, 0, false);
+  const site = evaluateSite(ctx, type, centre, 0, false, rotation);
   const quality = site ? Math.max(0, Math.min(1, site.score)) : null;
   return { ...base, ok: true, reason: null, settlementId, access, notes, quality };
 }
@@ -313,6 +313,7 @@ export interface BuildingView {
   readonly finished: boolean;
   /** 0–100. */
   readonly condition: number;
+  readonly defenceHealth: string | null;
   /** Construction (or repair) progress 0–1, null when none. */
   readonly progress: number | null;
   /** Materials delivered of each needed, e.g. "12/20 wood · 0/4 stone". */
@@ -360,12 +361,13 @@ export interface UpgradeInfo {
 /** The upgrade line for a building (also used for commands). */
 export function upgradeInfo(state: SimulationState, b: Building): UpgradeInfo {
   const max = UPGRADES.MAX_LEVEL;
-  const toLevel = b.level < max ? b.level + 1 : null;
+  const toLevel = BUILDING_DEFS[b.type].defenceHealth === undefined && b.level < max ? b.level + 1 : null;
   const cost = toLevel === null ? {} : upgradeCost(b.type, toLevel);
   const materials = ALL_GOODS.filter((g) => (cost[g] ?? 0) > 0).map((g) => ({ good: g, have: Math.floor(availableGood(state, b.settlementId, g)), need: cost[g] ?? 0 }));
   const short = materials.filter((m) => m.have < m.need).map((m) => `${m.need - m.have} ${m.good}`);
   let reason: string | null = null;
-  if (b.stage !== BuildingStage.Operating) reason = 'Not finished yet';
+  if (BUILDING_DEFS[b.type].defenceHealth !== undefined) reason = 'No upgrade available';
+  else if (b.stage !== BuildingStage.Operating) reason = 'Not finished yet';
   else if (b.construction?.kind === 'demolish') reason = 'Being pulled down';
   else if (b.upgradeOrder !== null || b.construction?.kind === 'upgrade') reason = 'Upgrade under way';
   else if (toLevel === null) reason = 'Already the newest style';
@@ -395,7 +397,7 @@ export function levelGains(b: Building, to: number): string {
   return parts.length > 0 ? parts.join(' · ') : 'the new style';
 }
 
-function keyStats(state: SimulationState, b: Building): Array<{ label: string; value: string }> {
+function keyStats(state: SimulationState, b: Building, defenceHealth: string | null): Array<{ label: string; value: string }> {
   const def = BUILDING_DEFS[b.type];
   const out: Array<{ label: string; value: string }> = [];
   const residents = state.citizens.filter((x) => x.homeId === b.id).length;
@@ -413,7 +415,10 @@ function keyStats(state: SimulationState, b: Building): Array<{ label: string; v
     const use = ranchUse(state, b.id);
     out.push({ label: 'Livestock', value: `${use.penned} / ${ranchCapacity(b)}` });
   }
-  if (b.stage === BuildingStage.Operating) out.push({ label: 'Condition', value: `${Math.round(b.condition)} %` });
+  if (defenceHealth !== null) {
+    out.push({ label: 'Health', value: defenceHealth });
+    if (b.condition < 100) out.push({ label: 'Condition', value: `${Math.round(b.condition)} %` });
+  } else if (b.stage === BuildingStage.Operating) out.push({ label: 'Condition', value: `${Math.round(b.condition)} %` });
   return out.slice(0, 5);
 }
 
@@ -422,6 +427,8 @@ export function buildingView(state: SimulationState, id: number): BuildingView |
   if (!b) return null;
   const def = BUILDING_DEFS[b.type];
   const finished = b.stage === BuildingStage.Operating;
+  const maxHealth = def.defenceHealth;
+  const defenceHealth = maxHealth === undefined ? null : `${maxHealth - (state.redOnes.buildingHits.get(b.id) ?? 0)} / ${maxHealth}`;
   const inQueue = !finished || hasWorkOrder(b);
   const queue = inQueue ? buildQueue(state, b.settlementId) : [];
   const c = b.construction;
@@ -433,9 +440,10 @@ export function buildingView(state: SimulationState, id: number): BuildingView |
     name: def.name,
     description: def.description,
     settlement: state.settlements.find((s) => s.id === b.settlementId)?.name ?? '',
-    stageLabel: workLabel(b),
+    stageLabel: finished && !c && defenceHealth !== null && b.condition === 100 ? 'Operating' : workLabel(b),
     finished,
     condition: b.condition,
+    defenceHealth,
     progress: c ? constructionProgress(c) : null,
     materials: c ? ALL_GOODS.filter((g) => c.required[g] > 0).map((g) => `${Math.floor(c.delivered[g])}/${c.required[g]} ${g}`).join(' · ') : null,
     queuePosition: inQueue ? queue.indexOf(b) + 1 : null,
@@ -447,7 +455,7 @@ export function buildingView(state: SimulationState, id: number): BuildingView |
     ranch: ranchInfo(state, b),
     level: b.level,
     levelName: ageName(b.level),
-    stats: keyStats(state, b),
+    stats: keyStats(state, b, defenceHealth),
     upgrade: upgradeInfo(state, b),
     demolishing: c?.kind === 'demolish',
     workOrder: !hasWorkOrder(b) ? null : c?.kind === 'demolish' ? 'demolish' : 'upgrade',
@@ -473,8 +481,8 @@ export function buildQueue(state: SimulationState, settlementId: number): Buildi
 }
 
 /** Orders a building: it is planned at once and waits in the queue for materials. */
-export function orderBuilding(state: SimulationState, services: Pick<SimServices, 'analysis'>, type: BuildingType, centre: TilePoint, tick: number): CommandResult & { readonly check: PlacementCheck } {
-  const check = checkPlacement(state, services, type, centre);
+export function orderBuilding(state: SimulationState, services: Pick<SimServices, 'analysis'>, type: BuildingType, centre: TilePoint, tick: number, rotation: BuildingRotation = 0): CommandResult & { readonly check: PlacementCheck } {
+  const check = checkPlacement(state, services, type, centre, undefined, rotation);
   if (!check.ok || check.settlementId === null) return { ok: false, message: check.reason ?? "Can't build here.", check };
   const def = BUILDING_DEFS[type];
   const queue = buildQueue(state, check.settlementId);
@@ -488,7 +496,9 @@ export function orderBuilding(state: SimulationState, services: Pick<SimServices
     reason: 'Ordered by you',
     priority: 1,
     byPlayer: true,
+    rotation,
   });
+  if (rotation || def.defenceHealth !== undefined) building.access = check.access;
   building.order = Math.max(building.id, ...queue.map((b) => b.order + 1));
   state.buildings.push(building);
   state.mapRevision++;

@@ -2,6 +2,7 @@ import type { MetricsSample, SettlementMetrics } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
 import { useGameStore, viewedSettlement } from '../../state/gameStore';
 import { DevelopmentView } from '../components/DevelopmentView';
+import { InfoSection } from '../components/InfoSection';
 import { Tip } from '../Tooltip';
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
@@ -76,24 +77,43 @@ function stabilityWord(m: SettlementMetrics): string {
 export function SettlementPanel() {
   const session = useGameSession();
   useGameStore((s) => s.snapshot?.tick);
+  const selectedRaids = useGameStore((s) => s.selectedRaids);
+  const selectRaids = useGameStore((s) => s.selectRaids);
+  const raid = session.simulation.getRaidReport(viewedSettlement());
   const r = session.simulation.getSettlementReport(viewedSettlement());
   const m = r.metrics;
 
   return (
     <div className="settlement">
+      <InfoSection title="Raid Party" details={<p className="small">Raise a party with one quarter of the settlement population, rounded down. Left-click a member or drag over several parties to select them. Right-click to move or attack. Middle-drag pans the map. Raiders follow your orders, and their needs are paused until you disband the party.</p>}>
+        <h3 className="section__title">Raid Party</h3>
+        <p className="small">{raid.partyId === null ? `${raid.size} recruits` : `${raid.members} on duty`} · {raid.weapon}</p>
+        {raid.partyId === null ? (
+          <button type="button" className="btn" disabled={!raid.canRaise} onClick={() => {
+            const id = session.raiseRaid(viewedSettlement());
+            if (id !== null) selectRaids([id]);
+          }}>Raise party</button>
+        ) : (
+          <>
+            <button type="button" className="btn" aria-pressed={selectedRaids.includes(raid.partyId)}
+              onClick={() => { if (raid.partyId !== null) selectRaids([raid.partyId]); }}>Select</button>{' '}
+            <button type="button" className="btn btn--quiet" onClick={() => {
+              if (raid.partyId === null) return;
+              session.disbandRaid(raid.partyId);
+              selectRaids(selectedRaids.filter((id) => id !== raid.partyId));
+            }}>Disband</button>
+          </>
+        )}
+      </InfoSection>
       <section className="section">
         <div className="stability">
           <span className="stability__value">{m ? Math.round(m.stability) : '—'}</span>
-          <span className="stability__label">
-            Stability{m ? ` · ${stabilityWord(m)}` : ' · first reading at dawn'}
-            <span className="dim"> — below 55 no newcomers; below 30 families leave</span>
-          </span>
+          <span className="stability__label">Stability{m ? ` · ${stabilityWord(m)}` : ' · first reading at dawn'}</span>
         </div>
       </section>
 
       {m && (
-        <section className="section">
-          <h3 className="section__title">Wellbeing</h3>
+        <InfoSection title="Wellbeing" details={<>
           <div className="needs">
             <Meter label="Food" value={m.foodSecurity} explain={`${m.foodDays} days of stores at today's consumption, tempered by whether yesterday's harvest covered what was eaten. Full at 10 days.`} />
             <Meter label="Housing" value={m.housingAvailability} explain={`${m.houseBeds} beds in houses; ${m.inHall} people in the communal hall (counted at 70% up to its 12 beds). Families need a house of their own to have children.`} />
@@ -109,11 +129,13 @@ export function SettlementPanel() {
             <dt>Spoilage</dt>
             <dd>{r.spoiledYesterday} food spoiled yesterday</dd>
           </dl>
-        </section>
+        </>}>
+          <h3 className="section__title">Wellbeing</h3>
+          <p className="small">{m.foodDays} days of food · {Math.round(m.publicHealth * 100)}% health</p>
+        </InfoSection>
       )}
 
-      <section className="section">
-        <h3 className="section__title">History</h3>
+      <InfoSection title="History" details={
         <HistoryChart
           history={r.history}
           series={[
@@ -121,12 +143,16 @@ export function SettlementPanel() {
             { key: 'stability', label: 'Stability', className: 'history__stability', max: 100 },
           ]}
         />
-      </section>
+      }>
+        <h3 className="section__title">History</h3>
+        <p className="small">{r.history.length} days recorded</p>
+      </InfoSection>
 
-      <section className="section">
-        <h3 className="section__title">Development</h3>
+      <InfoSection title="Development" details={
         <DevelopmentView />
-      </section>
+      }>
+        <h3 className="section__title">Development</h3>
+      </InfoSection>
     </div>
   );
 }

@@ -29,6 +29,8 @@ export function useKeyboardShortcuts(session: GameSession): void {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
+      if (e.defaultPrevented || target?.closest('dialog[open]')) return;
+      if (e.code === 'Space' && target?.closest('.info-menu, .info-section__button')) return;
       if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const ui = useGameStore.getState();
@@ -73,6 +75,15 @@ export function useKeyboardShortcuts(session: GameSession): void {
         store.setBuildOpen(!store.buildOpen);
         return;
       }
+      if (e.code === 'KeyR' && ui.placing) {
+        e.preventDefault();
+        ui.rotatePlacement();
+        return;
+      }
+      if (e.code === 'KeyI' && ui.buildOpen && !ui.observing) {
+        ui.toggleDiagonalGrid();
+        return;
+      }
       if (e.code === 'KeyV') {
         useGameStore.getState().toggleSuitability();
         return;
@@ -99,6 +110,7 @@ export function useKeyboardShortcuts(session: GameSession): void {
         else if (store.proposal) store.setProposal(null);
         else if (store.activePanel) store.openPanel(null);
         else if (store.selectedCitizenId !== null) store.selectCitizen(null);
+        else if (store.selectedRaids.length > 0) store.selectRaids([]);
         else store.setGameMenu(true);
         return;
       }

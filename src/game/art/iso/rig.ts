@@ -19,7 +19,7 @@ export interface V3 {
 /** Layers of a figure sprite: `gear` is painted in colour; the others are grey and tinted per citizen. */
 export type FigureLayer = 'gear' | 'skin' | 'cloth' | 'hair' | 'hat';
 
-export type ToolKind = 'axe' | 'pick' | 'hoe' | 'hammer' | 'book' | 'bowl' | 'basket' | 'spear';
+export type ToolKind = 'axe' | 'pick' | 'hoe' | 'hammer' | 'book' | 'bowl' | 'basket' | 'spear' | 'bow' | 'crossbow';
 
 export interface Rig {
   readonly hipL: V3;
@@ -117,9 +117,43 @@ function stride(r: Mutable<Rig>, swing: number, bob: number): void {
 }
 
 /** The pose's skeleton at one animation frame. */
-export function rigFor(pose: Pose, frame: number): Rig {
+export function rigFor(pose: Pose, frame: number, frames = 4): Rig {
   const r = base();
   switch (pose) {
+    case 'thrust': {
+      const reach = [5, 0.5, 14, 11, 7][frame] ?? 5;
+      const drive = frame === 2 ? 1 : frame === 3 ? 0.7 : 0;
+      lean(r, frame === 1 ? -0.2 : 0.17 + drive * 0.41);
+      crouch(r, 1.3 + drive * 2.4);
+      r.footL = v(-3.3, 4 + drive * 6, 0.9);
+      r.footR = v(3.5, -5, 0.9);
+      r.kneeL = v(-3.1, 4 + drive * 5, 8.5);
+      r.kneeR = v(3.4, -2.5, 8.4);
+      r.elbowR = v(6.8, reach - 5, 20);
+      r.handR = v(3.2, reach, 21.5);
+      r.elbowL = v(-3.4, reach - 1, 21.5);
+      r.handL = v(2.4, reach + 4, 22.2);
+      r.tool = { kind: 'spear', from: v(3.7, reach - 12, 19.2), to: v(1.9, reach + 15, 23.6 - drive * 2.6) };
+      break;
+    }
+    case 'shoot':
+    case 'crossbow': {
+      const bow = pose === 'shoot';
+      const aim = frame >= 1 && frame <= 3;
+      const f = aim ? 13 : 7;
+      const z = aim ? 27 : 20;
+      lean(r, bow ? -0.13 : frame === 2 ? -0.12 : 0.14);
+      r.footL = v(-3.2, 5, 0.9);
+      r.footR = v(4, -4, 0.9);
+      r.kneeL = v(-3.1, 3.8, 9);
+      r.kneeR = v(3.8, -1.1, 9.2);
+      r.handL = v(-0.5, f, z);
+      r.elbowL = v(-3.4, f * 0.55, z - 2);
+      r.handR = v(bow ? 1.7 : 0.8, bow ? (frame === 1 ? 1.2 : frame === 2 ? -3.5 : f - 4) : f - 7, z - 1);
+      r.elbowR = v(7.1, bow ? -2.5 : f - 10, z - 3);
+      r.tool = { kind: bow ? 'bow' : 'crossbow', from: r.handR, to: r.handL };
+      break;
+    }
     case 'idle':
       if (frame === 1) {
         r.chest = v(0, 0, SHOULDER_Z + 0.4);
@@ -128,11 +162,12 @@ export function rigFor(pose: Pose, frame: number): Rig {
       break;
     case 'walk':
     case 'carry': {
-      const swing = [0, 1, 0, -1][frame % 4] as number;
-      stride(r, swing, frame % 2 === 1 ? -0.8 : 0);
+      const phase = frame * Math.PI * 2 / frames;
+      const swing = Math.sin(phase);
+      stride(r, swing, -0.8 * swing * swing);
       if (pose === 'walk') {
-        r.handL = v(-5.4, -4 * swing + 1, 17.4);
-        r.handR = v(5.4, 4 * swing + 1, 17.4);
+        r.handL = v(-5.4, -4 * swing + 1, 17.4 + 0.6 * swing);
+        r.handR = v(5.4, 4 * swing + 1, 17.4 - 0.6 * swing);
         r.elbowL = v(-5.8, -1.8 * swing + 0.4, 22.8);
         r.elbowR = v(5.8, 1.8 * swing + 0.4, 22.8);
       } else {
@@ -348,7 +383,7 @@ export const STRIDE_TILES = 0.18;
 
 /** Walk and carry frames follow the distance walked, so feet never slide whatever the speed. */
 export function strideFrame(distanceTiles: number, frames: number): number {
-  return Math.floor(Math.max(0, distanceTiles) / STRIDE_TILES) % frames;
+  return Math.floor(Math.max(0, distanceTiles) * (frames / (4 * STRIDE_TILES))) % frames;
 }
 
 /** Level of detail from the figure's height on screen (px): 'full', 'simple' (no hair or hats, work held still) or 'dot'-size. */
@@ -383,5 +418,5 @@ export function hatFor(occupation: string): { readonly kind: HatKind; readonly c
 }
 
 /** Goods drawn on the shoulder (one painted load per good). */
-export const CARGO_GOODS = ['food', 'wood', 'stone', 'tools', 'firewood'] as const;
+export const CARGO_GOODS = ['food', 'wood', 'stone', 'tools', 'firewood', 'remains'] as const;
 export type CargoGood = (typeof CARGO_GOODS)[number];

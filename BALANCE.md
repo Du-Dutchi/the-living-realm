@@ -1,5 +1,26 @@
 # Balance
 
+## Settlement defences
+
+| Building | Health | Cost per tile | Availability |
+|---|---:|---|---|
+| Fence | 10 | 3 timber | Settlement Age |
+| Gate | 10 | 6 timber | Settlement Age |
+| Stone Wall | 20 | 5 stone | Agricultural Age, Stone wall construction (65 knowledge, requires Polished stone tools) |
+| Defensive Tower | 20 | 20 timber, 10 stone | Settlement Age |
+
+Red One strikes deal 1 damage to buildings. Towers fire one flaming arrow every 2.5 seconds at 1x when a Red One is within 7 tiles. Each arrow takes half a second to arrive and deals 2 damage, so a full-health Red One takes three hits to kill.
+
+## Citizen needs
+
+Citizens track hunger, thirst, rest and stress. Stress rises quickly near Red Ones and thick vines. Cold, crowded housing and active hazards add pressure. Citizens unwind more quickly while resting. High stress lowers happiness and can raise the risk of illness.
+
+## Corruption
+
+Vine spread is checked every 16 simulation seconds. Light growth takes 2.5 game days to become medium and begins branching at that stage. Thick growth takes another 3.5 days and can damage people and buildings. Clearing vines takes 2, 3 or 4 spear hits across the three stages. Red One remains can be recovered within 18 tiles of a communal hall and expire after four game days on the ground.
+
+When a Scar is sealed, its vines disappear in reverse order at twice their original spread rate. The first tips retract after 8 seconds at 1×. A sealed Scar gives the realm 12 days before another can open in Year 1. The wait drops by 2 days each year to a minimum of 3. Scouts skip regions with visible growing vines and turn back if vines block their route.
+
 Mirror of `src/engine/config/balance.ts`. Update both together and note the reason for every change.
 
 ## Time
@@ -7,8 +28,8 @@ Mirror of `src/engine/config/balance.ts`. Update both together and note the reas
 | Constant | Value | Notes |
 |---|---|---|
 | `TICKS_PER_SECOND` | 10 | Fixed sim rate at 1x. 10x ⇒ 100 ticks/s. |
-| `TICKS_PER_DAY` | 200 | 1 day = 20 s real at 1x, 2 s at 10x. |
-| `DAYS_PER_SEASON` | 10 | 4 seasons ⇒ 40-day year (≈13 min at 1x, ≈80 s at 10x). |
+| `TICKS_PER_DAY` | 400 | 1 day = 40 s real at 1x, 4 s at 10x. |
+| `DAYS_PER_SEASON` | 10 | 4 seasons ⇒ 40-day year (≈27 min at 1x, 160 s at 10x). |
 | `MAX_FRAME_DELTA_MS` | 250 | Larger real gaps are clamped (no catch-up after tab switches). |
 | `MAX_TICKS_PER_ADVANCE` | 30 | Spiral-of-death guard; excess time is dropped and flagged as "lagging". |
 | Speeds | 1, 2, 5, 10 | Player-selectable. |
@@ -111,11 +132,11 @@ If no site qualifies, the best-scoring compromise is used (`meetsAllRequirements
 | Starting needs | hunger 0–25, energy 70–100, health 100, happiness 55–70 | |
 | `STARTING_STOCKPILE` | 40 food, 0 wood, 0 stone, 0 tools, 10 firewood | |
 
-## Needs (`NEEDS`) — per tick (10 ticks = 1 s at 1x; 200 ticks = 1 day)
+## Needs (`NEEDS`) — per tick (10 ticks = 1 s at 1x and 400 ticks = 1 day)
 
 | Constant | Value | Effect |
 |---|---|---|
-| `HUNGER_PER_TICK` | 0.15 | +30/day; starving (100) after ~3 days without food |
+| `HUNGER_PER_TICK` | 0.075 | +30/day, reaching starvation (100) after about 3 days without food |
 | `ENERGY_DRAIN_WORK / WALK / IDLE` | 0.20 / 0.12 / 0.04 | By current activity |
 | `ENERGY_REST_PER_TICK` | 1.2 | Resting in the hall until `RESTED_ENERGY` 95 |
 | `CRITICAL_HUNGER` / `CRITICAL_ENERGY` | 80 / 15 | Survival override: drop everything |
@@ -193,7 +214,7 @@ effective_i += (target_i − effective_i) × (1 − e^(−1/200))   every tick
 | `NEGLECT_SHARE` | 15 % | Panel warns when a policy's share falls below this |
 
 Labour → policy: food → Food production; wood, stone, firewood → Resource gathering; exploration → Exploration.
-Food eaten per citizen per day = `0.15 × 200 / 30 = 1` unit.
+Food eaten per citizen per day = `0.075 × 400 / 30 = 1` unit.
 
 | Preset | Food | Resources | Housing | Commerce | Defence | Infra | Effective split today (food : resources : housing : infra) |
 |---|---|---|---|---|---|---|---|
@@ -370,20 +391,17 @@ Daily swing ±4 °C (coldest at midnight). Comfort is 14 °C. Granaries protect 
 
 | Need | Rate | Wants to act at | Critical at | Damage when maxed |
 |---|---|---|---|---|
-| Hunger (NEEDS) | 0.15 × season × stage | 30 | 80 | 0.1 health/tick at 100 |
-| Thirst | 0.22 × season × stage (≈ 44/day) | 35 | 85 | 0.15 at 100 (dehydration) |
-| Energy (NEEDS) | −0.2 work / −0.12 walk | 70 | 15 | 0.02 at 0 |
-| Warmth | −0.008 × °C below comfort outdoors (× 0.7 while working); +0.9 × heating indoors | 35 | 12 | 0.06 at 0 (cold) |
-| Shelter | drifts 0.1/tick to 100 (house), 75 (hall), 45 (crowded hall), 10 (none) | — | — | (mood, sickness risk) |
-| Social | −0.05; +0.04 near others when not busy; +0.3 (×2 with company) at a gathering | 45 | — | (mood) |
+| Hunger (NEEDS) | 0.075 × season × stage | 30 | 80 | 0.1 health/tick at 100 |
+| Thirst | 0.11 × season × stage (≈ 44/day) | 35 | 85 | 0.15 at 100 (dehydration) |
+| Rest (NEEDS energy) | −0.2 work / −0.12 walk | 70 | 15 | 0.02 at 0 |
+| Stress | +0.3 toward current pressure (+1.1 near danger), −0.28 toward calm (−1.2 while resting) | 50 | — | Higher risk of illness and slower healing at 70 |
 
-- **Survival rank** when several needs are critical: drink (+1.5), eat (+1), warm up (+0.5), rest (0), added to `SURVIVAL_OVERRIDE` 10. A critical need interrupts only actions of a lower rank.
-- **Sickness:** daily chance 0.4 % × (1 + 3·water shortage + 2·crowded + 2·cold + 1·hungry + 1.5·elder + 1·child). It lasts 2–5 days at −0.025 health/tick (half while resting; recovery twice as fast in bed). Work speed ×0.6.
+- **Survival rank** when several needs are critical: drink (+1.5), eat (+1), rest (0), added to `SURVIVAL_OVERRIDE` 10. A critical need interrupts only actions of a lower rank.
+- **Sickness:** daily chance 0.4 % × (1 + 3·water shortage + 2·crowded + 2·high stress + 1·hungry + 1.5·elder + 1·child). It lasts 2–5 days at −0.025 health/tick (half while resting; recovery twice as fast in bed). Work speed ×0.6.
 - **Happiness target:** 70, then:
   - −0.6 per point of hunger or thirst over 50;
-  - −0.5 per point of energy or warmth under 40;
-  - −0.12 × (100 − shelter);
-  - −0.4 per point of social under 50;
+  - −0.5 per point of rest under 40;
+  - −0.42 per point of stress over 20;
   - −0.3 × (100 − health);
   - −8 if sick;
   - +5 for having a trade;
@@ -513,7 +531,7 @@ expeditions  = 0 at weight ≤ 0.02, else clamp(round(2 × weight), 1, min(MAX_E
 | `DEPART_MIN_ENERGY` / `DEPART_MAX_HUNGER` / `DEPART_MAX_THIRST` | 60 / 40 / 50 | Only the fit set out |
 | `CAMP_ENERGY` / `CAMP_UNTIL` | 30 / 85 | Camp instead of turning back |
 | `SURVEY_LEGS` / `MAX_EXPEDITION_DAYS` | 6 / 3 | |
-| `RETURN_HUNGER` / `RETURN_THIRST` / `RETURN_WARMTH` / `RETURN_HEALTH` | 55 (no rations) / 80 (skin empty) / 40 / 70 | Return triggers |
+| `RETURN_HUNGER` / `RETURN_THIRST` / `STRESS.SCOUT_RETURN_THRESHOLD` / `RETURN_HEALTH` | 55 (no rations) / 80 (skin empty) / 85 / 70 | Return triggers |
 | `FIELD_DRINK_THIRST` | 40 | Drink in the field at this thirst |
 | `REGION_COOLDOWN_TICKS` | 1600 | An unreachable region is skipped for 8 days |
 | `WINTER_EXPEDITIONS` | false | |

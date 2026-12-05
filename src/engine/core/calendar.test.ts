@@ -20,4 +20,12 @@ describe('calendar', () => {
   it('reports progress through the day', () => {
     expect(tickToCalendar(TIME.TICKS_PER_DAY / 2).dayProgress).toBeCloseTo(0.5);
   });
+
+  it('advances one day every 40 seconds at normal speed', () => {
+    const day = 40 * TIME.TICKS_PER_SECOND;
+    expect(tickToCalendar(day - 1).day).toBe(1);
+    expect(tickToCalendar(day)).toMatchObject({ day: 2, dayProgress: 0 });
+    expect(tickToCalendar(day * 10 - 1).season).toBe('Spring');
+    expect(tickToCalendar(day * 10)).toMatchObject({ season: 'Summer', day: 1 });
+  });
 });

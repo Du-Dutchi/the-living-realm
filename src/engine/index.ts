@@ -13,6 +13,8 @@ export {
   BUILDING_DEFS,
   BuildingStage,
   BuildingType,
+  BUILDING_ROTATIONS,
+  type BuildingRotation,
   STAGE_LABELS,
   buildingCentre,
   constructionProgress,

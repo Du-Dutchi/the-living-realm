@@ -13,7 +13,7 @@ The player sets *policies* and decides *what to build and where* (the build cata
 
 ## Non-negotiable gameplay constraints
 
-1. No direct citizen control. No unit selection boxes. (Buildings *are* placed by the player, from the build catalog; citizens still do all the work.)
+1. Citizens work autonomously. Selection boxes and map orders apply to Raid Parties. The player orders buildings from the build catalog, and citizens do the construction.
 2. Citizens act through **utility-based AI**. Policies change utility weights and planner thresholds — they never override survival needs (food, warmth, rest, safety).
 3. The player orders buildings (what, where, and in which order); the settlement planner advises on what is needed. Citizens raise every building through the construction life cycle.
 4. Resources **physically exist** in the world and must be physically carried. No global magic stockpile.
@@ -45,7 +45,7 @@ See ARCHITECTURE.md for detail. The rules that must never be broken:
 - **World changes go through `harvestTile`** (or a similar helper) that bumps `state.mapRevision` and pushes the tile onto `state.changes`; renderers read the change log (`tileChangesSince`) rather than scanning the map.
 - **Respect the fog.** Player-facing queries and UI must not reveal unexplored tiles, and must not show live activity on explored tiles out of sight (`getTileVisibility`). Suitability and advice use explored land only.
 - **Renderers see a `WorldView` and use a `Projection`.** They never take the `Simulation`, never do tile↔pixel maths inline (no `TILE_SIZE` arithmetic outside `src/game/projection` and the classic art painters), and never call a mutating engine function. `renderIndependence.test.ts` must keep passing.
-- **Selection is observation only.** No UI path may move or command an individual citizen.
+- **Individual selection is observation only.** Move and attack orders apply to a Raid Party as a group.
 - **The player orders buildings; the planner advises.** Player orders go through `planning/placement.ts` (`checkPlacement` explains every refusal, `orderBuilding`, `cancelProject`, `demolishBuilding`, `moveProject`). The planner places buildings itself only when `planning.autoBuild` is on (headless tests, soaks and benchmarks: `new Simulation({ autoBuild: true, … })`). Every building goes through the construction life cycle, in build-queue order (`Building.order`). Never start construction without reserving the full bill of materials through `reserveSite`. Materials move only in citizens' hands (haul tasks). New building types are entries in `config/buildings.ts`.
 - **Needs must count projects in progress** (planned and under construction), so the planner never answers (or advises on) the same shortage twice.
 - **Stock that is reserved is not available.** Use `availableGood` (stockpile minus reservations) whenever deciding whether goods can be used.

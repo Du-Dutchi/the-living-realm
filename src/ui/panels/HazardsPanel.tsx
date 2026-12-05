@@ -1,3 +1,4 @@
+import { InfoSection } from '../components/InfoSection';
 import { useState } from 'react';
 import { useGameSession } from '../../app/GameSession';
 import type { DifficultyId, EmergencyId, HazardCategory, HazardReport } from '../../engine';
@@ -38,14 +39,15 @@ export function HazardsPanel() {
 
   return (
     <div className="hazards">
+      {session.simulation.state.redOnes.scar && <p className="tech-cost">A Scar is active</p>}
       <section className="section">
         <h3 className="section__title">
           {r.settlementName}: {r.active.length === 0 ? 'no events under way' : `${r.active.length} event${r.active.length === 1 ? '' : 's'} under way`}
         </h3>
-        {r.active.length === 0 && <p className="dim small">Risks below show what could go wrong, and why, before it does.</p>}
         <ul className="list">
           {r.active.map((e) => (
             <li key={e.id} className={`hazard-event ${e.severity >= 0.6 ? 'is-severe' : ''}`}>
+              <InfoSection title={e.name} details={<>
               <div>
                 <strong>{e.name}</strong> <span className="badge">{CATEGORY_NAMES[e.category]}</span>{' '}
                 <span className="dim small">
@@ -54,6 +56,8 @@ export function HazardsPanel() {
               </div>
               <div className="small">{e.note}</div>
               {e.effects.length > 0 && <div className="small tech-cost">{e.effects.join(' · ')}</div>}
+              </>}>
+              <strong>{e.name}</strong>
               <div className="hazard-event__remedies">
                 {e.remedies.map((m) =>
                   m.active ? (
@@ -67,6 +71,7 @@ export function HazardsPanel() {
                   ),
                 )}
               </div>
+              </InfoSection>
             </li>
           ))}
         </ul>
@@ -88,8 +93,7 @@ export function HazardsPanel() {
         <DifficultyPicker r={r} />
       </section>
 
-      <section className="section">
-        <h3 className="section__title">Past events</h3>
+      <InfoSection title="Event history" details={<>
         {r.history.length === 0 ? (
           <p className="dim small">None yet.</p>
         ) : (
@@ -104,15 +108,17 @@ export function HazardsPanel() {
         <p className="dim small">
           Realm: {r.realm.events} events so far · {r.realm.activeEvents} under way · {r.realm.warnings} risks at warning level
         </p>
-      </section>
+      </>}>
+        <h3 className="section__title">Event history</h3>
+        <p className="small">{r.history.length} recorded</p>
+      </InfoSection>
     </div>
   );
 }
 
 function EmergencySection({ r, order, revoke }: { r: HazardReport; order: (id: EmergencyId) => void; revoke: (id: EmergencyId) => void }) {
   return (
-    <section className="section">
-      <h3 className="section__title">Emergency measures</h3>
+    <InfoSection title="Emergency measures" details={<>
       <p className="dim small">Temporary orders for this settlement. Each has a daily price and lapses if it cannot be paid.</p>
       <ul className="list">
         {r.emergencies.map((m) => (
@@ -138,7 +144,9 @@ function EmergencySection({ r, order, revoke }: { r: HazardReport; order: (id: E
           </li>
         ))}
       </ul>
-    </section>
+    </>}>
+      <h3 className="section__title">Emergency measures</h3>
+    </InfoSection>
   );
 }
 
@@ -146,8 +154,7 @@ function RiskSection({ r }: { r: HazardReport }) {
   const [showAll, setShowAll] = useState(false);
   const shown = showAll ? r.risks : r.risks.filter((x) => x.level >= 0.15);
   return (
-    <section className="section">
-      <h3 className="section__title">Risks</h3>
+    <InfoSection title="Risks" details={<>
       <p className="dim small">
         A risk at 35 % or more is a warning. Nothing can strike until a risk has stayed at warning level for the difficulty&apos;s warning period, and
         the higher the risk the likelier it becomes. Remove the causes and the risk falls.
@@ -188,7 +195,10 @@ function RiskSection({ r }: { r: HazardReport }) {
       <button type="button" className="btn btn--small btn--quiet" onClick={() => setShowAll((v) => !v)}>
         {showAll ? 'Show only notable risks' : `Show all ${r.risks.length} hazards`}
       </button>
-    </section>
+    </>}>
+      <h3 className="section__title">Risks</h3>
+      <p className="small">{r.realm.warnings} realm warnings</p>
+    </InfoSection>
   );
 }
 

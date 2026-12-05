@@ -3,6 +3,7 @@ import { Simulation, type BuildingType, type CommandResult, type PathGrade, type
 import { useGameStore } from '../state/gameStore';
 import { CameraBridge } from '../game/CameraBridge';
 import { SimulationDriver } from './SimulationDriver';
+import type { BuildingRotation } from '../engine';
 
 /**
  * One running game: the simulation, its driver and the command surface the UI
@@ -24,7 +25,7 @@ export interface GameSession {
   /** Approve an expedition to found a settlement near (x, y); null id if a requirement is unmet. */
   approveExpansion(x: number, y: number): { evaluation: ExpansionEvaluation; settlementId: number | null };
   /** Order a building centred on (x, y): it joins its settlement's build queue. */
-  orderBuilding(type: BuildingType, x: number, y: number): CommandResult;
+  orderBuilding(type: BuildingType, x: number, y: number, rotation?: BuildingRotation): CommandResult;
   /** Cancel an unfinished building (delivered materials go back into store). */
   cancelBuilding(id: number): CommandResult;
   /** Order a path along a stroke of tiles; cancel a path order. */
@@ -42,6 +43,8 @@ export interface GameSession {
   setDifficulty(d: DifficultyId): void;
   /** Proclaim the next historical age with one of its two charters. */
   proclaimAge(charterId: CharterId): ProclaimResult;
+  raiseRaid(settlementId?: number): number | null;
+  disbandRaid(id: number): void;
   /** Look at a settlement: panels show its figures and the camera goes there. */
   viewSettlement(id: number): void;
   /** Step to the next (+1) or previous (−1) settlement. */
@@ -64,6 +67,11 @@ export function createGameSession(source: SessionSource): GameSession {
 
   let overloadTimer: ReturnType<typeof setTimeout> | undefined;
   const unsubscribers = [
+    useGameStore.subscribe((next, prev) => {
+      if (next.raidOrder && next.raidOrder !== prev.raidOrder) {
+        simulation.orderRaids(next.raidOrder.ids, next.raidOrder.tile);
+      }
+    }),
     simulation.events.on('control', () => driver.publishNow()),
     simulation.events.on('policyChanged', () => driver.publishNow()),
     simulation.events.on('citizenDied', ({ id }) => {
@@ -100,8 +108,8 @@ export function createGameSession(source: SessionSource): GameSession {
       driver.publishNow();
       return result;
     },
-    orderBuilding: (type, x, y) => {
-      const result = simulation.orderBuilding(type, x, y);
+    orderBuilding: (type, x, y, rotation) => {
+      const result = simulation.orderBuilding(type, x, y, rotation);
       driver.publishNow();
       return result;
     },
@@ -153,6 +161,15 @@ export function createGameSession(source: SessionSource): GameSession {
       const result = simulation.proclaimAge(charterId);
       driver.publishNow();
       return result;
+    },
+    raiseRaid: (settlementId) => {
+      const id = simulation.raiseRaid(settlementId);
+      driver.publishNow();
+      return id;
+    },
+    disbandRaid: (id) => {
+      simulation.disbandRaid(id);
+      driver.publishNow();
     },
     viewSettlement: (id) => viewSettlement(id),
     cycleSettlement: (step) => {

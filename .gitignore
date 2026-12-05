@@ -1,5 +1,8 @@
 node_modules/
 dist/
+out/
+.desktop-cache/
+.npm-cache/
 coverage/
 *.log
 .vite/

@@ -4,6 +4,15 @@ All notable changes to this project. Format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+- Citizen needs are now Hunger, Thirst, Rest and Stress. Danger, cold and crowding add stress, and resting helps citizens recover. Save format 9 replaces the old personal meters with stress.
+
+- Shorter summaries and right-click **Info** across the ten management panels.
+- Scars, Red Ones, paired defence and Raid Parties on the isometric map.
+- Red Ones and thick growth can kill wild animals. Citizens on raid duty can pause to meet urgent needs.
+- Isometric is the default for new settings. Save format 7 records corruption and raid orders.
+- Red Ones have plated bodies, articulated legs and directional tentacle attacks. Scars are fractured rifts with ember-lit fissures, and the vines spread as branching roots over irregular organic beds.
+- Vines spread more slowly and advance from light to medium to thick growth. Citizens brace and wind up before striking, and carry Red One remains back to the communal hall for future use.
+
 ### Building upgrades, levels and the building menu
 - **Levels:** every building has a level, 1–5: the age it was finished in or last upgraded to. Reaching a new age changes no building; new buildings are finished at the current age's level.
 - **Upgrades:** a finished building below the current age can be upgraded one level. The order goes into the build queue, waits until its whole bill is in store, then citizens haul the materials and builders work on it. The building keeps working meanwhile, at half output while builders are on site. When it is done the level goes up, the new numbers apply, condition returns to 100 % and the art changes. Residents, stores and animals stay.

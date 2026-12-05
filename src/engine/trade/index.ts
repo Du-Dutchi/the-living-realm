@@ -415,6 +415,7 @@ function chooseMerchant(state: SimulationState, settlementId: number): Citizen |
   let bestScore = -Infinity;
   for (const c of state.citizens) {
     if (c.settlementId !== settlementId || c.journey || c.expedition || c.shipmentId !== null) continue;
+    if (state.redOnes.fighters.has(c.id)) continue;
     if (stageOf(c) !== 'adult' || c.sickTicks > 0 || c.health < 60) continue;
     if (c.hunger > 50 || c.thirst > 50 || c.energy < 45) continue;
     const busy = c.action.phase !== 'done' && c.action.kind !== 'idle';

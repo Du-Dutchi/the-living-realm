@@ -150,7 +150,8 @@ function hallOf(state: SimulationState, s: Settlement): TilePoint | null {
 /** Households that would go, chosen as the expedition would choose them. */
 export function chooseColonists(state: SimulationState, fromId: number): Citizen[] {
   const able = (c: Citizen): boolean =>
-    c.expedition === null && c.journey === null && c.shipmentId === null && c.health >= EXPANSION.MIN_HEALTH && c.sickTicks === 0 && stageOf(c) !== 'elder';
+    c.expedition === null && c.journey === null && c.shipmentId === null && !state.redOnes.fighters.has(c.id) &&
+    c.health >= EXPANSION.MIN_HEALTH && c.sickTicks === 0 && stageOf(c) !== 'elder';
   const hall = state.buildings.find((b) => b.settlementId === fromId && b.type === BuildingType.CommunalHall);
   const candidates = state.households
     .filter((h) => h.settlementId === fromId)
@@ -628,7 +629,8 @@ export function migrate(ctx: TickContext): void {
     const household = state.households
       .filter((h) => h.settlementId === from.id)
       .map((h) => ({ h, members: householdMembers(state, h) }))
-      .filter(({ members }) => members.length > 0 && members.every((c) => c.journey === null && c.expedition === null && c.shipmentId === null && c.sickTicks === 0))
+      .filter(({ members }) => members.length > 0 && members.every((c) => c.journey === null && c.expedition === null && c.shipmentId === null &&
+        c.sickTicks === 0 && !state.redOnes.fighters.has(c.id)))
       .filter(({ members }) => members.some((c) => stageOf(c) === 'adult'))
       // A household that has just moved stays put a while.
       .filter(({ h }) => (state.expansion.migrationCooldown[`h${h.id}`] ?? 0) <= tick)

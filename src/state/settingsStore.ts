@@ -26,7 +26,7 @@ export interface Settings {
 
 const KEY = 'living-realm.settings';
 type Saved = Pick<Settings, 'musicVolume' | 'sfxVolume' | 'muted' | 'effects' | 'autosaveDays' | 'renderer' | 'uiScale'>;
-const DEFAULTS: Saved = { musicVolume: 0.5, sfxVolume: 0.6, muted: false, effects: 'full', autosaveDays: 5, renderer: 'ortho', uiScale: 1 };
+const DEFAULTS: Saved = { musicVolume: 0.5, sfxVolume: 0.6, muted: false, effects: 'full', autosaveDays: 5, renderer: 'iso', uiScale: 1 };
 /** Interface sizes offered. */
 export const UI_SCALES = [0.85, 1, 1.15, 1.3] as const;
 /** Choices offered for the autosave interval. */
@@ -44,7 +44,7 @@ function load(): Saved {
       muted: typeof v.muted === 'boolean' ? v.muted : DEFAULTS.muted,
       effects: v.effects === 'reduced' || v.effects === 'standard' ? v.effects : 'full',
       autosaveDays: (AUTOSAVE_CHOICES as readonly number[]).includes(v.autosaveDays ?? -1) ? (v.autosaveDays as number) : DEFAULTS.autosaveDays,
-      renderer: v.renderer === 'none' || v.renderer === 'iso' ? v.renderer : 'ortho',
+      renderer: v.renderer === 'none' || v.renderer === 'iso' || v.renderer === 'ortho' ? v.renderer : DEFAULTS.renderer,
       uiScale: (UI_SCALES as readonly number[]).includes(v.uiScale ?? -1) ? (v.uiScale as number) : DEFAULTS.uiScale,
     };
   } catch {

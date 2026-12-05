@@ -126,6 +126,8 @@ describe('long-running realms (QA)', () => {
   for (const seed of ['greenvale', 'highmoor', 'riverlands']) {
     it(`${seed}: two years on Standard with every invariant holding`, () => {
       const sim = new Simulation({ autoBuild: true, seed, difficulty: 'standard' });
+      // This baseline measures unattended economic growth. Combat has its own scenarios.
+      sim.state.redOnes.openAt = Infinity;
       const a = audit(sim, 80);
       expect(a.violations).toEqual([]);
       // Growth, but not runaway growth.

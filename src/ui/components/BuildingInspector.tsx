@@ -51,6 +51,7 @@ export function BuildingInspector() {
         </button>
       </div>
       <p className="small">{view.stageLabel}</p>
+      {view.defenceHealth && <p className="small">Health {view.defenceHealth}</p>}
       {view.progress !== null && (
         <div className="need">
           <span className="need__label">Progress</span>

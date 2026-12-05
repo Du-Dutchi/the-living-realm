@@ -155,6 +155,22 @@ function drawBody(ctx: Ctx, ox: number, oy: number, pose: Pose, f: number, pal: 
         }
       }
       break;
+    case 'thrust':
+    case 'shoot':
+    case 'crossbow': {
+      const released = f === 2 || f === 3;
+      arm(released ? 9 : 8, 6 + y0);
+      if (pose === 'thrust') {
+        p(WOOD, released ? 6 : 1, 7 + y0, released ? 5 : 9, 1);
+        p(METAL_LIGHT, released ? 11 : 10, 7 + y0);
+      } else {
+        p(WOOD, 10, 5 + y0, 1, 1);
+        p(WOOD, 11, 6 + y0, 1, pose === 'shoot' ? 3 : 2);
+        p(WOOD, 10, 9 + y0, 1, 1);
+        p(METAL_LIGHT, released ? 11 : 9, 7 + y0);
+      }
+      break;
+    }
     case 'hunt':
       // Spear drawn back, then thrown forward.
       if (f === 0) {

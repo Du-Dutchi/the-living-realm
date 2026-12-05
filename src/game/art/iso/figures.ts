@@ -20,13 +20,17 @@ import { CARGO_GOODS, HEAD_R, PAINTED_FACINGS, projectPoint, rigFor, type CargoG
 /** Paint resolution: frames are painted at 1.5× and drawn at 1 / 1.5. */
 export const FIG_RES = 1.5;
 /** Frame size in world px; the feet stand at (FIG_OX, FIG_OY). */
-export const FIG_W = 48;
+export const FIG_W = 70;
 export const FIG_H = 62;
-export const FIG_OX = 24;
+export const FIG_OX = FIG_W / 2;
 export const FIG_OY = 52;
 const COLUMNS = 16;
 
-export const FIGURE_FRAMES: ReadonlyArray<readonly [Pose, number]> = POSES.flatMap((p) => Array.from({ length: POSE_ANIMATION[p].frames }, (_, f) => [p, f] as const));
+export function isoPoseFrames(pose: Pose): number {
+  return pose === 'walk' || pose === 'carry' ? 8 : POSE_ANIMATION[pose].frames;
+}
+
+export const FIGURE_FRAMES: ReadonlyArray<readonly [Pose, number]> = POSES.flatMap((p) => Array.from({ length: isoPoseFrames(p) }, (_, f) => [p, f] as const));
 export const CARGO_FRAMES: ReadonlyArray<readonly [Pose, number]> = FIGURE_FRAMES.filter(([p]) => p === 'carry');
 
 export function figureFrameName(facing: number, pose: Pose, frame: number): string {
@@ -430,6 +434,31 @@ function partsOf(rig: Rig, facing: number): Part[] {
           fillPoly(ctx, [P(add(to, d, 4.2)), P(add(add(to, d, 0.4), b, 1.4)), P(add(to, d, -1)), P(add(add(to, d, 0.4), b, -1.4))], col, mode === 'paint' ? '#3c4044' : undefined);
         },
       });
+    } else if (kind === 'bow' || kind === 'crossbow') {
+      const crossbow = kind === 'crossbow';
+      const spread = crossbow ? SIDE : { s: 0, f: 0, z: 1 };
+      const middle = add(to, d, 1.2);
+      const top = add(add(middle, spread, 7), d, -3.2);
+      const bottom = add(add(middle, spread, -7), d, -3.2);
+      if (crossbow) limb('gear', from, add(to, d, 4), 2.2, GEAR.wood, { bias: 0.08 });
+      parts.push({
+        layer: 'gear',
+        depth: D(to) + 0.1,
+        draw(ctx, mode) {
+          setMode(ctx, mode);
+          const string = mode === 'erase' ? '#000' : '#c9b99a';
+          strokeLine(ctx, P(top), P(from), 0.55, string);
+          strokeLine(ctx, P(from), P(bottom), 0.55, string);
+          const bow = mode === 'erase' ? '#000' : '#a87642';
+          ctx.beginPath();
+          const a = P(top), b = P(middle), c = P(bottom);
+          ctx.moveTo(a.x, a.y);
+          ctx.quadraticCurveTo(b.x, b.y, c.x, c.y);
+          ctx.lineWidth = 1.4;
+          ctx.strokeStyle = bow;
+          ctx.stroke();
+        },
+      });
     } else if (kind === 'book') {
       parts.push({
         layer: 'gear',
@@ -537,6 +566,9 @@ function paintCargo(ctx: CanvasRenderingContext2D, good: CargoGood, from: V3, to
     }
   };
   switch (good) {
+    case 'remains':
+      strands('#833b46', '#be716c', 3, width * 0.50);
+      break;
     case 'wood':
       strands('#8a5a2a', '#d0a066', 3, width * 0.5);
       break;
@@ -617,7 +649,7 @@ export function paintFigureSheet(id: string): FigureSheet {
       ctx.clip();
       ctx.translate(x, y);
       ctx.scale(FIG_RES, FIG_RES);
-      for (const part of partsOf(rigFor(pose, f), facing)) {
+      for (const part of partsOf(rigFor(pose, f, isoPoseFrames(pose)), facing)) {
         if (part.layer === spec.layer) {
           if (part.only && part.only !== spec.variant) continue;
           part.draw(ctx, 'paint', spec.variant);

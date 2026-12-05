@@ -1,13 +1,17 @@
 import { CitizenAISystem } from '../ai';
+import { createRedOnes, disbandRaid, getRaid, orderRaids, raiseRaid, RedOnesSystem, restoreCorruption } from '../redOnes';
+import type { TilePoint } from '../world/WorldMap';
 import { buildGovernanceReport, type GovernanceReport } from '../ai/governance';
-import { BUILDING_DEFS, BuildingType, findAccessTile, isProject, levelFromHistory, placeBuilding } from '../buildings';
+import { BUILDING_DEFS, BuildingType, findAccessTile, isOpenGate, isProject, levelFromHistory, placeBuilding, type BuildingRotation } from '../buildings';
 import {
   ACTIVITY_LABELS,
+  Activity,
   CitizenActionSystem,
   NeedsSystem,
   OCCUPATION_LABELS,
   describeCitizen,
   generateSettlers,
+  idleAction,
   type CitizenView,
   type LifeStage,
 } from '../citizens';
@@ -44,6 +48,7 @@ import {
   createPathNetwork,
   createRoadWorksState,
   describeRoadWorks,
+  isPreparedByPath,
   roadCensus,
   type PathLevel,
   type RoadWorksView,
@@ -227,6 +232,7 @@ export interface SettlementReport {
 export interface TileDetails extends TileInfo {
   readonly building: { readonly id: number; readonly name: string; readonly status: string } | null;
   readonly path: string | null;
+  readonly preparedByPath: boolean;
   /** Recent foot traffic (decays daily). */
   readonly traffic: number;
   /** Unexplored tiles hide everything; explored ones out of sight hide what may have changed. */
@@ -316,6 +322,7 @@ export class Simulation {
       trade: createTradeState(),
       progress: createProgressState(options.age ?? 1),
       hazards: createHazardState(seed, options.difficulty ?? 'standard'),
+      redOnes: createRedOnes(seed, options.difficulty ?? 'standard'),
       wellbeing: createWellbeingState(),
       wildlife: emptyWildlifeState(),
       roadworks: createRoadWorksState(),
@@ -324,7 +331,7 @@ export class Simulation {
     };
     const freshWaterDistance = distanceField(world.width, world.height, (i) => TERRAIN_INFO[world.terrain[i] as Terrain].isFreshWater);
     this.services = {
-      paths: new PathService(createWorldGrid(world, occupancy, roads)),
+      paths: new PathService(createWorldGrid(world, occupancy, roads, (id) => isOpenGate(this.state.buildings, id))),
       analysis: (() => {
         const drinkingSpots = findDrinkingSpots(world, freshWaterDistance, startSite.location);
         return { freshWaterDistance, drinkingSpots, nearestDrinkingSpot: nearestSourceField(world.width, world.height, drinkingSpots) };
@@ -401,6 +408,7 @@ export class Simulation {
       new CitizenActionSystem(),
       new ExplorationSystem(),
       new WildlifeSystem(),
+      new RedOnesSystem(),
       new FootpathSystem(),
       new ClimateSystem(),
       new PopulationSystem(),
@@ -472,7 +480,7 @@ export class Simulation {
       resource: w.resource,
       resourceAmount: w.resourceAmount,
     };
-    return { state: { ...this.state, world, pathCache: this.services.paths.exportCache() }, seed: this.state.seed, tick: this.clock.tick, rng: this.rng.getState(), difficulty: this.state.hazards.difficulty };
+    return { state: { ...this.state, world, ticksPerDay: TIME.TICKS_PER_DAY, pathCache: this.services.paths.exportCache() }, seed: this.state.seed, tick: this.clock.tick, rng: this.rng.getState(), difficulty: this.state.hazards.difficulty };
   }
 
   /**
@@ -506,7 +514,7 @@ export class Simulation {
     // Now restore.
     for (const layer of worldLayers) copyInto(this.state.world[layer], world[layer], `world ${layer}`);
     for (const [key, value] of Object.entries(saved)) {
-      if (key === 'world' || key === 'seed' || key === 'changes' || key === 'pathCache') continue;
+      if (key === 'world' || key === 'seed' || key === 'changes' || key === 'pathCache' || key === 'ticksPerDay') continue;
       const current = target[key];
       if (ArrayBuffer.isView(current)) copyInto(current, value, key);
       else if (key === 'roads') {
@@ -539,11 +547,34 @@ export class Simulation {
       if (a.handlerId === undefined) a.handlerId = null;
       if (a.penId === undefined) a.penId = null;
     }
-    // Saves from before the hunting record.
+    const previousDayLength = typeof saved.ticksPerDay === 'number' && saved.ticksPerDay > 0 ? saved.ticksPerDay : 200;
+    const calendarRatio = TIME.TICKS_PER_DAY / previousDayLength;
     for (const c of this.state.citizens) {
+      // Preserve biological age when the calendar's day length changes.
+      if (calendarRatio !== 1) Object.assign(c, { birthTick: tick - Math.round((tick - c.birthTick) * calendarRatio) });
+      // Saves from before the hunting record.
       if (c.stats.game === undefined) Object.assign(c.stats, { game: 0, gameSeason: 0, gameThisSeason: 0 });
       if (c.stats.herded === undefined) c.stats.herded = 0;
+      const legacy = c as typeof c & { warmth?: number; shelter?: number; social?: number };
+      if (!Number.isFinite(c.stress)) {
+        c.stress = Math.min(100, Math.max(0, 8 + (100 - (legacy.warmth ?? 100)) * 0.35
+          + (100 - (legacy.shelter ?? 75)) * 0.2 + Math.max(0, 60 - (legacy.social ?? 60)) * 0.25));
+      }
+      delete legacy.warmth;
+      delete legacy.shelter;
+      delete legacy.social;
+      const kind = String(c.action.kind);
+      if (kind === 'warm' || kind === 'socialise') {
+        c.action = idleAction(tick);
+        c.activity = Activity.Idle;
+        c.path = null;
+        c.nextReassessTick = tick;
+        c.lastDecision = null;
+      }
     }
+    delete (this.state.wellbeing as typeof this.state.wellbeing & { company?: number[] }).company;
+    if (!saved.redOnes) target.redOnes = createRedOnes(this.state.seed, this.state.hazards.difficulty, tick);
+    else restoreCorruption(this.state.redOnes, tick, this.state.world.width);
     this.rng.setState(rngState);
     this.clock.restoreTick(tick);
     // Caches and derived services.
@@ -594,6 +625,29 @@ export class Simulation {
   }
 
   // ── Commands ───────────────────────────────────────────────────────────
+
+  getRaidReport(settlementId = this.state.settlements[0]?.id ?? -1) {
+    const { party, size, candidates, weapon, settlement } = getRaid(this.state, settlementId);
+    return {
+      partyId: party?.id ?? null,
+      members: party?.members.length ?? 0,
+      size,
+      weapon: weapon.name,
+      canRaise: !!settlement?.storageBuildingId && !party && size > 0 && candidates.length >= size,
+    };
+  }
+
+  raiseRaid(settlementId = this.state.settlements[0]?.id ?? -1): number | null {
+    return raiseRaid(this.context(this.clock.tick), settlementId);
+  }
+
+  disbandRaid(id: number): void {
+    disbandRaid(this.state, id);
+  }
+
+  orderRaids(ids: readonly number[], position: TilePoint): void {
+    orderRaids(this.context(this.clock.tick), ids, position);
+  }
 
   pause(): void {
     this.clock.pause();
@@ -683,14 +737,14 @@ export class Simulation {
   // ── Building (the player's build orders) ────────────────────────────────
 
   /** Could a building of `type` go with its footprint centred on (x, y)? Changes nothing. */
-  checkPlacement(type: BuildingTypeT, x: number, y: number): PlacementCheck {
-    return checkPlacement(this.state, this.services, type, { x: Math.round(x), y: Math.round(y) });
+  checkPlacement(type: BuildingTypeT, x: number, y: number, rotation: BuildingRotation = 0): PlacementCheck {
+    return checkPlacement(this.state, this.services, type, { x: Math.round(x), y: Math.round(y) }, undefined, rotation);
   }
 
   /** Orders a building centred on (x, y); it joins the end of its settlement's build queue. */
-  orderBuilding(type: BuildingTypeT, x: number, y: number): CommandResult {
+  orderBuilding(type: BuildingTypeT, x: number, y: number, rotation: BuildingRotation = 0): CommandResult {
     const tick = this.clock.tick;
-    const result = orderBuilding(this.state, this.services, type, { x: Math.round(x), y: Math.round(y) }, tick);
+    const result = orderBuilding(this.state, this.services, type, { x: Math.round(x), y: Math.round(y) }, tick, rotation);
     if (result.ok && result.id !== undefined) {
       this.events.emit('buildingPlanned', { id: result.id, type, x: Math.round(x), y: Math.round(y), reason: 'Ordered by you' });
     }
@@ -834,6 +888,7 @@ export class Simulation {
         isFreshWater: false,
         building: null,
         path: null,
+        preparedByPath: false,
         traffic: 0,
         visibility,
         lastSeenDaysAgo: null,
@@ -847,6 +902,7 @@ export class Simulation {
       ...info,
       building: b ? { id: b.id, name: BUILDING_DEFS[b.type].name, status: buildingStatusText(b) } : null,
       path: this.state.roads.bridge[i] === 1 ? 'Bridge' : level > 0 ? PATH_LEVEL_NAMES[level] : null,
+      preparedByPath: isPreparedByPath(this.state, i),
       // Foot traffic is live activity: only known while the tile is in sight.
       traffic: visibility === 'visible' ? Math.round((this.state.roads.traffic[i] as number) * 10) / 10 : 0,
       visibility,
@@ -857,6 +913,25 @@ export class Simulation {
   /** Visibility of a tile: unexplored, explored (remembered) or visible now. */
   getTileVisibility(i: number): TileVisibility {
     return tileVisibility(this.state, this.services, i);
+  }
+
+  /** Visible corruption at a tile, with the most urgent threat first. */
+  getCorruptionAt(x: number, y: number): string | null {
+    const { redOnes, world } = this.state;
+    const index = y * world.width + x;
+    if (this.getTileVisibility(index) !== 'visible') return null;
+    if (redOnes.scar?.tile === index) return 'Scar';
+    if (redOnes.reds.some((red) => Math.floor(red.x) === x && Math.floor(red.y) === y)) return 'Red One';
+    const pile = redOnes.remains.get(index);
+    if (pile?.units) return `Red One remains · ${pile.units} to collect`;
+    const vine = redOnes.vines.get(index);
+    if (vine) return { light: 'Light vines', medium: 'Medium vine growth', thick: 'Thick vine growth' }[vine.stage];
+    return pile ? 'Oozing remains' : null;
+  }
+
+  getRemainsStock(settlementId?: number): number {
+    const id = this.settlementFor(settlementId)?.id;
+    return id === undefined ? 0 : this.state.redOnes.salvaged.get(id) ?? 0;
   }
 
   /** Tiles changed since `cursor` (for renderers); `overflow` means redraw everything. */
@@ -928,8 +1003,8 @@ export class Simulation {
   }
 
   /** Every citizen in brief, for the population list. */
-  getCitizenList(): CitizenSummary[] {
-    return this.state.citizens.map((c) => ({
+  getCitizenList(settlementId?: number): CitizenSummary[] {
+    return this.state.citizens.filter((c) => settlementId === undefined || c.settlementId === settlementId).map((c) => ({
       id: c.id,
       name: c.name,
       age: Math.floor(c.age),

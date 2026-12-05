@@ -18,7 +18,7 @@ describe('building asset registry', () => {
 
   it('marks the structures it has no art for', () => {
     const missing = BUILDING_ASSETS.filter((a) => a.status !== 'procedural').map((a) => `${a.building}:${a.status}`);
-    expect(missing).toEqual(['tower:missing', 'bridge:placeholder']);
+    expect(missing).toEqual(['bridge:placeholder']);
   });
 
   it('gives each building a stable variant and three distinct cottages', () => {

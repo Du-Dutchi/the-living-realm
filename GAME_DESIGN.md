@@ -1,5 +1,11 @@
 # Game Design — The Living Realm
 
+Citizens have four needs: hunger, thirst, rest and stress. Danger, cold and living conditions affect stress, and resting helps citizens recover. Health and happiness reflect how citizens are doing.
+
+## Scars and Raid Parties
+
+A Scar opens in the wilds and spreads thin vines that thicken over time. Its Red Ones approach settlements and citizens, kill animals in a single strike, and leave remains. Citizens rally in pairs for local defence. A settlement can raise a Raid Party containing one quarter of its population, rounded down. Players can drag-select parties on the isometric map, then right-click to move or attack. Defeating a Scar stops new growth, and citizens return to routine work when the party disbands.
+
 ## Pitch
 
 A single-player, 16-bit medieval civilisation simulator where you **govern rather than command**. You start with a small founding settlement on a procedurally generated land. Through policies — not clicks on peasants — you guide its growth into a prosperous network of towns, balancing food, materials, health, happiness, commerce, security and the hazards of the world.
@@ -31,7 +37,7 @@ Observe → read reports and overlays → adjust policies → watch citizens and
 
 ## Simulation pillars
 
-- **Citizens:** needs (hunger, rest, warmth, safety, social, faith/leisure later), skills, age, household. Utility AI picks the best available task each decision; survival needs always win over policy weights.
+- **Citizens:** hunger, thirst, rest and stress, plus skills, age and household. Utility AI picks the best available task at each decision. Survival needs take priority over policy weights.
 - **Tasks:** settlements post work; citizens claim it. Policies scale task priorities.
 - **Resources:** physical nodes (trees, stone, ore, fish, game, fertile soil). Harvesting depletes; some regrow.
 - **Buildings:** the player orders them from the build catalog and places them; the council advises what is needed. Construction needs delivered materials and labour.
@@ -45,7 +51,7 @@ Observe → read reports and overlays → adjust policies → watch citizens and
 
 ## Time
 
-Real-time with pause and 1x / 2x / 5x / 10x speeds. One in-game day = 20 real seconds at 1x; a 40-day year ≈ 13 minutes at 1x, ≈ 80 seconds at 10x. (Values in BALANCE.md; subject to tuning.)
+The game runs in real time with pause and 1x, 2x, 5x and 10x speeds. One in-game day lasts 40 seconds at 1x. A 40-day year takes about 27 minutes at 1x and 160 seconds at 10x.
 
 ## Presentation
 
@@ -147,12 +153,14 @@ Six policies, each a 0–100 slider expressing **strategic emphasis**, not a wor
 
 **The player decides what to build and where.** The build catalog (B) lists every building the realm knows, with its footprint and cost. Pick one and move over the map: the footprint shows green where it may stand and red where it may not, with the reason (trees in the way, soil too poor, no reachable door, too far from a hall, a free tile needed between buildings …), plus the site's quality and, for farms, the soil and field-group effect. Click to order it (Shift-click to place several).
 
-**Paths.** The catalog's first cards are three path grades:
+**Paths.** The Paths tab has three grades:
 - **dirt path:** free;
 - **wooden path:** 2 wood a tile;
 - **stone path:** 2 stone a tile.
 
 Each grade makes walking quicker than the one below: 0.65, 0.55 and 0.45 of the ground's cost. Pick a grade and drag across the map. Paths go on any land (grass, sand, forest, hills), but not on water, mountains or buildings. Ordering a grade above a tile's current one pays every step between. Road gangs lay the stroke in stretches once the materials are in store, and cancelling returns what wasn't used. The realm still bridges busy fords by itself.
+
+A completed path of any grade prepares its tile for foundations. Cover each rough tile under a building's footprint. Construction clears trees and deposits on prepared tiles when work begins. Farms and wells still need suitable soil and moisture.
 
 **Citizens still do the work.** An ordered building waits until its whole bill of materials is in store, then citizens haul everything to the site and build it. The **build queue** decides which project claims materials and builders first; the player can move a project up, down or to the front. An unfinished building can be cancelled (everything delivered goes back into store). A finished one can be pulled down: citizens do the work, and half its cost comes back when they finish. Stopping the order leaves the building standing. The communal hall cannot be removed.
 
@@ -199,8 +207,8 @@ Each need gets an urgency, and the planner ranks them by urgency × the weight o
 - Lifespans are compressed (four years per year of the calendar), so generations turn over within a session.
 
 **Needs drive behaviour.**
-- Citizens get hungry, thirsty, tired and cold, need shelter and company, and fall ill. They respond on their own: eating at home or the stores, drinking at a well or riverbank, resting, warming up by the hearth, gathering at the hall, staying in bed when sick.
-- When several needs are critical at once, they deal with the deadliest first: water, then food, then warmth.
+- Citizens eat, drink and rest on their own. Rest also helps them recover from stress caused by cold, crowding, hazards and nearby Red Ones or thick vines.
+- When several needs are critical at once, citizens prioritise drinking, then eating, then resting.
 
 **The year turns.**
 - Spring is muddy, summer warm and thirsty, and autumn brings the best harvest. Winter is cold, snowbound, hungry and nearly barren: fields lie almost fallow and wild food stops regrowing.
@@ -214,6 +222,14 @@ Each need gets an urgency, and the planner ranks them by urgency × the weight o
 **Reading the settlement.**
 - Stability blends food security, housing, health, happiness, warmth and water.
 - The Settlement tab shows it with population structure, growth, causes of death and history. The player responds through policy, never by commanding people.
+
+## Settlement defences
+
+In the Settlement Age, order fences, gates and defensive towers in the Build menu. Fence and wall sections join along their edges. Citizens and raid parties walk through completed gates. Red Ones attack a nearby barrier until it breaks.
+
+Fences and gates have 10 health. Stone walls and towers have 20. Each Red One strike takes 1 health. Research Stone wall construction in the Agricultural Age to unlock stone walls. An operating tower lights flaming arrows at its rooftop brazier and automatically fires on nearby Red Ones.
+
+Raid party members follow the player's movement and attack orders. Their four needs pause until the party is disbanded, then resume from their previous values.
 
 ## The management interface
 

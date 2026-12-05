@@ -5,6 +5,8 @@
  * these rules; nothing here changes the simulation.
  */
 
+import { orientedSize, turnFootprintPoint, type BuildingRotation } from '../../engine/buildings';
+
 // ── Daylight ─────────────────────────────────────────────────────────────
 
 /** Sunrise and sunset as fractions of the day (0 = midnight), by season. */
@@ -87,7 +89,7 @@ export function visualWeather(day: number, season: number, seed: number, flags: 
 
 // ── Citizen poses ────────────────────────────────────────────────────────
 
-export const POSES = ['idle', 'walk', 'carry', 'chop', 'mine', 'farm', 'gather', 'build', 'eat', 'rest', 'sick', 'study', 'warm', 'talk', 'play', 'hunt'] as const;
+export const POSES = ['idle', 'walk', 'carry', 'chop', 'mine', 'farm', 'gather', 'build', 'eat', 'rest', 'sick', 'study', 'warm', 'talk', 'play', 'hunt', 'thrust', 'shoot', 'crossbow'] as const;
 export type Pose = (typeof POSES)[number];
 
 /** Frames and milliseconds per frame of each pose's animation. */
@@ -108,6 +110,9 @@ export const POSE_ANIMATION: Readonly<Record<Pose, { readonly frames: number; re
   talk: { frames: 2, ms: 400 },
   play: { frames: 2, ms: 220 },
   hunt: { frames: 2, ms: 600 },
+  thrust: { frames: 5, ms: 100 },
+  shoot: { frames: 5, ms: 120 },
+  crossbow: { frames: 5, ms: 110 },
 };
 
 /** What a citizen is doing, as far as drawing is concerned. */
@@ -123,6 +128,7 @@ const WORK_POSES: Readonly<Record<string, Pose>> = {
   gathering_stone: 'mine',
   farming: 'farm',
   gathering_food: 'gather',
+  gathering_remains: 'gather',
   hunting: 'hunt',
   butchering: 'build',
   collecting_firewood: 'gather',
@@ -132,10 +138,17 @@ const WORK_POSES: Readonly<Record<string, Pose>> = {
   eating: 'eat',
   drinking: 'eat',
   studying: 'study',
-  warming: 'warm',
-  socialising: 'talk',
   playing: 'play',
 };
+
+/** Guard, wind-up, release, follow-through and recovery driven by the combat clock. */
+export function strikeFrame(start: number, release: number, now: number): number | null {
+  if (now < start || now >= release + 4) return null;
+  if (now < release) return now - start < (release - start) / 2 ? 0 : 1;
+  if (now < release + 1) return 2;
+  if (now < release + 2.4) return 3;
+  return 4;
+}
 
 /** The pose to draw: moving people walk (or carry), working people show their trade. */
 export function poseFor(c: PoseInput, moving: boolean): Pose {
@@ -146,7 +159,7 @@ export function poseFor(c: PoseInput, moving: boolean): Pose {
 }
 
 /** Stages spent inside a building: eating, sleeping, by the hearth, in company, storing or fetching goods. */
-const INDOOR_PHASES: ReadonlySet<string> = new Set(['eating', 'resting', 'warming', 'socialising', 'depositing', 'loading', 'unloading']);
+const INDOOR_PHASES: ReadonlySet<string> = new Set(['eating', 'resting', 'depositing', 'loading', 'unloading']);
 /** Trades worked indoors (the farmer, woodcutter and builder work out of doors). */
 const INDOOR_WORK: ReadonlySet<string> = new Set(['crafting', 'studying']);
 
@@ -168,13 +181,16 @@ export const FIELD_WORK_SPEED = 0.12;
  * down a row (each farmer their own row), clear of the barn and hut. The
  * simulation keeps them at the field's door; this is presentation only.
  */
-export function fieldSpot(farm: { readonly x: number; readonly y: number; readonly width: number; readonly height: number }, id: number, timeMs: number): { x: number; y: number } {
+export function fieldSpot(farm: { readonly x: number; readonly y: number; readonly width: number; readonly height: number; readonly rotation?: BuildingRotation }, id: number, timeMs: number): { x: number; y: number } {
   const frac = (v: number): number => v - Math.floor(v);
-  const span = Math.max(0.5, farm.width - 1.6);
+  const rotation = farm.rotation ?? 0;
+  const { width, height } = orientedSize(farm.width, farm.height, rotation);
+  const span = Math.max(0.5, width - 1.6);
   const t = frac((timeMs / 1000) * (FIELD_WORK_SPEED / (2 * span)) + frac(id * 0.37)) * 2;
   const u = t < 1 ? t : 2 - t;
-  const row = 1.1 + frac(id * 0.618) * Math.max(0, farm.height - 2.2);
-  return { x: farm.x + 0.8 + u * span, y: farm.y + row };
+  const row = 1.1 + frac(id * 0.618) * Math.max(0, height - 2.2);
+  const point = turnFootprintPoint(0.8 + u * span, row, width, height, rotation);
+  return { x: farm.x + point.x, y: farm.y + point.y };
 }
 
 /** Frame of a pose's animation at a time; `phase` (0..1) staggers people so they don't move in lockstep. */

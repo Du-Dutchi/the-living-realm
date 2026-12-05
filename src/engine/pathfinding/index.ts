@@ -27,13 +27,14 @@ export type PathResult =
   | { readonly status: 'deferred' };
 
 /** Walkable terrain, excluding building footprints; footpaths and roads are cheaper. */
-export function createWorldGrid(world: WorldMap, occupancy: Int32Array, roads?: PathNetwork): PathGrid {
+export function createWorldGrid(world: WorldMap, occupancy: Int32Array, roads?: PathNetwork, canPass?: (id: number) => boolean): PathGrid {
   return {
     width: world.width,
     height: world.height,
     minCost: roads ? MIN_PATH_COST_FACTOR : 1,
     cost: (i) => {
-      if (occupancy[i] !== 0) return Infinity;
+      const id = occupancy[i] ?? 0;
+      if (id !== 0 && !canPass?.(id)) return Infinity;
       const base = world.moveCost[i] ?? Infinity;
       return roads ? base * pathCostFactor(roads, i) : base;
     },

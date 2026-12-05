@@ -5,6 +5,7 @@ import { tickToCalendar } from '../core/calendar';
 import { Simulation } from '../core/Simulation';
 import { reviewAdvice } from '../advisors';
 import { targetMultipliers } from '../policies';
+import { abandonAction } from '../citizens/actions';
 import { SuitabilityModel, SUITABILITY_UNKNOWN, VisibilityMap, loseDiscoveries, noteExplored, shareDiscoveries, type VisibilityEnv } from './index';
 
 const SEED = 'riverlands';
@@ -222,6 +223,35 @@ describe('discoveries', () => {
 // ── Expeditions ────────────────────────────────────────────────────────────
 
 describe('scouting expeditions', () => {
+  it('turns a scout back before they enter visible vine growth on an existing route', () => {
+    const sim = new Simulation({ seed: SEED });
+    sim.runTicks(2);
+    const { state } = sim;
+    const scout = state.citizens[0]!;
+    abandonAction(scout, state);
+    const home = hall(sim);
+    const x = [home.x + 1, home.x - 1].find((x) => state.occupancy[home.y * state.world.width + x] === 0 &&
+      Number.isFinite(state.world.moveCost[home.y * state.world.width + x]))!;
+    const vine = home.y * state.world.width + x;
+    expect(sim.services.visibility.isVisible(vine)).toBe(true);
+    scout.x = home.x + 0.5;
+    scout.y = home.y + 0.5;
+    scout.thirst = scout.hunger = scout.stress = scout.sickTicks = 0;
+    scout.energy = 90;
+    scout.supplies = EXPLORATION.RATIONS;
+    scout.expedition = {
+      regionId: 1, startedTick: sim.clock.tick, legs: 1, returning: false, returnReason: null,
+      water: EXPLORATION.WATERSKIN, camping: false, charted: 0,
+    };
+    scout.action = { ...scout.action, kind: 'explore', phase: 'to_target', targetX: x, targetY: home.y, taskId: null };
+    scout.path = { tiles: [vine], index: 0 };
+    state.redOnes.vines.set(vine, { stage: 'light', health: 2, stageAt: Infinity });
+    sim.runTicks(1);
+    expect(scout.x).toBe(home.x + 0.5);
+    expect(scout.expedition).toMatchObject({ returning: true, returnReason: 'red vines blocked the way' });
+    expect(state.exploration.regionCooldown[1]).toBeGreaterThan(sim.clock.tick);
+  });
+
   it('sends scouts with rations to the frontier; they chart new land and come home', () => {
     const sim = new Simulation({ autoBuild: true, seed: SEED });
     const startExplored = sim.getSnapshot().explored;

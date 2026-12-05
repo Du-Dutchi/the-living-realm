@@ -24,6 +24,10 @@ export const BuildingType = {
   Market: 'market',
   Scriptorium: 'scriptorium',
   Ranch: 'ranch',
+  Fence: 'fence',
+  Gate: 'gate',
+  Wall: 'wall',
+  Tower: 'tower',
 } as const;
 export type BuildingType = (typeof BuildingType)[keyof typeof BuildingType];
 export const ALL_BUILDING_TYPES = Object.values(BuildingType) as readonly BuildingType[];
@@ -103,11 +107,39 @@ export interface BuildingDef {
   // Upkeep
   /** Materials consumed by each repair. */
   readonly maintenance: GoodAmounts;
+  readonly defenceHealth?: number;
 }
 
 const OPEN_GROUND = [Terrain.Grassland, Terrain.FertileSoil, Terrain.Sand] as const;
 
+const DEFENCE_SITE = {
+  width: 1, height: 1, builders: 1, labour: 'construction',
+  workers: 0, storage: {}, housing: 0, water: 0, production: null,
+  terrain: { allowed: [...OPEN_GROUND, Terrain.Hills], minSuitability: 0 },
+  policy: PolicyId.HousingConstruction, affinity: [], avoid: [], plannable: true,
+} as const;
+
 export const BUILDING_DEFS: Readonly<Record<BuildingType, BuildingDef>> = {
+  [BuildingType.Fence]: {
+    ...DEFENCE_SITE, type: BuildingType.Fence, name: 'Fence',
+    description: 'Connect timber sections to block Red Ones. Leave a gap for a gate.',
+    cost: { wood: 3 }, buildWork: 30, maintenance: { wood: 1 }, defenceHealth: 10,
+  },
+  [BuildingType.Gate]: {
+    ...DEFENCE_SITE, type: BuildingType.Gate, name: 'Gate',
+    description: 'Citizens and raid parties can pass through. Red Ones must break it down.',
+    cost: { wood: 6 }, buildWork: 50, maintenance: { wood: 2 }, defenceHealth: 10,
+  },
+  [BuildingType.Wall]: {
+    ...DEFENCE_SITE, type: BuildingType.Wall, name: 'Stone Wall',
+    description: 'A stone barrier unlocked by Stone wall construction research.',
+    cost: { stone: 5 }, buildWork: 50, maintenance: { stone: 1 }, defenceHealth: 20,
+  },
+  [BuildingType.Tower]: {
+    ...DEFENCE_SITE, type: BuildingType.Tower, name: 'Defensive Tower',
+    description: 'Its rooftop brazier lights the arrows it fires at nearby Red Ones.',
+    cost: { wood: 20, stone: 10 }, buildWork: 180, maintenance: { wood: 2, stone: 1 }, defenceHealth: 20,
+  },
   [BuildingType.CommunalHall]: {
     type: BuildingType.CommunalHall,
     name: 'Communal Hall',

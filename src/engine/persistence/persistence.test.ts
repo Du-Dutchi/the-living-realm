@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { TIME } from '../config/balance';
+import { ageAt } from '../citizens/generate';
 import { Simulation } from '../core/Simulation';
-import { SAVE_VERSION, SaveError, base64ToBytes, bytesToBase64, createSave, decode, encode, loadSave, validateSave } from './index';
+import { SAVE_VERSION, SaveError, base64ToBytes, bytesToBase64, checksum, createSave, decode, encode, loadSave, validateSave } from './index';
 
 const DAY = TIME.TICKS_PER_DAY;
 const NOW = '2026-12-03T12:00:00.000Z';
@@ -50,6 +51,18 @@ describe('codec', () => {
 });
 
 describe('save games', () => {
+  it('loads a version 8 citizen with stress and clears obsolete needs actions', () => {
+    const sim = new Simulation({ seed: 'old-needs' });
+    const original = sim.state.citizens[0]!;
+    Object.assign(original, { stress: undefined, warmth: 20, shelter: 50, social: 20, activity: 'warming' });
+    Object.assign(original.action, { kind: 'warm', phase: 'warming' });
+    const saved = { ...createSave(sim, 'test', NOW), version: 8 };
+    const citizen = loadSave(saved).state.citizens[0]!;
+    expect(citizen.stress).toBe(56);
+    expect(citizen.activity).toBe('idle');
+    expect(citizen.action.phase).toBe('done');
+    expect(citizen).not.toHaveProperty('warmth');
+  });
   const played = (): Simulation => {
     const sim = new Simulation({ autoBuild: true, seed: 'save-a', difficulty: 'harsh' });
     sim.runTicks(DAY * 32 + 57);
@@ -77,6 +90,21 @@ describe('save games', () => {
     expect(Array.from(loaded.state.roads.level)).toEqual(Array.from(sim.state.roads.level));
     expect(loaded.exportState().rng).toBe(sim.exportState().rng);
   }, 120_000);
+
+  it('keeps the ages of citizens loaded from the faster calendar', () => {
+    const sim = new Simulation({ seed: 'calendar-save' });
+    sim.runTicks(1000);
+    const original = sim.state.citizens.map(({ id, birthTick }) => ({ id, age: ageAt(birthTick, sim.clock.tick) }));
+    const save = createSave(sim, '0.14.0', NOW);
+    const state = save.state as { ticksPerDay?: number; citizens: { birthTick: number }[] };
+    delete state.ticksPerDay;
+    for (const citizen of state.citizens) citizen.birthTick = save.tick - Math.round((save.tick - citizen.birthTick) / 2);
+    const loaded = loadSave({ ...save, version: 11, state, checksum: checksum(JSON.stringify(state)) });
+    for (const { id, age } of original) {
+      const citizen = loaded.state.citizens.find((c) => c.id === id)!;
+      expect(ageAt(citizen.birthTick, loaded.clock.tick)).toBeCloseTo(age);
+    }
+  });
 
   it('a loaded game carries on sensibly: held tasks exist and stores follow the ledger', () => {
     const sim = played();

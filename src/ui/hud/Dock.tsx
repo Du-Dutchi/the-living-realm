@@ -73,7 +73,6 @@ export function PanelDrawer() {
         <Icon name={p.icon} size={20} />
         <div className="drawer__titles">
           <h2 className="drawer__title">{p.title}</h2>
-          <span className="drawer__subtitle">{p.subtitle}</span>
         </div>
         <button type="button" className="btn btn--small" onClick={() => open(null)} aria-label="Close panel" title="Close (Esc)">
           ✕

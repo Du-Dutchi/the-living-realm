@@ -144,6 +144,7 @@ describe('research', () => {
 describe('proclaiming a new age', () => {
   it('needs every requirement met, then a charter, and the charter’s trade-off takes effect', () => {
     const sim = new Simulation({ autoBuild: true, seed: 'riverlands' });
+    sim.state.redOnes.openAt = Infinity;
     expect(sim.proclaimAge('open_fields').ok).toBe(false);
     let ready = false;
     for (let d = 0; d < 90 && !ready; d++) {

@@ -446,7 +446,7 @@ export const DIFFICULTIES: Readonly<Record<DifficultyId, DifficultyDef>> = {
   peaceful: {
     id: 'peaceful',
     name: 'Peaceful',
-    description: 'Risks are assessed and shown, but nothing ever strikes.',
+    description: 'View risks without disaster events or new Scars.',
     frequency: 0,
     severity: 0.5,
     warningDays: 99,

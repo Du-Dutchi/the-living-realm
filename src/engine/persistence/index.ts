@@ -17,7 +17,7 @@ export { CodecError, checksum, decode, encode, base64ToBytes, bytesToBase64 } fr
 
 export const SAVE_FORMAT = 'living-realm-save';
 /** Bump when the saved shape changes, and add a migration from the previous version. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 13;
 
 /** Shown in save lists without loading the whole state. */
 export interface SaveSummary {
@@ -80,6 +80,18 @@ export const MIGRATIONS: Readonly<Record<number, (save: Record<string, unknown>)
   3: (save) => ({ ...save, version: 4 }),
   4: (save) => ({ ...save, version: 5 }),
   5: (save) => ({ ...save, version: 6 }),
+  // Saves without corruption receive a grace period during Simulation.importState.
+  6: (save) => ({ ...save, version: 7 }),
+  7: (save) => ({ ...save, version: 8 }),
+  8: (save) => ({ ...save, version: 9 }),
+  // Older saves start with no tower shots in flight (restoreCorruption).
+  9: (save) => ({ ...save, version: 10 }),
+  // restoreCorruption rescales pending vine growth deadlines to the current pace.
+  10: (save) => ({ ...save, version: 11 }),
+  // Simulation.importState preserves citizen ages from the former 200-tick day.
+  11: (save) => ({ ...save, version: 12 }),
+  // Earlier saves begin with no recorded vine retraction (restoreCorruption).
+  12: (save) => ({ ...save, version: 13 }),
 };
 
 /** Keys of the state that are rebuilt rather than saved. */

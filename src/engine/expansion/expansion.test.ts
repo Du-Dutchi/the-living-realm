@@ -170,9 +170,13 @@ describe('governance hierarchy', () => {
 describe('migration', () => {
   it('households move towards clearly better prospects and settle in', () => {
     const sim = ready();
-    const { settlementId } = sim.approveExpansion(SITE.x, SITE.y);
-    sim.runTicks(8 * DAY);
     const home = sim.state.settlements[0]!;
+    const { settlementId } = sim.approveExpansion(SITE.x, SITE.y);
+    // Let the colony establish before testing the first move along this route.
+    const route = `${home.id}>${settlementId}`;
+    sim.state.expansion.migrationCooldown[route] = Infinity;
+    sim.runTicks(8 * DAY);
+    delete sim.state.expansion.migrationCooldown[route];
     const colony = sim.state.settlements.find((s) => s.id === settlementId)!;
     // Hard times at home; plenty in the new settlement.
     Object.assign(home.metrics.latest!, { employment: 0.1, foodDays: 0.5, happiness: 0.2, stability: 30, housingAvailability: 0 });

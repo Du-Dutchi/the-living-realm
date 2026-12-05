@@ -19,10 +19,20 @@ npm run dev
 
 Open http://localhost:5173. Add `?seed=anything` (e.g. `?seed=riverlands`) to get a reproducible world; without it you get a random seed, shown bottom-right.
 
+### Windows playtest
+
+Run `npm run desktop:package`, then open `out/The Living Realm-win32-x64/The Living Realm.exe`. Keep the executable with the rest of its folder when sharing the build. The packaged game runs offline and includes its own runtime.
+
+Choose **Playtest · The First Scar** from the main menu. Wilton starts paused with an established village and a Scar sighting in the Chronicle. Build a defense and send a Raid Party to seal the Scar. The encounter can be saved and loaded like any other realm.
+
+Desktop saves live in the Windows app profile, separate from the browser's saves. Use the save list to export or import `.realm` files when moving between the two.
+
 ### Controls
 | Input | Action |
 |---|---|
 | Drag / WASD / arrows | Pan |
+| R while placing a building | Rotate the preview by 90° |
+| I with the Build menu open | Toggle diagonal guides and diagonal path strokes |
 | Mouse wheel | Zoom (towards cursor) |
 | Minimap click / drag | Travel there |
 | H / Home, or ⌂ Home button | Return to the settlement |
@@ -30,6 +40,11 @@ Open http://localhost:5173. Add `?seed=anything` (e.g. `?seed=riverlands`) to ge
 | V, or *Sites* on the minimap | Settlement suitability overlay over known land |
 | X, or *Trade* on the minimap | Trade overlay: routes, goods carried each way, volume and closures |
 | Click a citizen | Observe them: needs, task and reasoning (observation only) |
+| Right-click a management panel section | Choose **Info** for its full report |
+| Settlement (O) → Raise party | Muster one quarter of that settlement's population |
+| Left-click a raid member or drag a box | Select one or more Raid Parties |
+| Right-click the map with a raid selected | Move or attack visible corruption |
+| Middle-drag | Pan while a Raid Party is raised |
 | ◀ ▶ in the inspector / F | Cycle citizens / centre on them |
 | G · O · P · R · E · T · Z · M · C (or the dock on the left) | Panels: Government, Settlement, Population, Resources, Economy, Technology, Hazards, World map, Chronicle |
 | Esc | Close the open panel, then the citizen inspector |

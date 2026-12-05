@@ -1,22 +1,80 @@
-import { useEffect, useMemo, useRef } from 'react';
-import type { CatalogEntry, Good, PathGrade } from '../../engine';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { TECHNOLOGIES, type BuildingType, type Good } from '../../engine';
 import { useGameSession } from '../../app/GameSession';
 import { useGameStore, viewedSettlement } from '../../state/gameStore';
 import { Icon, type IconName } from '../icons';
+import { InfoSection } from './InfoSection';
 
 const GOOD_ICONS: Readonly<Record<string, IconName>> = { wood: 'wood', stone: 'stone', food: 'food', tools: 'tools', firewood: 'firewood' };
+const GOOD_LABELS: Readonly<Partial<Record<Good, string>>> = { wood: 'timber' };
+
+const BUILD_TABS = [
+  { id: 'paths', label: 'Paths', icon: 'map' },
+  { id: 'living', label: 'Living', icon: 'settlement' },
+  { id: 'agriculture', label: 'Agriculture', icon: 'food' },
+  { id: 'defense', label: 'Defense', icon: 'age' },
+] as const;
+
+type BuildTab = (typeof BUILD_TABS)[number]['id'];
+
+const BUILDING_TABS: Readonly<Record<BuildingType, Exclude<BuildTab, 'paths'> | null>> = {
+  communal_hall: null,
+  house: 'living',
+  well: 'living',
+  warehouse: 'living',
+  lumber_camp: 'living',
+  quarry: 'living',
+  workshop: 'living',
+  market: 'living',
+  scriptorium: 'living',
+  farm: 'agriculture',
+  granary: 'agriculture',
+  ranch: 'agriculture',
+  fence: 'defense',
+  gate: 'defense',
+  wall: 'defense',
+  tower: 'defense',
+};
+
+const BUILDING_RESEARCH = new Map(TECHNOLOGIES.flatMap((tech) =>
+  (tech.buildings ?? []).map((type) => [type, tech.name] as const)));
 
 function Cost({ cost }: { cost: Readonly<Partial<Record<Good, number>>> }) {
-  const parts = Object.entries(cost).filter(([, n]) => (n ?? 0) > 0);
-  if (parts.length === 0) return <span className="dim">free</span>;
+  const parts = (Object.entries(cost) as [Good, number][]).filter(([, n]) => n > 0);
+  if (parts.length === 0) return <span>Free</span>;
   return (
     <span className="build-cost">
-      {parts.map(([g, n]) => (
-        <span key={g} className="build-cost__item" title={g}>
-          {GOOD_ICONS[g] ? <Icon name={GOOD_ICONS[g] as IconName} size={12} /> : g} {n}
-        </span>
-      ))}
+      {parts.map(([good, amount]) => {
+        const name = GOOD_LABELS[good] ?? good;
+        const icon = GOOD_ICONS[good];
+        return (
+          <span key={good} className="build-cost__item" title={name}>
+            {icon ? <Icon name={icon} size={14} title={name} /> : name} {amount}
+          </span>
+        );
+      })}
     </span>
+  );
+}
+
+function BuildCard({ name, cost, active, locked = false, short = false, details, onPick }: {
+  name: string;
+  cost: Readonly<Partial<Record<Good, number>>>;
+  active: boolean;
+  locked?: boolean;
+  short?: boolean;
+  details: ReactNode;
+  onPick: () => void;
+}) {
+  return (
+    <InfoSection title={name} details={details} className="build-option">
+      <button type="button" className="build-card" aria-pressed={active} disabled={locked} onClick={onPick}>
+        <span className="build-card__name">{name}</span>
+        <span className="build-card__cost"><Cost cost={cost} /></span>
+        {locked ? <span className="build-card__state">Research required</span>
+          : short && <span className="build-card__state build-card__state--short">Needs materials</span>}
+      </button>
+    </InfoSection>
   );
 }
 
@@ -28,6 +86,8 @@ function Cost({ cost }: { cost: Readonly<Partial<Record<Good, number>>> }) {
  */
 export function BuildCatalog() {
   const session = useGameSession();
+  const [tab, setTab] = useState<BuildTab>('living');
+  const tabId = useId();
   const open = useGameStore((s) => s.buildOpen);
   const placing = useGameStore((s) => s.placing);
   // Every published snapshot (several a second, and at once after a command, paused or not).
@@ -35,6 +95,8 @@ export function BuildCatalog() {
   const viewed = useGameStore((s) => s.viewedSettlementId);
   const setPlacing = useGameStore((s) => s.setPlacing);
   const setBuildOpen = useGameStore((s) => s.setBuildOpen);
+  const diagonalGrid = useGameStore((s) => s.diagonalGrid);
+  const toggleDiagonalGrid = useGameStore((s) => s.toggleDiagonalGrid);
   const selectBuilding = useGameStore((s) => s.selectBuilding);
   const catalog = useMemo(() => (open ? session.simulation.getBuildCatalog(viewed ?? undefined) : []), [open, session, viewed, snapshot]);
   const queue = useMemo(() => (open ? session.simulation.getBuildQueueView(viewed ?? undefined) : []), [open, session, viewed, snapshot]);
@@ -43,11 +105,27 @@ export function BuildCatalog() {
   const pathing = useGameStore((s) => s.pathing);
   const setPathing = useGameStore((s) => s.setPathing);
   if (!open) return null;
-  const pickPath = (level: PathGrade): void => setPathing(pathing === level ? null : level);
-
-  const pick = (e: CatalogEntry): void => {
-    if (!e.unlocked) return;
-    setPlacing(placing === e.type ? null : e.type);
+  const pickTab = (next: BuildTab): void => {
+    if (next === tab) return;
+    if (placing) setPlacing(null);
+    if (pathing) setPathing(null);
+    setTab(next);
+  };
+  const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
+    const current = BUILD_TABS.findIndex(({ id }) => id === tab);
+    const count = BUILD_TABS.length;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft': next = (current + count - 1) % count; break;
+      case 'ArrowRight': next = (current + 1) % count; break;
+      case 'Home': next = 0; break;
+      case 'End': next = count - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    pickTab(BUILD_TABS[next]!.id);
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
   };
   const act = (fn: () => { ok: boolean; message: string }): void => {
     const r = fn();
@@ -57,65 +135,61 @@ export function BuildCatalog() {
   return (
     <section className="build-catalog panel" aria-label="Build catalog">
       <header className="build-catalog__head">
-        <strong>Build</strong>
-        <span className="dim small">
-          {pathing ? 'Drag across the map to lay the path · right click or Esc to stop' : 'Pick a building, then click the map · Shift-click to place more · right click or Esc to stop'}
-        </span>
+        <h2>Build</h2>
+        <span className="build-catalog__hint">{tab === 'paths' ? 'Drag on the map' : 'Shift-click to repeat'}</span>
+        <button type="button" className="btn btn--small" aria-pressed={diagonalGrid} onClick={toggleDiagonalGrid} title="Toggle diagonal guides and path strokes (I)">
+          Grid: {diagonalGrid ? 'Diagonal' : 'Standard'}
+        </button>
         <button type="button" className="btn btn--small btn--quiet" onClick={() => setBuildOpen(false)} aria-label="Close build catalog (B)">
           ✕
         </button>
       </header>
-      <div className="build-catalog__grid" role="listbox" aria-label="Buildings">
-        {pathKinds.map((k) => (
+      <div className="build-catalog__tabs" role="tablist" aria-label="Build categories" onKeyDown={onTabKey}>
+        {BUILD_TABS.map(({ id, label, icon }) => (
           <button
-            key={`path-${k.level}`}
+            key={id}
+            id={`${tabId}-${id}-tab`}
             type="button"
-            role="option"
-            aria-selected={pathing === k.level}
-            className={`build-card build-card--path ${pathing === k.level ? 'is-active' : ''}`}
-            onClick={() => pickPath(k.level)}
-            title={`${k.description}
-
-Drag across the map to lay it. Goes on any land: grass, sand, forest, hills. Ordering a grade above the next pays for every step.`}
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls={`${tabId}-${id}-panel`}
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => pickTab(id)}
           >
-            <span className="build-card__name">{k.name}</span>
-            <span className="build-card__meta">
-              per tile · <Cost cost={k.cost} />
-            </span>
-            <span className="build-card__count small dim">{Math.round((1 / k.costFactor - 1) * 100)} % quicker walking</span>
-          </button>
-        ))}
-        {catalog.map((e) => (
-          <button
-            key={e.type}
-            type="button"
-            role="option"
-            aria-selected={placing === e.type}
-            className={`build-card ${placing === e.type ? 'is-active' : ''} ${e.unlocked ? '' : 'is-locked'} ${e.advice ? 'is-advised' : ''}`}
-            onClick={() => pick(e)}
-            title={e.unlocked ? `${e.description}${e.advice ? `\n\nCouncil: ${e.advice}` : ''}` : 'Not yet known: research the technology that unlocks it.'}
-            disabled={!e.unlocked}
-          >
-            <span className="build-card__name">
-              {e.name}
-              {e.advice && <span className="build-card__flag" aria-label="The council recommends this">!</span>}
-            </span>
-            <span className="build-card__meta">
-              {e.width}×{e.height} · <Cost cost={e.cost} />
-            </span>
-            <span className={`build-card__count small ${e.affordable ? 'dim' : 'build-card__short'}`}>
-              {e.unlocked ? `${e.operating} built${e.underway > 0 ? ` · ${e.underway} under way` : ''}${e.affordable ? '' : ' · short of materials'}` : 'Locked'}
-            </span>
+            <Icon name={icon} size={16} />
+            {label}
           </button>
         ))}
       </div>
-      <div className="build-queue">
-        <div className="build-queue__title small">
-          Build queue {queue.length > 0 ? `(${queue.length})` : ''}
-          <span className="dim"> · first in line gets materials and builders first</span>
+      {BUILD_TABS.map(({ id }) => (
+        <div key={id} id={`${tabId}-${id}-panel`} role="tabpanel" aria-labelledby={`${tabId}-${id}-tab`} hidden={id !== tab} className="build-catalog__items">
+          {id === tab && <div className="build-catalog__grid">
+            {id === 'paths' ? pathKinds.map((kind) => (
+              <BuildCard key={kind.level} name={kind.name} cost={kind.cost}
+                active={pathing === kind.level} onPick={() => setPathing(pathing === kind.level ? null : kind.level)}
+                details={<>
+                  <p>{kind.description} Upgrading an existing tile only costs materials for the added layers.</p>
+                  <p>Completed paths prepare rough ground for building. Cover each rough tile under the footprint.</p>
+                </>}
+              />
+            )) : catalog.filter((entry) => BUILDING_TABS[entry.type] === id).map((entry) => (
+              <BuildCard key={entry.type} name={entry.name} cost={entry.cost}
+                active={placing === entry.type} locked={!entry.unlocked} short={entry.unlocked && !entry.affordable}
+                onPick={() => setPlacing(placing === entry.type ? null : entry.type)}
+                details={<>
+                  <p>{entry.description}</p>
+                  <p className="dim">Footprint {entry.width} × {entry.height} tiles</p>
+                  {!entry.unlocked && <p>Research {BUILDING_RESEARCH.get(entry.type) ?? 'the required technology'} to unlock this building.</p>}
+                  {entry.advice && <p><strong>Council advice</strong><br />{entry.advice}</p>}
+                </>}
+              />
+            ))}
+          </div>}
         </div>
-        {queue.length === 0 && <p className="dim small">Nothing ordered. Pick a building above.</p>}
-        <ol className="build-queue__list">
+      ))}
+      {(queue.length > 0 || pathOrders.length > 0) && <details className="build-queue">
+        <summary>Build queue <span className="dim">({queue.length + pathOrders.length})</span></summary>
+        {queue.length > 0 && <ol className="build-queue__list" aria-label="Building orders">
           {queue.map((q, i) => (
             <li key={q.id} className="build-queue__item">
               <button type="button" className="link" onClick={() => { selectBuilding(q.id); session.camera.focusTile(q.location.x, q.location.y); }}>
@@ -127,43 +201,40 @@ Drag across the map to lay it. Goes on any land: grass, sand, forest, hills. Ord
                 {q.progress > 0 ? ` · ${Math.round(q.progress * 100)}%` : ''}
               </span>
               <span className="build-queue__actions">
-                <button type="button" className="btn btn--small" disabled={i === 0} onClick={() => act(() => session.moveInBuildQueue(q.id, 'first'))} title="Build this first">
+                <button type="button" className="btn btn--small" disabled={i === 0} onClick={() => act(() => session.moveInBuildQueue(q.id, 'first'))} title="Build this first" aria-label={`Build ${q.name} first`}>
                   ⇈
                 </button>
-                <button type="button" className="btn btn--small" disabled={i === 0} onClick={() => act(() => session.moveInBuildQueue(q.id, 'up'))} title="Move up">
+                <button type="button" className="btn btn--small" disabled={i === 0} onClick={() => act(() => session.moveInBuildQueue(q.id, 'up'))} title="Move up" aria-label={`Move ${q.name} up`}>
                   ▲
                 </button>
-                <button type="button" className="btn btn--small" disabled={i === queue.length - 1} onClick={() => act(() => session.moveInBuildQueue(q.id, 'down'))} title="Move down">
+                <button type="button" className="btn btn--small" disabled={i === queue.length - 1} onClick={() => act(() => session.moveInBuildQueue(q.id, 'down'))} title="Move down" aria-label={`Move ${q.name} down`}>
                   ▼
                 </button>
-                <button type="button" className="btn btn--small" onClick={() => act(() => session.cancelBuilding(q.id))} title="Cancel: delivered materials go back into store">
+                <button type="button" className="btn btn--small" onClick={() => act(() => session.cancelBuilding(q.id))} title="Cancel order" aria-label={`Cancel ${q.name} order`}>
                   ✕
                 </button>
               </span>
             </li>
           ))}
-        </ol>
+        </ol>}
         {pathOrders.length > 0 && (
-          <>
-            <div className="build-queue__title small">Paths ({pathOrders.length})</div>
-            <ol className="build-queue__list">
+            <ol className="build-queue__list" aria-label="Path orders">
               {pathOrders.map((p) => (
                 <li key={`p${p.id}`} className="build-queue__item">
                   <button type="button" className="link" onClick={() => session.camera.focusTile(p.at.x, p.at.y)}>
                     {p.name} · {p.tiles} tile{p.tiles === 1 ? '' : 's'}
                   </button>
-                  <span className="build-queue__stage dim small">{p.waiting ?? `${p.done}/${p.tiles} laid · ${Math.round(p.progress * 100)}%`}</span>
+                  <span className="build-queue__stage dim small">{p.waiting ?? `${p.done}/${p.tiles} laid`}</span>
                   <span className="build-queue__actions">
-                    <button type="button" className="btn btn--small" onClick={() => act(() => session.cancelPathOrder(p.id))} title="Cancel: materials for tiles not yet laid go back into store">
+                    <button type="button" className="btn btn--small" onClick={() => act(() => session.cancelPathOrder(p.id))} title="Cancel order" aria-label={`Cancel ${p.name} order`}>
                       ✕
                     </button>
                   </span>
                 </li>
               ))}
             </ol>
-          </>
         )}
-      </div>
+      </details>}
     </section>
   );
 }
@@ -176,6 +247,8 @@ Drag across the map to lay it. Goes on any land: grass, sand, forest, hills. Ord
 export function PlacementHint() {
   const session = useGameSession();
   const placing = useGameStore((s) => s.placing);
+  const rotation = useGameStore((s) => s.placementRotation);
+  const rotate = useGameStore((s) => s.rotatePlacement);
   const hovered = useGameStore((s) => s.hoveredTile);
   const tick = useGameStore((s) => s.snapshot?.tick ?? 0);
   const check = useGameStore((s) => s.placementCheck);
@@ -196,8 +269,8 @@ export function PlacementHint() {
       if (store.placementCheck) store.setPlacementCheck(null);
       return;
     }
-    store.setPlacementCheck(session.simulation.checkPlacement(placing, hovered.x, hovered.y));
-  }, [placing, hovered, slot, session]);
+    store.setPlacementCheck(session.simulation.checkPlacement(placing, hovered.x, hovered.y, rotation));
+  }, [placing, hovered, slot, session, rotation]);
 
   // Laying paths: check the stroke being dragged, or the hovered tile.
   useEffect(() => {
@@ -227,10 +300,10 @@ export function PlacementHint() {
     const store = useGameStore.getState();
     const type = store.placing;
     if (!type) return;
-    const result = session.orderBuilding(type, request.x, request.y);
+    const result = session.orderBuilding(type, request.x, request.y, request.rotation);
     store.showBuildMessage(result.message, result.ok);
     if (result.ok && !request.keep) store.setPlacing(null);
-    else store.setPlacementCheck(session.simulation.checkPlacement(type, request.x, request.y));
+    else store.setPlacementCheck(session.simulation.checkPlacement(type, request.x, request.y, request.rotation));
   }, [request, session]);
 
   // Messages fade after a few seconds.
@@ -268,6 +341,9 @@ export function PlacementHint() {
   return (
     <div className={`build-hint panel small ${check && !check.ok ? 'build-hint--bad' : ''}`} role="status">
       <strong>Placing {name.toLowerCase()}</strong>
+      <button type="button" className="btn btn--small placement-rotate" onClick={rotate} aria-label={`Rotate building (R), current angle ${rotation * 90} degrees`}>
+        Rotate · {rotation * 90}°
+      </button>
       {check ? (
         check.ok ? (
           <>

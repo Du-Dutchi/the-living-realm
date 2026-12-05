@@ -28,6 +28,8 @@ export interface SpriteEntry extends SpriteImage {
   readonly building: string;
   readonly variant: number;
   readonly tier: number;
+  /** Clockwise quarter turns from the default view. Omit for unrotated art. */
+  readonly rotation?: 0 | 1 | 2 | 3;
   readonly stage: 'frame' | 'walls' | 'roof' | 'complete';
   /** 'green' for the ordinary look; farms use crop stages; 'snow' is winter. */
   readonly look: string;
@@ -65,8 +67,8 @@ export interface ValidationIssue {
 }
 
 /** The key the game looks sprites up by. */
-export function spriteKey(building: string, variant: number, tier: number, stage: string, look: string): string {
-  return `${building}|${variant}|${tier}|${stage}|${look}`;
+export function spriteKey(building: string, variant: number, tier: number, stage: string, look: string, rotation = 0): string {
+  return `${building}|${variant}|${tier}|${stage}|${look}${rotation ? `|r${rotation}` : ''}`;
 }
 
 const STAGES = ['frame', 'walls', 'roof', 'complete'];
@@ -127,18 +129,23 @@ export function validateManifest(
   if (!Array.isArray(m.sprites)) return [...issues, { sprite: '(manifest)', problem: 'no sprites array' }];
   const seen = new Set<string>();
   for (const s of m.sprites) {
-    const name = `${s.id ?? '?'} v${s.variant} t${s.tier} ${s.stage} ${s.look}`;
-    const key = spriteKey(s.building, s.variant, s.tier, s.stage, s.look);
+    const rotation = s.rotation ?? 0;
+    const name = `${s.id ?? '?'} v${s.variant} t${s.tier} ${s.stage} ${s.look}${rotation ? ` r${rotation}` : ''}`;
+    const key = spriteKey(s.building, s.variant, s.tier, s.stage, s.look, rotation);
     if (seen.has(key)) issues.push({ sprite: name, problem: 'duplicate entry' });
     seen.add(key);
     if (!s.id || !s.building) issues.push({ sprite: name, problem: 'id and building are required' });
     if (!STAGES.includes(s.stage)) issues.push({ sprite: name, problem: `unknown stage ${String(s.stage)}` });
     if (!Number.isInteger(s.variant) || s.variant < 0 || !Number.isInteger(s.tier) || s.tier < 0 || s.tier > 2) issues.push({ sprite: name, problem: 'variant must be an integer ≥ 0 and tier 0–2' });
+    if (!Number.isInteger(rotation) || rotation < 0 || rotation > 3) issues.push({ sprite: name, problem: 'rotation must be a quarter turn from 0 to 3' });
     if (!(s.scale > 0 && s.scale <= 1)) issues.push({ sprite: name, problem: `scale ${s.scale} must be in (0, 1]` });
     if (!s.footprint || !Number.isInteger(s.footprint.w) || !Number.isInteger(s.footprint.h) || s.footprint.w < 1 || s.footprint.h < 1) issues.push({ sprite: name, problem: 'footprint must be whole tiles' });
     const fp = footprints?.[s.building];
     if (footprints && !fp) issues.push({ sprite: name, problem: `the simulation has no building "${s.building}"` });
-    if (fp && s.footprint && (fp.w !== s.footprint.w || fp.h !== s.footprint.h)) issues.push({ sprite: name, problem: `footprint ${s.footprint.w}×${s.footprint.h} differs from the simulation's ${fp.w}×${fp.h}` });
+    if (fp && s.footprint) {
+      const [w, h] = rotation % 2 === 1 ? [fp.h, fp.w] : [fp.w, fp.h];
+      if (w !== s.footprint.w || h !== s.footprint.h) issues.push({ sprite: name, problem: `footprint ${s.footprint.w}×${s.footprint.h} differs from the simulation's ${w}×${h}` });
+    }
     const p = s.provenance;
     if (!p || !p.source || !p.author || !p.licence || !p.tool || !p.created || /unknown/i.test(p.licence)) issues.push({ sprite: name, problem: 'provenance (source, author, licence, tool, created) must be complete and the licence known' });
     checkImage(name, s, facts(s.file), issues, false);

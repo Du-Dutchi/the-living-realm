@@ -1,26 +1,10 @@
-/**
- * Personal needs, every tick:
- *
- *   hunger   rises (faster in winter; children slower)               → eat
- *   thirst   rises (faster in summer; children slower)               → drink
- *   energy   drains with effort                                      → rest
- *   warmth   drains outdoors below comfort temperature; a heated
- *            home restores it (heating = firewood the settlement burnt) → warm up
- *   shelter  drifts towards what the home offers (house > hall > none)
- *   social   decays; recovers near other people and at gatherings     → socialise
- *   health   suffers from starvation, dehydration, cold, exhaustion and
- *            illness; recovers when needs are met
- *   sickness daily chance, raised by water shortage, crowding, cold,
- *            hunger and age; passes after a few days (faster in bed)
- *   happiness drifts towards a target set by all of the above
- *
- * Deaths go through population's `removeCitizen`.
- */
-import { HOUSING, NEEDS, WELLBEING, CLIMATE, POPULATION, TAX, TIME } from '../config/balance';
+/** Updates hunger, thirst, rest and stress, and derives health and happiness. */
+import { HOUSING, NEEDS, WELLBEING, STRESS, CLIMATE, POPULATION, TAX, TIME } from '../config/balance';
 import { policyOf, policyRate, PolicyId, Feature } from '../policies';
 import { featureUnlocked, modifiers } from '../progress';
 import { hazardEffects } from '../hazards/effects';
 import { bySeason, coldness } from '../climate';
+import { CORRUPTION } from '../config/redOnes';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import type { Building } from '../buildings';
 import { housingStatus, isHouse, waterCapacity } from '../economy';
@@ -32,6 +16,7 @@ const clamp = (v: number, min = 0, max = 100): number => (v < min ? min : v > ma
 
 const WORK_ACTIVITIES: ReadonlySet<Activity> = new Set<Activity>([
   Activity.GatheringFood,
+  Activity.GatheringRemains,
   Activity.ChoppingWood,
   Activity.GatheringStone,
   Activity.CollectingFirewood,
@@ -42,7 +27,7 @@ const WORK_ACTIVITIES: ReadonlySet<Activity> = new Set<Activity>([
 ]);
 
 function energyDrain(c: Citizen): number {
-  if (WORK_ACTIVITIES.has(c.activity)) return NEEDS.ENERGY_DRAIN_WORK;
+  if (c.activity === Activity.Defending || WORK_ACTIVITIES.has(c.activity)) return NEEDS.ENERGY_DRAIN_WORK;
   switch (c.activity) {
     case Activity.Walking:
     case Activity.Exploring:
@@ -55,12 +40,6 @@ function energyDrain(c: Citizen): number {
     default:
       return NEEDS.ENERGY_DRAIN_IDLE;
   }
-}
-
-/** Indoors at home (or by the hall fire) right now? */
-function isIndoors(c: Citizen): boolean {
-  const p = c.action.phase;
-  return p === 'resting' || p === 'warming';
 }
 
 /** Settlement conditions that colour everyone's mood and health. */
@@ -96,9 +75,7 @@ export function happinessFactors(c: Citizen, housed = false, mood: MoodContext =
     ['Hunger', -Math.max(0, c.hunger - 50) * 0.6],
     ['Thirst', -Math.max(0, c.thirst - 50) * 0.6],
     ['Tiredness', -Math.max(0, 40 - c.energy) * 0.5],
-    ['Cold', -Math.max(0, 40 - c.warmth) * 0.5],
-    ['Poor shelter', -(100 - c.shelter) * 0.12],
-    ['Loneliness', -Math.max(0, 50 - c.social) * 0.4],
+    ['Stress', -Math.max(0, c.stress - STRESS.HAPPINESS_THRESHOLD) * STRESS.HAPPINESS_PENALTY],
     ['Ill health', -(100 - c.health) * 0.3 - (c.sickTicks > 0 ? 8 : 0)],
     ['A trade', c.occupation !== 'settler' ? 5 : 0],
     ['A home of their own', housed ? HOUSING.HOUSE_HAPPINESS + (mood.homeComfort ?? 0) : 0],
@@ -142,73 +119,28 @@ function progressMood(state: SimulationState): Pick<MoodContext, 'taxTolerance' 
   return { taxTolerance: m.taxTolerance, bonus: m.happiness, homeComfort: m.homeComfort };
 }
 
-function shelterTarget(state: SimulationState, c: Citizen, mood: MoodContext): number {
-  const home = state.buildings.find((b) => b.id === c.homeId);
-  if (!home) return WELLBEING.SHELTER_NONE;
-  if (isHouse(home)) return WELLBEING.SHELTER_HOUSE;
-  return mood.hallCrowded ? WELLBEING.SHELTER_HALL_CROWDED : WELLBEING.SHELTER_HALL;
-}
-
 /** Daily chance of falling ill. */
-export function sicknessChance(c: Citizen, mood: MoodContext, crowded: boolean): number {
+export function sicknessChance(c: Citizen, mood: MoodContext, crowded: boolean, needsActive = true): number {
   const r = WELLBEING.SICK_RISK;
   const stage = stageOf(c);
   const risk =
     1 +
     r.waterShortage * mood.waterShortage +
     (crowded ? r.crowding : 0) +
-    (c.warmth < 30 ? r.cold : 0) +
-    (c.hunger > 60 ? r.hungry : 0) +
+    (needsActive && c.stress >= STRESS.ILLNESS_THRESHOLD ? r.stress : 0) +
+    (needsActive && c.hunger > 60 ? r.hungry : 0) +
     (stage === 'elder' ? r.elder : 0) +
     (stage === 'child' ? r.child : 0);
   return WELLBEING.SICK_BASE_CHANCE * risk * (mood.sickness ?? 1);
 }
 
-/** Marks citizens who have someone nearby (spatial buckets, refreshed every SOCIAL_CHECK ticks). */
-function companyMap(state: SimulationState): Set<number> {
-  const cell = WELLBEING.SOCIAL_RADIUS;
-  const buckets = new Map<number, number[]>();
-  const key = (x: number, y: number): number => Math.floor(y / cell) * 4096 + Math.floor(x / cell);
-  for (const c of state.citizens) {
-    const k = key(c.x, c.y);
-    const list = buckets.get(k);
-    if (list) list.push(c.id);
-    else buckets.set(k, [c.id]);
-  }
-  const company = new Set<number>();
-  for (const c of state.citizens) {
-    const cx = Math.floor(c.x / cell);
-    const cy = Math.floor(c.y / cell);
-    let n = 0;
-    for (let dy = -1; dy <= 1 && n < 2; dy++) for (let dx = -1; dx <= 1 && n < 2; dx++) n += buckets.get((cy + dy) * 4096 + cx + dx)?.length ?? 0;
-    if (n >= 2) company.add(c.id);
-  }
-  return company;
-}
-
-const SOCIAL_CHECK = 10;
-
-/** What the needs system carries from tick to tick. In the state (and saves), because it changes outcomes. */
+/** Cached hall crowding, checked for illness. */
 export interface WellbeingState {
-  /** Citizens with someone nearby, as of the last social check. */
-  company: number[];
-  /** Settlement → its hall was over its beds at the last check. */
   readonly hallCrowded: Record<number, boolean>;
 }
 
 export function createWellbeingState(): WellbeingState {
-  return { company: [], hallCrowded: {} };
-}
-
-/** A lookup set for the company list, built once per list. */
-const companySets = new WeakMap<readonly number[], ReadonlySet<number>>();
-function companySet(list: readonly number[]): ReadonlySet<number> {
-  let set = companySets.get(list);
-  if (!set) {
-    set = new Set(list);
-    companySets.set(list, set);
-  }
-  return set;
+  return { hallCrowded: {} };
 }
 
 /** A step of at most `max` towards a gap (never overshooting it). */
@@ -240,9 +172,6 @@ export class NeedsSystem implements SimSystem {
       });
       state.wellbeing.hallCrowded[s.id] = moods.get(s.id)?.hallCrowded ?? false;
     }
-    if (tick % SOCIAL_CHECK === 0) state.wellbeing.company = [...companyMap(state)];
-    const company = companySet(state.wellbeing.company);
-
     const coldNow = coldness(tick);
     const hungerRate = NEEDS.HUNGER_PER_TICK * bySeason(CLIMATE.SEASON_HUNGER, tick);
     const thirstRate = WELLBEING.THIRST_PER_TICK * bySeason(CLIMATE.SEASON_THIRST, tick);
@@ -250,37 +179,28 @@ export class NeedsSystem implements SimSystem {
 
     for (const c of [...state.citizens]) {
       const mood = moods.get(c.settlementId) ?? CALM;
-      const cold = coldNow + (mood.extraCold ?? 0);
-      const child = stageOf(c) === 'child';
-      const rate = child ? POPULATION.CHILD_NEED_RATE : 1;
-      c.hunger = clamp(c.hunger + hungerRate * rate * (mood.hunger ?? 1));
-      c.thirst = clamp(c.thirst + thirstRate * rate);
-      c.energy = clamp(c.energy - energyDrain(c));
-
-      // Warmth.
+      const onRaid = (state.redOnes.fighters.get(c.id)?.partyId ?? null) !== null;
       const home = c.homeId === null ? undefined : buildingById.get(c.homeId);
-      // Moods and shelter drift slowly: each citizen recomputes their targets every MOOD_UPDATE_TICKS
-      // (staggered by id) and moves that many ticks' drift at once.
-      const moodTurn = (tick + c.id) % NEEDS.MOOD_UPDATE_TICKS === 0;
-      if (isIndoors(c) && home) {
-        const lossIndoors = cold * WELLBEING.WARMTH_LOSS_PER_DEGREE * WELLBEING.UNHEATED_SHELTER_FACTOR * (1 - mood.heating);
-        c.warmth = clamp(c.warmth + WELLBEING.WARMING_PER_TICK * mood.heating - lossIndoors);
-      } else if (cold > 0) {
-        const exertion = WORK_ACTIVITIES.has(c.activity) ? WELLBEING.WORKING_WARMTH_FACTOR : 1;
-        c.warmth = clamp(c.warmth - cold * WELLBEING.WARMTH_LOSS_PER_DEGREE * exertion);
-      } else {
-        c.warmth = clamp(c.warmth + WELLBEING.MILD_WARMING_PER_TICK);
-      }
+      const housed = isHouse(home);
+      if (!onRaid) {
+        const rate = stageOf(c) === 'child' ? POPULATION.CHILD_NEED_RATE : 1;
+        c.hunger = clamp(c.hunger + hungerRate * rate * (mood.hunger ?? 1));
+        c.thirst = clamp(c.thirst + thirstRate * rate);
+        c.energy = clamp(c.energy - energyDrain(c));
 
-      // Shelter and social.
-      if (moodTurn) c.shelter = clamp(c.shelter + towards(shelterTarget(state, c, mood) - c.shelter, WELLBEING.SHELTER_DRIFT * NEEDS.MOOD_UPDATE_TICKS));
-      const busy = WORK_ACTIVITIES.has(c.activity) || c.activity === Activity.Exploring;
-      if (c.action.phase === 'socialising') {
-        c.social = clamp(c.social + WELLBEING.SOCIAL_GAIN_GATHERING * (company.has(c.id) ? 2 : 1));
-      } else if (!busy && company.has(c.id)) {
-        c.social = clamp(c.social + WELLBEING.SOCIAL_GAIN_NEAR_OTHERS);
-      } else {
-        c.social = clamp(c.social - WELLBEING.SOCIAL_DECAY);
+        const resting = c.action.phase === 'resting' || c.expedition?.camping;
+        const cold = coldNow + (mood.extraCold ?? 0);
+        const exposure = resting && home ? 1 - mood.heating : 1;
+        const coldPressure = Math.min(STRESS.MAX_COLD, Math.max(0, cold) * exposure * STRESS.COLD_PER_DEGREE);
+        const tile = Math.floor(c.y) * state.world.width + Math.floor(c.x);
+        const threatened = state.redOnes.vines.get(tile)?.stage === 'thick' || state.redOnes.reds.some((red) =>
+          (red.x - c.x) ** 2 + (red.y - c.y) ** 2 < CORRUPTION.DEFENCE_SIGHT ** 2);
+        const housing = housed ? 0 : home ? (mood.hallCrowded ? STRESS.CROWDED_HALL : STRESS.HALL) : STRESS.HOMELESS;
+        const pressure = housing + coldPressure + Math.max(0, -(mood.hardship ?? 0)) + (threatened ? STRESS.DANGER : 0);
+        const targetStress = clamp(resting ? pressure * STRESS.REST_PRESSURE_FACTOR : pressure);
+        const rateOfChange = targetStress > c.stress ? (threatened ? STRESS.DANGER_RISE : STRESS.RISE)
+          : resting ? STRESS.REST_RECOVERY : STRESS.RECOVERY;
+        c.stress += towards(targetStress - c.stress, rateOfChange);
       }
 
       // Sickness.
@@ -288,38 +208,35 @@ export class NeedsSystem implements SimSystem {
         c.sickTicks = Math.max(0, c.sickTicks - (c.action.phase === 'resting' ? 2 : 1) * (mood.sickRecovery ?? 1));
       } else if (dailyCheck) {
         const crowded = !home || (!isHouse(home) && mood.hallCrowded);
-        if (ctx.rng.next() < sicknessChance(c, mood, crowded)) {
+        if (ctx.rng.next() < sicknessChance(c, mood, crowded, !onRaid)) {
           c.sickTicks = ctx.rng.int(WELLBEING.SICK_DAYS_MIN, WELLBEING.SICK_DAYS_MAX + 1) * TIME.TICKS_PER_DAY;
         }
       }
 
       // Health.
       let cause: DeathCause | null = null;
-      if (c.thirst >= 100) {
+      if (!onRaid && c.thirst >= 100) {
         c.health -= WELLBEING.DEHYDRATION_DAMAGE;
         cause = 'dehydration';
       }
-      if (c.hunger >= 100) {
+      if (!onRaid && c.hunger >= 100) {
         c.health -= NEEDS.STARVATION_DAMAGE;
         cause ??= 'starvation';
-      }
-      if (c.warmth <= 0) {
-        c.health -= WELLBEING.HYPOTHERMIA_DAMAGE;
-        cause ??= 'cold';
       }
       if (c.sickTicks > 0) {
         c.health -= WELLBEING.SICK_DAMAGE * (c.action.phase === 'resting' ? 0.5 : 1);
         cause ??= 'illness';
       }
-      if (c.energy <= 0) {
+      if (!onRaid && c.energy <= 0) {
         c.health -= NEEDS.EXHAUSTION_DAMAGE;
         cause ??= 'exhaustion';
       }
-      if (cause === null && c.hunger < 60 && c.thirst < 60 && c.energy > 20 && c.warmth > 30) c.health += NEEDS.HEALTH_REGEN;
+      const canHeal = onRaid || (c.hunger < 60 && c.thirst < 60 && c.energy > 20 && c.stress < STRESS.ILLNESS_THRESHOLD);
+      if (cause === null && canHeal) c.health += NEEDS.HEALTH_REGEN;
       c.health = clamp(c.health);
 
-      if (moodTurn) {
-        const target = happinessTarget(c, isHouse(home), mood);
+      if (!onRaid && (tick + c.id) % NEEDS.MOOD_UPDATE_TICKS === 0) {
+        const target = happinessTarget(c, housed, mood);
         c.happiness = clamp(c.happiness + towards(target - c.happiness, NEEDS.HAPPINESS_DRIFT * NEEDS.MOOD_UPDATE_TICKS));
       }
 

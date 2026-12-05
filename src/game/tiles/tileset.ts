@@ -368,6 +368,13 @@ export function createActivityIconsCanvas(activities: readonly string[]): { canv
         o(2, 4, 7, 3, '#ffffff'); o(3, 3, 5, 1); o(3, 7, 5, 1); o(2, 5); o(8, 5);
         o(4, 4, 3, 3, '#3a6ea8'); o(5, 5);
         break;
+      case 'defending':
+        o(3, 2, 5, 2, '#923c34'); o(3, 4, 5, 2, '#c58746');
+        o(4, 6, 3, 2, '#923c34'); o(5, 8, 1, 1, '#923c34');
+        break;
+      case 'gathering_remains':
+        o(3, 5, 5, 3, '#7c3841'); o(4, 4, 3, 2, '#a65658'); o(5, 2, 1, 2, '#5d3727');
+        break;
       case 'gathering_food':
         o(3, 2, 4, 2, '#2f6a26'); o(2, 4, 3, 3, '#c0394a'); o(6, 4, 3, 3, '#c0394a'); o(4, 6, 3, 3, '#d43a4a');
         break;

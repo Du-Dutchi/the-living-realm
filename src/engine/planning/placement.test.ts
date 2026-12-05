@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { buildingCentre, type BuildingType } from '../buildings';
-import { TIME } from '../config/balance';
+import { accessCandidates, BUILDING_ROTATIONS, buildingCentre, type BuildingType } from '../buildings';
+import { CONSTRUCTION, TIME } from '../config/balance';
+import { reserveSite } from '../construction';
 import { Simulation } from '../core/Simulation';
+import { PathLevel } from '../infrastructure';
+import { createSave, loadSave } from '../persistence';
+import { ResourceType } from '../resources';
 import type { TilePoint } from '../world/WorldMap';
+import { Terrain } from '../world/terrain';
 
 const DAY = TIME.TICKS_PER_DAY;
 const SEED = 'greenvale';
@@ -37,6 +42,91 @@ function spread(points: TilePoint[]): TilePoint[] {
 }
 
 describe('player building', () => {
+  it('rotates the rectangular footprint and door, and restores them from a save', () => {
+    const sim = new Simulation({ seed: SEED });
+    sim.state.settlements[0]!.stockpile.wood = 100;
+    const site = sitesFor(sim, 'farm', 40).find(p => sim.checkPlacement('farm', p.x, p.y, 1).ok)!;
+    const plain = sim.checkPlacement('farm', site.x, site.y);
+    const turned = sim.checkPlacement('farm', site.x, site.y, 1);
+    expect([turned.width, turned.height]).toEqual([plain.height, plain.width]);
+    const bounds = { x: 8, y: 9, width: 2, height: 2 };
+    expect(BUILDING_ROTATIONS.map(rotation => accessCandidates({ ...bounds, rotation })[0])).toEqual([
+      { x: 9, y: 11 }, { x: 7, y: 10 }, { x: 8, y: 8 }, { x: 10, y: 9 },
+    ]);
+
+    const result = sim.orderBuilding('farm', site.x, site.y, 1);
+    const farm = sim.state.buildings.find(b => b.id === result.id)!;
+    expect(farm).toMatchObject({ rotation: 1, width: turned.width, height: turned.height, access: turned.access });
+    expect(reserveSite(sim.state, farm)).toBe(true);
+    const loaded = loadSave(createSave(sim, 'rotated farm', '2026-12-05T00:00:00Z'));
+    const restored = loaded.state.buildings.find(b => b.id === farm.id)!;
+    expect(restored).toMatchObject({ rotation: 1, width: farm.width, height: farm.height, access: farm.access });
+    expect(Array.from(loaded.state.occupancy).filter(id => id === farm.id)).toHaveLength(farm.width * farm.height);
+    expect(loaded.state.buildings.find(b => b.type === 'communal_hall')?.rotation ?? 0).toBe(0);
+  });
+  it.each([PathLevel.DirtRoad, PathLevel.ImprovedRoad, PathLevel.PavedRoad])('allows buildings on rough ground prepared by path grade %i', (grade) => {
+    const sim = new Simulation({ seed: SEED });
+    const [centre] = sitesFor(sim, 'house', 1);
+    const footprint = sim.checkPlacement('house', centre!.x, centre!.y);
+    expect(footprint.ok).toBe(true);
+    const { world, roads, settlements } = sim.state;
+    const first = { x: footprint.x, y: footprint.y };
+    const second = { x: footprint.x + 1, y: footprint.y };
+    const forest = first.y * world.width + first.x;
+    const hill = second.y * world.width + second.x;
+    world.terrain[forest] = Terrain.Forest;
+    world.terrain[hill] = Terrain.Hills;
+    world.buildSuitability[forest] = 0;
+    world.buildSuitability[hill] = 0;
+    world.resource[forest] = ResourceType.Timber;
+    world.resource[hill] = ResourceType.Stone;
+    world.resourceAmount[forest] = world.resourceAmount[hill] = 200;
+    roads.level[forest] = PathLevel.Footpath;
+    Object.assign(settlements[0]!.stockpile, { wood: 100, stone: 100, food: 100 });
+
+    expect(sim.orderPath([first, second], grade).ok).toBe(true);
+    expect(sim.checkPlacement('house', centre!.x, centre!.y).ok).toBe(false);
+    for (let t = 0; t < 3 * DAY && roads.level[forest] !== grade; t++) sim.runTicks(1);
+    expect(roads.level[forest]).toBe(grade);
+    expect(sim.checkPlacement('house', centre!.x, centre!.y).ok).toBe(false);
+    for (let t = 0; t < 3 * DAY && roads.level[hill] !== grade; t++) sim.runTicks(1);
+    expect(roads.level[hill]).toBe(grade);
+    expect(sim.getTileInfo(first.x, first.y)?.preparedByPath).toBe(true);
+    expect(world.resource[forest]).toBe(ResourceType.Timber);
+    expect(world.resource[hill]).toBe(ResourceType.Stone);
+
+    const loaded = loadSave(createSave(sim, 'path test', '2026-12-05T00:00:00Z'));
+    const order = loaded.orderBuilding('house', centre!.x, centre!.y);
+    expect(order.ok, order.message).toBe(true);
+    loaded.runTicks(CONSTRUCTION.INTERVAL_TICKS);
+    expect(loaded.state.occupancy[forest]).toBe(order.id);
+    expect(loaded.state.occupancy[hill]).toBe(order.id);
+    expect(loaded.state.world.resource[forest]).toBe(ResourceType.None);
+    expect(loaded.state.world.resource[hill]).toBe(ResourceType.None);
+  });
+
+  it('builds an adjoining fence, gate, and fence through the normal queue', () => {
+    const sim = new Simulation({ seed: SEED });
+    const stockpile = sim.state.settlements[0]!.stockpile;
+    stockpile.wood = 100;
+    stockpile.food = 120;
+    const [gate] = sitesFor(sim, 'gate', 1, ({ x, y }) =>
+      !sim.checkPlacement('fence', x - 1, y).ok || !sim.checkPlacement('fence', x + 1, y).ok);
+    expect(gate).toBeDefined();
+    const ids = [
+      sim.orderBuilding('fence', gate!.x - 1, gate!.y),
+      sim.orderBuilding('gate', gate!.x, gate!.y),
+      sim.orderBuilding('fence', gate!.x + 1, gate!.y),
+    ].map((order) => {
+      expect(order.ok, order.message).toBe(true);
+      return order.id!;
+    });
+    sim.runTicks(DAY * 5);
+    for (const id of ids) {
+      expect(sim.getBuildingView(id)).toMatchObject({ finished: true, stats: [{ label: 'Health', value: '10 / 10' }] });
+    }
+  });
+
   it('the planner only advises: nothing is built unless ordered', () => {
     const sim = new Simulation({ seed: SEED });
     sim.runTicks(DAY * 3);

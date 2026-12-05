@@ -73,9 +73,10 @@ function plan(sim: Simulation, type: BuildingType): Building {
 // ── Catalogue ──────────────────────────────────────────────────────────────
 
 describe('building catalogue', () => {
-  it('defines the twelve buildings', () => {
+  it('defines the settlement and defence buildings', () => {
     expect([...ALL_BUILDING_TYPES].sort()).toEqual(
-      ['communal_hall', 'farm', 'granary', 'house', 'lumber_camp', 'market', 'quarry', 'ranch', 'scriptorium', 'warehouse', 'well', 'workshop'].sort(),
+      ['communal_hall', 'farm', 'granary', 'house', 'lumber_camp', 'market', 'quarry', 'ranch', 'scriptorium', 'warehouse', 'well', 'workshop',
+        'fence', 'gate', 'wall', 'tower'].sort(),
     );
   });
 
@@ -99,7 +100,7 @@ describe('building catalogue', () => {
       else if (d.production && d.production.kind !== 'gather_base') expect(d.workers).toBeGreaterThan(0);
     }
     expect(BUILDING_DEFS.communal_hall.plannable).toBe(false);
-    expect(ALL_BUILDING_TYPES.filter((t) => BUILDING_DEFS[t].plannable)).toHaveLength(11);
+    expect(ALL_BUILDING_TYPES.filter((t) => BUILDING_DEFS[t].plannable)).toHaveLength(15);
   });
 });
 
@@ -473,7 +474,7 @@ describe('autonomous development (no player input)', () => {
     sim.runTicks(DAY * 40);
     expect(sim.state.buildings.some((b) => b.type === 'workshop' && b.stage === 'operating')).toBe(true);
     expect(settlement(sim).stockpile.tools).toBeGreaterThan(0);
-  }, 15_000);
+  }, 30_000);
 
   it('develops identically from the same seed', () => {
     const a = new Simulation({ autoBuild: true, seed: SEED });

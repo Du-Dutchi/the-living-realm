@@ -17,6 +17,7 @@ import type { ExpansionState } from '../expansion';
 import type { PathService } from '../pathfinding';
 import type { PolicyId, PolicyState, PresetId } from '../policies';
 import type { Stockpile } from '../resources';
+import type { RedOnesState } from '../redOnes';
 import type { Settlement } from '../settlements';
 import type { TaskBoard } from '../tasks';
 import type { StartSite } from '../world/StartSite';
@@ -72,6 +73,7 @@ export interface SimulationState {
   readonly progress: ProgressState;
   /** Hazard risks, events under way, emergency measures and difficulty. */
   readonly hazards: HazardState;
+  readonly redOnes: RedOnesState;
   /** Wild animals and birds (game for hunters). */
   readonly wildlife: WildlifeState;
   /** Social company and hall crowding, carried between ticks by the needs system. */

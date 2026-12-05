@@ -12,7 +12,8 @@
  * - 'placeholder': stand-in art that is known to need replacing.
  * - 'missing': no art yet; listed so the gap is explicit.
  */
-import { BUILDING_DEFS, BuildingType } from '../../engine';
+import { BUILDING_DEFS, BuildingType, type BuildingRotation } from '../../engine';
+import { orientedSize, turnFootprintPoint } from '../../engine/buildings';
 import type { ArchitectureTier, CropStage } from '../visual/rules';
 import { ISO_H, ISO_W } from '../tiles/isoTiles';
 import { RES, makeAt, rng } from './iso/kit';
@@ -75,21 +76,10 @@ export const BUILDING_ASSETS: readonly BuildingAsset[] = [
   entry(BuildingType.Market, 'Marketplace', 70),
   entry(BuildingType.Scriptorium, 'Scriptorium', 130),
   entry(BuildingType.Ranch, 'Ranch', 60, 1, 'Grazed paddock with a post-and-rail fence (gate at the door), plank shed, hay rack and trough; penned sheep and goats are drawn over it.'),
-  {
-    id: 'structure.tower',
-    building: 'tower',
-    name: 'Tower',
-    footprint: { w: 1, h: 1 },
-    rise: 0,
-    variants: 0,
-    tiers: [],
-    stages: [],
-    shadow: null,
-    status: 'missing',
-    source: '—',
-    licence: '—',
-    notes: 'Listed by the roadmap; the simulation has no tower yet, so no art is drawn.',
-  },
+  entry(BuildingType.Fence, 'Fence', 34, 16),
+  entry(BuildingType.Gate, 'Gate', 42, 16),
+  entry(BuildingType.Wall, 'Stone wall', 52, 16),
+  entry(BuildingType.Tower, 'Defensive tower', 92),
   {
     id: 'structure.bridge',
     building: 'bridge',
@@ -168,19 +158,29 @@ export interface BuildingLook {
   readonly crop: CropStage;
   /** The level addition (an oven by a house, an inner pen in a ranch). */
   readonly extra?: boolean;
+  readonly rotation?: BuildingRotation;
 }
 
 /** Paints a building's sprite (lazily; the renderer caches the texture). */
 export function paintBuilding(type: BuildingType, look: BuildingLook): PaintedArt {
   const asset = buildingAsset(type);
   const { w, h } = asset.footprint;
-  const { canvas, anchorX, anchorY } = canvasFor(w, h, asset.rise);
+  const rotation = look.rotation ?? 0;
+  const size = orientedSize(w, h, rotation);
+  const { canvas, anchorX, anchorY } = canvasFor(size.width, size.height, asset.rise);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('2D canvas unavailable');
   const volumes: Volume[] = [];
   const lights: LightAnchors = { windows: [], chimneys: [] };
+  const groundAt = makeAt(anchorX, anchorY);
+  const point = (x: number, y: number) => turnFootprintPoint(x, y, w, h, rotation);
   paintBuildingType(
-    { ctx, at: makeAt(anchorX, anchorY), r: rng(type.length * 7919 + look.variant * 131 + look.tier * 17 + 3), mats: materialsFor(look.tier), stage: look.stage, tier: look.tier, snow: look.crop === 'snow', extra: look.extra === true, volumes, lights },
+    {
+      ctx, at: rotation ? (x, y, z) => { const p = point(x, y); return groundAt(p.x, p.y, z); } : groundAt,
+      r: rng(type.length * 7919 + look.variant * 131 + look.tier * 17 + 3), mats: materialsFor(look.tier), stage: look.stage,
+      tier: look.tier, snow: look.crop === 'snow', extra: look.extra === true, volumes, lights,
+      ...(rotation ? { orientation: { rotation, point, groundAt } } : {}),
+    },
     type,
     w,
     h,
@@ -188,7 +188,7 @@ export function paintBuilding(type: BuildingType, look: BuildingLook): PaintedAr
     look.crop,
   );
   // Shadows come from the base building, without the small addition.
-  if (!look.extra) volumeCache.set(`${type}|${look.variant}|${look.stage}`, volumes);
+  if (!look.extra) volumeCache.set(`${type}|${look.variant}|${look.stage}|${rotation}`, volumes);
   const toWorld = (q: { x: number; y: number }) => ({ x: (q.x - anchorX) / RES, y: (q.y - anchorY) / RES });
   return { canvas, anchorX, anchorY, scale: 1 / RES, rise: asset.rise, lights: { windows: lights.windows.map(toWorld), chimneys: lights.chimneys.map(toWorld) } };
 }
@@ -199,13 +199,14 @@ export function paintBuilding(type: BuildingType, look: BuildingLook): PaintedAr
  * as its own sprite under all buildings, so shadows never darken a
  * neighbouring roof and can be switched or restyled separately.
  */
-export function paintBuildingShadow(type: BuildingType, variant: number, stage: Stage): PaintedArt {
+export function paintBuildingShadow(type: BuildingType, variant: number, stage: Stage, rotation: BuildingRotation = 0): PaintedArt {
   const asset = buildingAsset(type);
   const { w, h } = asset.footprint;
-  const key = `${type}|${variant}|${stage}`;
-  if (!volumeCache.has(key)) paintBuilding(type, { tier: 0, variant, stage, crop: 'green' });
+  const key = `${type}|${variant}|${stage}|${rotation}`;
+  if (!volumeCache.has(key)) paintBuilding(type, { tier: 0, variant, stage, crop: 'green', rotation });
   const volumes = volumeCache.get(key) ?? [];
-  const { canvas, anchorX, anchorY } = canvasFor(w, h, asset.rise, SHADOW_REACH);
+  const size = orientedSize(w, h, rotation);
+  const { canvas, anchorX, anchorY } = canvasFor(size.width, size.height, asset.rise, SHADOW_REACH);
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('2D canvas unavailable');
   const at = makeAt(anchorX, anchorY);
@@ -214,7 +215,9 @@ export function paintBuildingShadow(type: BuildingType, variant: number, stage: 
   for (const v of volumes) {
     const dx = v.h * SUN_SHADOW_PER_PX.x;
     const dy = v.h * SUN_SHADOW_PER_PX.y;
-    const pts = [at(v.x0, v.y0), at(v.x1, v.y0), at(v.x1, v.y1), at(v.x0, v.y1), at(v.x0 + dx, v.y0 + dy), at(v.x1 + dx, v.y0 + dy), at(v.x1 + dx, v.y1 + dy), at(v.x0 + dx, v.y1 + dy)];
+    const corners = [[v.x0, v.y0], [v.x1, v.y0], [v.x1, v.y1], [v.x0, v.y1]] as const;
+    const points = corners.map(([x, y]) => turnFootprintPoint(x, y, w, h, rotation));
+    const pts = points.flatMap(({ x, y }) => [at(x, y), at(x + dx, y + dy)]);
     const hull = convexHull(pts);
     ctx.beginPath();
     hull.forEach((p, k) => (k === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));

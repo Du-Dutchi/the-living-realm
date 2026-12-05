@@ -25,19 +25,21 @@
  * near-ties differently from game to game.
  */
 import {
+  isOpenGate,
   BUILDING_DEFS,
   accessCandidates,
   buildingCentre,
   edgesTouch,
   farmGroup,
-  footprintOrigin,
+  buildingFootprint,
   type Building,
   type BuildingType,
+  type BuildingRotation,
 } from '../buildings';
 import { PLANNING } from '../config/balance';
 import type { Rng } from '../core/rng';
 import type { SimulationState, WorldAnalysis } from '../core/types';
-import { PathLevel } from '../infrastructure';
+import { isPreparedByPath, PathLevel } from '../infrastructure';
 import { RESOURCE_FOR_CATEGORY, ResourceType } from '../resources';
 import { TERRAIN_INFO, Terrain } from '../world/terrain';
 import type { TilePoint } from '../world/WorldMap';
@@ -91,7 +93,7 @@ export function rectGap(a: { x: number; y: number; width: number; height: number
 }
 
 /** Flood fill (4-neighbour) of walkable, unoccupied land from the hall door, within a box. */
-export function reachableFrom(state: SimulationState, start: TilePoint, radius: number): Uint8Array {
+export function reachableFrom(state: SimulationState, start: TilePoint, radius: number, canPass = (id: number) => isOpenGate(state.buildings, id)): Uint8Array {
   const { world, occupancy } = state;
   const mask = new Uint8Array(world.width * world.height);
   const x0 = Math.max(0, start.x - radius);
@@ -114,7 +116,8 @@ export function reachableFrom(state: SimulationState, start: TilePoint, radius: 
       const ny = y + dy;
       if (nx < x0 || nx > x1 || ny < y0 || ny > y1) continue;
       const j = ny * world.width + nx;
-      if (mask[j] === 1 || occupancy[j] !== 0 || !Number.isFinite(world.moveCost[j] as number)) continue;
+      const id = occupancy[j] ?? 0;
+      if (mask[j] === 1 || (id !== 0 && !canPass(id)) || !Number.isFinite(world.moveCost[j] as number)) continue;
       mask[j] = 1;
       queue.push(j);
     }
@@ -138,13 +141,14 @@ export function createSiteContext(state: SimulationState, analysis: WorldAnalysi
   };
 }
 
-/** Resource units of a category within `radius` (explored tiles only). */
-function resourceNear(ctx: SiteContext, centre: TilePoint, category: 'wood' | 'stone', radius: number): number {
+/** Nearby explored resources that will remain after clearing the building footprint. */
+export function resourceNear(ctx: SiteContext, centre: TilePoint, category: 'wood' | 'stone', radius: number, footprint: Pick<Building, 'x' | 'y' | 'width' | 'height'>): number {
   const { world, explored } = ctx.state;
   const type = RESOURCE_FOR_CATEGORY[category];
   let total = 0;
   for (let y = Math.max(0, centre.y - radius); y <= Math.min(world.height - 1, centre.y + radius); y++) {
     for (let x = Math.max(0, centre.x - radius); x <= Math.min(world.width - 1, centre.x + radius); x++) {
+      if (x >= footprint.x && x < footprint.x + footprint.width && y >= footprint.y && y < footprint.y + footprint.height) continue;
       const i = y * world.width + x;
       if (world.resource[i] !== type || explored[i] !== 1) continue;
       if ((x - centre.x) ** 2 + (y - centre.y) ** 2 > radius * radius) continue;
@@ -160,12 +164,12 @@ function resourceNear(ctx: SiteContext, centre: TilePoint, category: 'wood' | 's
  * `limitFarmGroups`: the planner never grows a farm group past
  * FARM_GROUP_MAX; the player may (and pays the crowding penalty).
  */
-export function evaluateSite(ctx: SiteContext, type: BuildingType, centre: TilePoint, jitter = 0, limitFarmGroups = true): SiteScore | null {
+export function evaluateSite(ctx: SiteContext, type: BuildingType, centre: TilePoint, jitter = 0, limitFarmGroups = true, rotation: BuildingRotation = 0): SiteScore | null {
   const { state } = ctx;
   const { world, occupancy, explored, roads } = state;
   const def = BUILDING_DEFS[type];
-  const origin = footprintOrigin(def, centre);
-  const rect = { x: origin.x, y: origin.y, width: def.width, height: def.height };
+  const rect = { ...buildingFootprint(def, centre, rotation), rotation };
+  const origin = { x: rect.x, y: rect.y };
   const req = def.terrain;
 
   // ── Hard constraints on the footprint ──
@@ -180,12 +184,14 @@ export function evaluateSite(ctx: SiteContext, type: BuildingType, centre: TileP
       if (x < 1 || y < 1 || x >= world.width - 1 || y >= world.height - 1) return null;
       const i = y * world.width + x;
       const terrain = world.terrain[i] as Terrain;
-      // Bushes can be cleared; timber and deposits cannot be built over.
-      if (explored[i] !== 1 || occupancy[i] !== 0) return null;
-      if (world.resource[i] !== ResourceType.None && world.resource[i] !== ResourceType.WildFood) return null;
-      if (!TERRAIN_INFO[terrain].walkable || !req.allowed.includes(terrain)) return null;
-      if ((world.buildSuitability[i] as number) < req.minSuitability) return null;
-      suitability += world.buildSuitability[i] as number;
+      if (explored[i] !== 1 || occupancy[i] !== 0 || state.redOnes.vines.has(i)) return null;
+      const prepared = isPreparedByPath(state, i);
+      const ground = world.buildSuitability[i] as number;
+      if (!prepared) {
+        if (world.resource[i] !== ResourceType.None && world.resource[i] !== ResourceType.WildFood) return null;
+        if (!TERRAIN_INFO[terrain].walkable || !req.allowed.includes(terrain) || ground < req.minSuitability) return null;
+      }
+      suitability += prepared ? Math.max(ground, req.minSuitability) : ground;
       fertility += world.fertility[i] as number;
       moisture += world.moisture[i] as number;
       if (terrain === Terrain.Hills) hills++;
@@ -244,7 +250,7 @@ export function evaluateSite(ctx: SiteContext, type: BuildingType, centre: TileP
   // Resources the building needs nearby.
   let resources = 0.5;
   if (req.nearResource) {
-    const amount = resourceNear(ctx, centre, req.nearResource.category, req.nearResource.radius);
+    const amount = resourceNear(ctx, centre, req.nearResource.category, req.nearResource.radius, rect);
     if (amount < req.nearResource.minAmount) return null;
     resources = clamp01(amount / PLANNING.CAMP_RESOURCE_SATURATION);
   } else if (def.production?.kind === 'farm') {

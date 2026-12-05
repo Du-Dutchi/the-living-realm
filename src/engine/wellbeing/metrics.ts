@@ -99,7 +99,7 @@ export function createMetricsState(): MetricsState {
       deaths: 0,
       arrivals: 0,
       departures: 0,
-      deathsByCause: { starvation: 0, dehydration: 0, cold: 0, illness: 0, exhaustion: 0, 'old age': 0, disaster: 0 },
+      deathsByCause: { starvation: 0, dehydration: 0, cold: 0, illness: 0, exhaustion: 0, 'old age': 0, disaster: 0, 'red ones': 0 },
     },
   };
 }
@@ -111,7 +111,7 @@ export function recordBirth(m: MetricsState): void {
 export function recordDeath(m: MetricsState, cause: DeathCause): void {
   m.today.deaths++;
   m.totals.deaths++;
-  m.totals.deathsByCause[cause]++;
+  m.totals.deathsByCause[cause] = (m.totals.deathsByCause[cause] ?? 0) + 1;
 }
 export function recordArrival(m: MetricsState, n = 1): void {
   m.today.arrivals += n;

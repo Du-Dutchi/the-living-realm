@@ -1781,99 +1781,153 @@ span.policy__local {
   position: absolute;
   left: calc(var(--gap) * 2 + var(--dock-w));
   bottom: calc(44px + 54px);
-  width: min(820px, calc(100vw - var(--dock-w) - 600px));
-  max-height: 34vh;
+  width: min(640px, calc(100vw - var(--dock-w) - 400px));
+  max-height: min(54vh, calc(100dvh - 165px));
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 8px;
+  padding: 12px;
   pointer-events: auto;
   z-index: 15;
 }
 
 .build-catalog__head {
   display: flex;
-  align-items: baseline;
-  gap: 10px;
+  align-items: center;
+  gap: 8px;
+  flex: none;
 }
 
-.build-catalog__head .btn {
-  margin-left: auto;
+.build-catalog__head h2 {
+  margin: 0;
+  font-size: 1rem;
 }
 
-/* One row of cards, scrolling sideways, so the map above stays clear. */
+.build-catalog__hint {
+  flex: 1;
+  text-align: right;
+  color: var(--ink-dim);
+  font-size: 11px;
+}
+
+.build-catalog__tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  border-bottom: 1px solid var(--wood-light);
+  flex: none;
+}
+
+.build-catalog__tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 4px;
+  border: 1px solid var(--wood-light);
+  border-bottom: 2px solid transparent;
+  background: #34271c;
+  color: var(--ink-dim);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.build-catalog__tabs button:hover {
+  background: #51402a;
+}
+
+.build-catalog__tabs button[aria-selected="true"] {
+  background: #624924;
+  border-bottom-color: var(--gold);
+  color: #ffe4aa;
+}
+
+.build-catalog__items {
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .build-catalog__grid {
   display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: 132px;
-  gap: 5px;
-  overflow-x: auto;
-  padding-bottom: 2px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.build-option .info-section__summary {
+  height: 100%;
+  padding: 0;
+}
+
+.build-option .info-section__button {
+  top: 4px;
+  right: 4px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
 }
 
 .build-card {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
-  padding: 5px 7px;
+  gap: 5px;
+  width: 100%;
+  height: 100%;
+  min-height: 60px;
+  padding: 8px 9px;
   font: inherit;
   text-align: left;
   color: var(--ink);
-  background: var(--wood-light);
-  border: 2px solid var(--wood-dark);
+  background: #493524;
+  border: 1px solid #735536;
   cursor: pointer;
 }
 
 .build-card:hover:not(:disabled) {
-  filter: brightness(1.08);
+  background: #5b432b;
 }
 
-.build-card.is-active {
-  outline: 2px solid #f2c14e;
-  outline-offset: -2px;
+.build-card[aria-pressed="true"] {
+  background: #644b29;
+  border-color: var(--gold);
+  box-shadow: inset 0 0 0 1px var(--gold);
 }
 
-/* Paths: a darker earth card, so the three grades read as their own group. */
-.build-card--path {
-  background: #6e5236;
-  color: #f4e6cc;
+.build-card:focus-visible,
+.build-catalog__tabs button:focus-visible {
+  outline: 2px solid #ffe4aa;
+  outline-offset: -3px;
 }
 
-.build-card--path:last-of-type {
-  margin-right: 6px;
-}
-
-.build-card.is-locked {
-  opacity: 0.5;
-  cursor: not-allowed;
+.build-card:disabled {
+  color: var(--ink-dim);
+  background: #36291e;
+  pointer-events: none;
 }
 
 .build-card__name {
+  padding-right: 20px;
   font-weight: 700;
+  line-height: 1.2;
 }
 
-.build-card__flag {
-  display: inline-block;
-  margin-left: 5px;
-  padding: 0 5px;
-  font-size: 10px;
-  color: #1a120a;
-  background: #f2c14e;
-  border-radius: 6px;
-}
-
-.build-card__meta {
+.build-card__cost,
+.build-card__state {
+  color: var(--ink-dim);
   font-size: 11px;
+  line-height: 1.15;
 }
 
-.build-card__short {
-  color: #c97a5a;
+.build-card__state--short {
+  color: #e7b388;
 }
 
 .build-cost {
   display: inline-flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 3px 8px;
 }
 
 .build-cost__item {
@@ -1883,21 +1937,33 @@ span.policy__local {
 }
 
 .build-queue {
-  overflow-y: auto;
-  min-height: 0;
-  max-height: 96px;
+  flex: none;
+  max-height: 110px;
+  overflow: auto;
+  border-top: 1px solid var(--wood-light);
+}
+
+.build-queue summary {
+  position: sticky;
+  top: 0;
+  padding: 5px 2px 1px;
+  background: var(--wood);
+  font-size: 12px;
+  cursor: pointer;
 }
 
 .build-queue__list {
-  margin: 2px 0 0;
-  padding-left: 20px;
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
 .build-queue__item {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  padding: 1px 0;
+  padding: 3px 0;
 }
 
 .build-queue__stage {
@@ -1913,6 +1979,23 @@ span.policy__local {
   min-width: 24px;
   height: 22px;
   padding: 0 4px;
+}
+
+@media (max-width: 900px) {
+  .build-catalog {
+    width: min(520px, calc(100vw - var(--dock-w) - var(--gap) * 3));
+  }
+}
+
+@media (max-width: 550px) {
+  .build-catalog__grid,
+  .build-catalog__tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .build-queue {
+    max-height: 85px;
+  }
 }
 
 .btn--build {
@@ -1933,6 +2016,16 @@ span.policy__local {
 
 .build-hint--bad {
   border-color: #a8433a;
+}
+
+.placement-rotate {
+  margin-left: 8px;
+  pointer-events: auto;
+}
+
+.build-catalog__head .btn[aria-pressed="true"] {
+  color: #f4d28c;
+  border-color: #bf9654;
 }
 
 .build-hint__note {
@@ -2031,3 +2124,14 @@ span.policy__local {
 .hud--observe .build-hint {
   display: none;
 }
+
+.info-section__summary { position: relative; padding-right: 2.2rem; }
+.info-section__button { position: absolute; top: 0; right: 0; line-height: 1; }
+.info-menu { position: fixed; inset: 0; z-index: 100; }
+.info-menu__popup { position: fixed; padding: 4px; }
+.info-menu__popup .btn { min-width: 90px; }
+.section-info { width: min(480px, 92vw); max-height: 76vh; overflow: auto; padding: 1rem; color: inherit; }
+.section-info[open] { display: block; }
+.section-info::backdrop { background: #130e0b99; }
+.section-info__head { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .8rem; }
+.section-info__head h2 { margin: 0; font-size: 1.15rem; }

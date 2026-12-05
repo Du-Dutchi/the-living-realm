@@ -1,7 +1,8 @@
 import { POLICY_PRESETS, TAX, WORKFORCE_BUCKET_LABELS, type GovernanceReport, type Workforce, type WorkforceBucket } from '../../engine';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useGameSession } from '../../app/GameSession';
 import { useGameStore, viewedSettlement } from '../../state/gameStore';
+import { InfoSection } from '../components/InfoSection';
 
 export const BUCKET_COLOURS: Readonly<Record<WorkforceBucket, string>> = {
   food_production: '#c0394a',
@@ -121,6 +122,7 @@ export function GovernmentPanel() {
     else session.setPolicy(id, value);
   };
   const overrideCount = Object.keys(report.overrides).length;
+  const locked = report.policies.filter((p) => !p.available && p.id !== focus);
 
   return (
     <div className="government">
@@ -167,12 +169,18 @@ export function GovernmentPanel() {
       )}
 
       <ul className="policy-list">
-        {report.policies.map((p) => (
+        {report.policies.filter((p) => p.available || p.id === focus).map((p) => (
           <li
             key={p.id}
             ref={p.id === focus ? focusRef : undefined}
             className={`policy ${p.available ? '' : 'is-unavailable'} ${p.id === focus ? 'is-focused' : ''}`}
           >
+            <InfoSection className="policy__info" title={p.name} details={<>
+              <p>{p.available ? p.description : p.unavailableReason}</p>
+              {p.available && <><p>{p.whenHigh}</p><p>{p.whenLow}</p>
+                {p.kind !== 'rate' && <p>Share of labour priorities {Math.round(p.share * 100)}%</p>}
+              </>}
+            </>}>
             <div className="policy__head">
               <label htmlFor={`policy-${p.id}`} className="policy__name">
                 {p.name}
@@ -196,15 +204,11 @@ export function GovernmentPanel() {
                 <span className="policy__share" title="Tax rate on each day's production">
                   {Math.round((valueOf(p) / 100) * TAX.MAX_RATE * 100)}% tax
                 </span>
-              ) : p.available ? (
-                <span className="policy__share" title="Normalised relative priority">
-                  {Math.round(p.share * 100)}%
-                </span>
-              ) : (
+              ) : !p.available ? (
                 <span className="policy__badge" title={p.unavailableReason ?? undefined}>
                   Unavailable
                 </span>
-              )}
+              ) : null}
             </div>
             <div className="policy__control">
               <input
@@ -216,40 +220,23 @@ export function GovernmentPanel() {
                 value={valueOf(p)}
                 disabled={!p.available}
                 onChange={(e) => setValue(p.id, Number(e.currentTarget.value))}
-                aria-describedby={`policy-${p.id}-desc`}
               />
               <span className="policy__value">{valueOf(p)}</span>
             </div>
-            {p.available && p.kind !== 'rate' && (
-              <div className="policy__sharebar" aria-hidden="true">
-                <span style={{ width: `${p.share * 100}%` }} />
-              </div>
-            )}
-            <p id={`policy-${p.id}-desc`} className="policy__desc">
-              {p.available ? p.description : p.unavailableReason}
-            </p>
-            {p.available && (
-              <p className="policy__consequences">
-                <span>▲ {p.whenHigh}</span>
-                <span>▼ {p.whenLow}</span>
-                {Math.abs(p.effective - p.target) > 0.01 && p.kind === 'rate' && (
-                  <span className="policy__easing">
-                    Rate {Math.round((p.effective / 2) * TAX.MAX_RATE * 100)}% → {Math.round((p.target / 2) * TAX.MAX_RATE * 100)}%
-                  </span>
-                )}
-                {Math.abs(p.effective - p.target) > 0.01 && p.kind !== 'rate' && (
-                  <span className="policy__easing">
-                    AI weight ×{p.effective.toFixed(2)} → ×{p.target.toFixed(2)}
-                  </span>
-                )}
-              </p>
-            )}
+            </InfoSection>
           </li>
         ))}
       </ul>
 
-      <div className="gov-section">
-        <div className="gov-section__title">Workforce ({total})</div>
+      {locked.length > 0 && (
+        <InfoSection title="Locked policies" details={<dl className="gov-stats">
+          {locked.map((p) => <Fragment key={p.id}><dt>{p.name}</dt><dd>{p.unavailableReason}</dd></Fragment>)}
+        </dl>}>
+          <h3 className="section__title">{locked.length} locked policies</h3>
+        </InfoSection>
+      )}
+
+      <InfoSection title="Workforce" details={<>
         <WorkforceBar label="Now" workforce={report.workforce.current} total={total} />
         <WorkforceBar label="Projected" workforce={report.workforce.projected} total={total} />
         <div className="workforce-legend">
@@ -259,12 +246,14 @@ export function GovernmentPanel() {
             </span>
           ))}
         </div>
-      </div>
+      </>}>
+        <h3 className="section__title">Workforce</h3>
+        <p className="small">{total} residents</p>
+      </InfoSection>
 
-      <div className="gov-section">
-        <div className="gov-section__title">Settlement</div>
-        <Stats report={report} />
-      </div>
+      <InfoSection title="Settlement effects" details={<Stats report={report} />}>
+        <h3 className="section__title">Settlement effects</h3>
+      </InfoSection>
 
       {report.warnings.length > 0 && (
         <ul className="gov-warnings" aria-label="Consequences">

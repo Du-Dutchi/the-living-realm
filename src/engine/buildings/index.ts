@@ -22,7 +22,7 @@
  *                  state (materials delivered, then labour) while it operates.
  */
 import { RANCH, UPGRADES } from '../config/balance';
-import { BUILDING_DEFS, type BuildingDef, type BuildingType } from '../config/buildings';
+import { BUILDING_DEFS, BuildingType, type BuildingDef } from '../config/buildings';
 import { AGES } from '../config/progress';
 import { ALL_GOODS, emptyStockpile, type GoodAmounts, type Stockpile } from '../resources';
 import type { TilePoint } from '../world/WorldMap';
@@ -57,6 +57,9 @@ export const STAGE_LABELS: Readonly<Record<BuildingStage, string>> = {
 };
 
 export type ConstructionKind = 'build' | 'repair' | 'upgrade' | 'demolish';
+export type BuildingRotation = 0 | 1 | 2 | 3;
+
+export const BUILDING_ROTATIONS = [0, 1, 2, 3] as const;
 
 export interface ConstructionState {
   /**
@@ -89,6 +92,8 @@ export interface Building {
   readonly y: number;
   readonly width: number;
   readonly height: number;
+  /** Clockwise quarter turns. Existing buildings without this field face south. */
+  readonly rotation?: BuildingRotation;
   /** Walkable tile citizens stand on to use (or build) the building: its door. */
   access: TilePoint | null;
   stage: BuildingStage;
@@ -118,6 +123,25 @@ export function buildingCentre(b: Pick<Building, 'x' | 'y' | 'width' | 'height'>
 }
 
 type Rect = Pick<Building, 'x' | 'y' | 'width' | 'height'>;
+
+export function orientedSize(width: number, height: number, rotation: BuildingRotation): { width: number; height: number } {
+  return rotation % 2 === 0 ? { width, height } : { width: height, height: width };
+}
+
+/** Turn a point about an unrotated footprint and express it from the new origin. */
+export function turnFootprintPoint(x: number, y: number, width: number, height: number, rotation: BuildingRotation): TilePoint {
+  switch (rotation) {
+    case 1: return { x: height - y, y: x };
+    case 2: return { x: width - x, y: height - y };
+    case 3: return { x: y, y: width - x };
+    default: return { x, y };
+  }
+}
+
+export function buildingFootprint(def: Pick<BuildingDef, 'width' | 'height'>, centre: TilePoint, rotation: BuildingRotation): Rect {
+  const size = orientedSize(def.width, def.height, rotation);
+  return { ...footprintOrigin(size, centre), ...size };
+}
 
 /** Do two footprints share an edge (not just a corner)? */
 export function edgesTouch(a: Rect, b: Rect): boolean {
@@ -155,6 +179,11 @@ export function footprintOrigin(def: Pick<BuildingDef, 'width' | 'height'>, cent
 
 export function isOperational(b: Building): boolean {
   return b.stage === BuildingStage.Operating && b.condition > 0;
+}
+
+/** The occupancy grid still reserves the footprint of a gate for construction and enemies. */
+export function isOpenGate(buildings: readonly Building[], id: number): boolean {
+  return buildings.some((b) => b.id === id && b.type === BuildingType.Gate && b.stage === BuildingStage.Operating);
 }
 
 /** Planned or being built (not yet operating). */
@@ -220,6 +249,7 @@ export interface NewBuildingParams {
   reason: string;
   priority: number;
   byPlayer?: boolean;
+  rotation?: BuildingRotation;
   /** Defaults to 1; set to the current age when the building is finished. */
   level?: number;
 }
@@ -227,16 +257,14 @@ export interface NewBuildingParams {
 /** Creates a building record. Does not touch the occupancy grid. */
 export function createBuilding(params: NewBuildingParams): Building {
   const def = BUILDING_DEFS[params.type];
-  const origin = footprintOrigin(def, params.centre);
+  const footprint = buildingFootprint(def, params.centre, params.rotation ?? 0);
   const operating = params.stage === BuildingStage.Operating;
   return {
     id: params.id,
     type: params.type,
     settlementId: params.settlementId,
-    x: origin.x,
-    y: origin.y,
-    width: def.width,
-    height: def.height,
+    ...footprint,
+    ...(params.rotation ? { rotation: params.rotation } : {}),
     access: null,
     stage: params.stage,
     construction: operating ? null : newConstruction('build', def.cost, def.buildWork),
@@ -292,7 +320,15 @@ export function placeBuilding(
 }
 
 /** Candidate door tiles around a footprint, best (centre of south wall) first. */
-export function accessCandidates(b: Pick<Building, 'x' | 'y' | 'width' | 'height'>): TilePoint[] {
+export function accessCandidates(b: Rect & Pick<Building, 'rotation'>): TilePoint[] {
+  if (b.rotation) {
+    const rotation = b.rotation;
+    const { width, height } = orientedSize(b.width, b.height, rotation);
+    return accessCandidates({ x: 0, y: 0, width, height }).map(({ x, y }) => {
+      const turned = turnFootprintPoint(x + 0.5, y + 0.5, width, height, rotation);
+      return { x: b.x + Math.floor(turned.x), y: b.y + Math.floor(turned.y) };
+    });
+  }
   const cx = b.x + Math.floor(b.width / 2);
   const cy = b.y + Math.floor(b.height / 2);
   const candidates: TilePoint[] = [{ x: cx, y: b.y + b.height }];
@@ -310,7 +346,7 @@ export function accessCandidates(b: Pick<Building, 'x' | 'y' | 'width' | 'height
  * footprint (south, east, west, north). Null if it is completely enclosed.
  */
 export function findAccessTile(
-  b: Pick<Building, 'x' | 'y' | 'width' | 'height'>,
+  b: Rect & Pick<Building, 'rotation'>,
   isWalkable: (x: number, y: number) => boolean,
   occupancy: Int32Array,
   mapWidth: number,

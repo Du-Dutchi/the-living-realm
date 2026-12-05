@@ -8,14 +8,35 @@
 export const TIME = {
   /** Fixed simulation steps per real second at 1x speed. */
   TICKS_PER_SECOND: 10,
-  /** Ticks in one in-game day (20 real seconds at 1x). */
-  TICKS_PER_DAY: 200,
+  /** Ticks in one in-game day (40 real seconds at 1x). */
+  TICKS_PER_DAY: 400,
   /** Days in one season; four seasons make a year. */
   DAYS_PER_SEASON: 10,
   /** Real frame deltas above this are clamped (tab switches, debugger pauses). */
   MAX_FRAME_DELTA_MS: 250,
   /** Hard cap on ticks processed in a single advance() call (spiral-of-death guard). */
   MAX_TICKS_PER_ADVANCE: 30,
+} as const;
+
+export const STRESS = {
+  HALL: 12,
+  CROWDED_HALL: 23,
+  HOMELESS: 26,
+  MAX_COLD: 32,
+  COLD_PER_DEGREE: 1.5,
+  DANGER: 70,
+  RISE: 0.3,
+  DANGER_RISE: 1.1,
+  RECOVERY: 0.28,
+  REST_RECOVERY: 1.2,
+  REST_PRESSURE_FACTOR: 0.45,
+  REST_THRESHOLD: 50,
+  RESTED_THRESHOLD: 32,
+  MAX_REST_TICKS: 80,
+  HAPPINESS_THRESHOLD: 20,
+  HAPPINESS_PENALTY: 0.42,
+  ILLNESS_THRESHOLD: 70,
+  SCOUT_RETURN_THRESHOLD: 85,
 } as const;
 
 export const SEASONS = ['Spring', 'Summer', 'Autumn', 'Winter'] as const;
@@ -157,7 +178,7 @@ export const SETTLERS = {
 
 /** Needs: hunger 0 = full … 100 = starving; energy 100 = rested … 0 = exhausted. Rates per tick. */
 export const NEEDS = {
-  HUNGER_PER_TICK: 0.15, // ≈30 per day; starving after ~3 days without food
+  HUNGER_PER_TICK: 30 / TIME.TICKS_PER_DAY, // Starving after ~3 days without food.
   ENERGY_DRAIN_WORK: 0.2,
   ENERGY_DRAIN_WALK: 0.12,
   ENERGY_DRAIN_IDLE: 0.04,
@@ -226,7 +247,7 @@ export const AI = {
    * When several needs are critical at once, the deadliest and quickest to
    * fix goes first: drink, eat, warm up, rest (added to the override).
    */
-  SURVIVAL_RANK: { drink: 1.5, eat: 1, forage_eat: 1, warm: 0.5, rest: 0 },
+  SURVIVAL_RANK: { drink: 1.5, eat: 1, forage_eat: 1, rest: 0 },
   WORK_BASE: 0.9,
   /** Demand never falls below this (surplus goods still attract a little work). */
   DEMAND_FLOOR: 0.02,
@@ -520,7 +541,7 @@ export const CLIMATE = {
   SEASON_TEMPERATURE: [11, 21, 9, -3],
   /** ± this much over the day (coldest at night). */
   DAILY_SWING: 4,
-  /** Comfortable temperature: below it, warmth drains outdoors. */
+  /** Comfortable temperature: below it, cold adds to stress outdoors. */
   COMFORT_TEMPERATURE: 14,
   /** Walking speed: spring mud, winter snow. */
   SEASON_MOVE: [0.92, 1, 1, 0.8],
@@ -534,48 +555,16 @@ export const CLIMATE = {
   WILD_FOOD_YIELD: [1, 1, 1.2, 0.5],
 } as const;
 
-/** Thirst, warmth, shelter, social needs and sickness (hunger, energy and health are in NEEDS). Rates per tick. */
+/** Thirst, rest conditions and sickness. Rates per tick. */
 export const WELLBEING = {
   // Thirst: 0 = quenched … 100 = parched.
-  THIRST_PER_TICK: 0.22,
+  THIRST_PER_TICK: 44 / TIME.TICKS_PER_DAY,
   DRINK_MIN_THIRST: 35,
   CRITICAL_THIRST: 85,
   DRINK_TICKS: 8,
   DEHYDRATION_DAMAGE: 0.15,
-  // Warmth: 100 = warm … 0 = freezing.
-  /** Warmth lost per tick per °C below comfort, outdoors. */
-  WARMTH_LOSS_PER_DEGREE: 0.008,
-  /** Exertion keeps workers warmer. */
-  WORKING_WARMTH_FACTOR: 0.7,
-  /** Indoors without a fire: loss is cut to this fraction. */
-  UNHEATED_SHELTER_FACTOR: 0.35,
-  /** Warming by a fire at home, per tick (scaled by how well homes are heated). */
-  WARMING_PER_TICK: 0.9,
-  /** Recovery outdoors when it is mild. */
-  MILD_WARMING_PER_TICK: 0.05,
-  WARM_MIN_WARMTH: 35,
-  WARM_ENOUGH: 90,
-  CRITICAL_WARMTH: 12,
-  /** Below this share of firewood need met, a freezing citizen gets no survival priority to go home and warm up. */
-  MIN_HEATING_TO_SHELTER: 0.05,
-  HYPOTHERMIA_DAMAGE: 0.06,
-  // Shelter: how well housed (drifts towards a target set by the home).
-  SHELTER_HOUSE: 100,
-  SHELTER_HALL: 75,
-  SHELTER_HALL_CROWDED: 45,
-  SHELTER_NONE: 10,
-  SHELTER_DRIFT: 0.1,
   /** Resting without a home restores energy at this fraction. */
   ROUGH_SLEEP_REST: 0.6,
-  // Social satisfaction: 100 = content … 0 = lonely.
-  SOCIAL_DECAY: 0.05,
-  /** Gain per tick while near others and not busy working. */
-  SOCIAL_GAIN_NEAR_OTHERS: 0.04,
-  /** Gain per tick while socialising at the hall (×2 with company). */
-  SOCIAL_GAIN_GATHERING: 0.3,
-  SOCIAL_RADIUS: 3,
-  SOCIALISE_MIN_NEED: 45,
-  SOCIALISE_TICKS: 50,
   // Sickness.
   /** Daily chance of falling ill, before risk factors. */
   SICK_BASE_CHANCE: 0.004,
@@ -585,7 +574,7 @@ export const WELLBEING = {
   /** Sick citizens work at this speed and prefer rest. */
   SICK_WORK_SPEED: 0.6,
   /** Risk multipliers (added to 1). */
-  SICK_RISK: { waterShortage: 3, crowding: 2, cold: 2, hungry: 1, elder: 1.5, child: 1 },
+  SICK_RISK: { waterShortage: 3, crowding: 2, stress: 2, hungry: 1, elder: 1.5, child: 1 },
 } as const;
 
 /** Firewood: heating and cooking fuel burnt daily by every occupied home. */
@@ -708,7 +697,6 @@ export const EXPLORATION = {
   /** Turn for home when out of rations and hungrier than this, or when any of these is reached. */
   RETURN_HUNGER: 55,
   RETURN_THIRST: 80,
-  RETURN_WARMTH: 40,
   RETURN_HEALTH: 70,
   /** Scouts drink from any river or lake beside them once this thirsty. */
   FIELD_DRINK_THIRST: 40,

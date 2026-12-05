@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Terrain, buildingCentre, tickToCalendar } from '../../engine';
 import type { Projection } from '../projection';
+import { extendStroke } from '../projection/pathStroke';
 import type { WorldView } from '../view/WorldView';
 import { audio } from '../../audio/AudioEngine';
 import { ambienceLevels } from '../../audio/ambience';
@@ -28,6 +29,7 @@ import {
 import { BuildingRenderer } from './BuildingRenderer';
 import { AnimalRenderer } from './AnimalRenderer';
 import { CitizenRenderer } from './CitizenRenderer';
+import { RedOnesRenderer } from './RedOnesRenderer';
 import { EnvironmentRenderer } from './EnvironmentRenderer';
 import { PropRenderer } from './PropRenderer';
 import { renderStats } from '../renderStats';
@@ -86,6 +88,8 @@ export class WorldScene extends Phaser.Scene {
   private terrainLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   private overlayLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   private pathLayer: Phaser.Tilemaps.TilemapLayer | null = null;
+  private pathCorners: Phaser.GameObjects.Graphics | null = null;
+  private pathCornersKey = '';
   private fogLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   /** Dimetric soft fog edges: over land not hidden, towards hidden land (0), and over land in sight, towards remembered land (1). */
   private fogEdgeLayers: Phaser.Tilemaps.TilemapLayer[] = [];
@@ -134,6 +138,11 @@ export class WorldScene extends Phaser.Scene {
     super('world');
   }
 
+  private corruption: RedOnesRenderer | null = null;
+  private raidBox: Phaser.GameObjects.Graphics | null = null;
+  private raidStart: { x: number; y: number } | null = null;
+  private rightStart: { x: number; y: number } | null = null;
+
   private get iso(): boolean {
     return this.projection.id === 'dimetric';
   }
@@ -147,6 +156,7 @@ export class WorldScene extends Phaser.Scene {
       this.add.graphics().setDepth(-1).fillStyle(0x3e4a2c, 1).fillPoints(corners as unknown as Phaser.Math.Vector2[], true);
     }
     this.createMapLayers();
+    if (this.iso) this.pathCorners = this.add.graphics().setDepth(0.51);
     if (this.iso) {
       this.props = new PropRenderer(
         this,
@@ -175,6 +185,8 @@ export class WorldScene extends Phaser.Scene {
     const buildings = this.buildings;
     this.citizens = new CitizenRenderer(this, this.simulation, this.projection, this.iso ? (tx, ty) => buildings.frontDepthAt(tx, ty) : null);
     this.citizens.update(null);
+    this.corruption = new RedOnesRenderer(this, this.simulation, this.projection, this.citizens, (x, y) => buildings.frontDepthAt(x, y));
+    this.raidBox = this.add.graphics().setDepth(32);
     this.animals = new AnimalRenderer(this, this.simulation, this.projection, this.iso ? (tx, ty) => buildings.frontDepthAt(tx, ty) : null);
     this.setUpCamera();
     this.setUpInput();
@@ -203,6 +215,7 @@ export class WorldScene extends Phaser.Scene {
     if (this.sinceMapSync >= MAP_SYNC_INTERVAL_MS) {
       this.sinceMapSync = 0;
       this.syncMapLayers();
+      this.drawPathCorners();
     }
     this.updateSuitabilityOverlay(deltaMs);
     this.sinceLabels += deltaMs;
@@ -225,6 +238,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.animals?.update();
     this.citizens?.update(useGameStore.getState().selectedCitizenId);
+    this.corruption?.update(this.cameras.main.worldView, useGameStore.getState().selectedRaids, useSettingsStore.getState().effects !== 'reduced');
     renderStats.fps = this.game.loop.actualFps;
     renderStats.citizensDrawn = this.citizens?.drawn ?? 0;
     renderStats.buildingsDrawn = this.buildings?.drawn ?? 0;
@@ -587,6 +601,7 @@ export class WorldScene extends Phaser.Scene {
     const road = shownRoad(roads.level[i] as number, roads.bridge[i] as number);
     if (road !== shownPaths[i]) {
       shownPaths[i] = road;
+      this.pathCornersKey = '';
       const index = roadTileIndex(roads.level[i] as number, roads.bridge[i] === 1, tileHash(x, y) >>> 4);
       if (index < 0) this.pathLayer?.removeTileAt(x, y);
       else this.pathLayer?.putTileAt(index, x, y);
@@ -877,6 +892,41 @@ export class WorldScene extends Phaser.Scene {
     g.fillTriangle(x + size / 2 + 1, y - 10, x + size / 2 + 8, y - 7, x + size / 2 + 1, y - 4);
   }
 
+  /** Join diagonal road tiles where their inset textures meet at a corner. */
+  private drawPathCorners(): void {
+    const g = this.pathCorners;
+    const roads = this.shownPaths;
+    if (!g || !roads) return;
+    const { width, height } = this.simulation.state.world;
+    const cam = this.cameras.main;
+    const range = this.projection.tilesInView(cam.worldView, width, height);
+    const canSee = cam.zoom >= 0.15;
+    const key = canSee ? `${range.x0},${range.y0},${range.x1},${range.y1}` : 'zoomed-out';
+    if (this.pathCornersKey === key) return;
+    this.pathCornersKey = key;
+    g.clear();
+    if (!canSee) return;
+
+    const colours = [0, 0, 0x9b7e54, 0x9a6a3c, 0x8e8a84] as const;
+    const isPath = (n: number | undefined): n is 2 | 3 | 4 => n === 2 || n === 3 || n === 4;
+    for (let y = range.y0; y <= Math.min(range.y1, height - 2); y++) {
+      for (let x = range.x0; x <= range.x1; x++) {
+        const i = y * width + x;
+        const level = roads[i];
+        if (!isPath(level)) continue;
+        for (const step of [-1, 1]) {
+          if (x + step < 0 || x + step >= width) continue;
+          const next = roads[i + width + step];
+          if (!isPath(next) || isPath(roads[i + step]) || isPath(roads[i + width])) continue;
+          const from = this.projection.tileToWorld(x + 0.5 + step * 0.33, y + 0.83);
+          const to = this.projection.tileToWorld(x + 0.5 + step * 0.67, y + 1.17);
+          g.lineStyle(step === 1 ? 17 : 8, colours[level < next ? level : next]);
+          g.lineBetween(from.x, from.y, to.x, to.y);
+        }
+      }
+    }
+  }
+
   // ── Building placement ─────────────────────────────────────────────────
 
   /**
@@ -889,14 +939,33 @@ export class WorldScene extends Phaser.Scene {
     if (!g) return;
     const ui = useGameStore.getState();
     const check = ui.placing ? ui.placementCheck : null;
+    const guide = ui.buildOpen && ui.diagonalGrid ? ui.hoveredTile : null;
     const selected = ui.selectedBuildingId === null ? undefined : this.simulation.state.buildings.find((b) => b.id === ui.selectedBuildingId);
     const paths = ui.pathing ? ui.pathCheck : null;
     const pathKey = paths ? paths.tiles.map((t, k) => `${t.x},${t.y}${paths.reasons[k] === null ? '' : '!'}`).join(';') : '-';
-    const key = `${check ? `${check.type}:${check.x}:${check.y}:${check.ok}:${check.access?.x}:${check.access?.y}` : '-'}|${selected ? `${selected.id}:${selected.stage}` : '-'}|${pathKey}`;
+    const key = `${check ? `${check.type}:${check.rotation}:${check.x}:${check.y}:${check.ok}:${check.access?.x}:${check.access?.y}` : '-'}|${selected ? `${selected.id}:${selected.stage}` : '-'}|${pathKey}|${guide ? `${guide.x}:${guide.y}` : '-'}`;
     if (key === this.ghostKey) return;
     this.ghostKey = key;
     g.clear();
+    this.buildings?.previewPlacement(check);
     const line = this.iso ? 3 : 1.5;
+    if (guide) {
+      const { world } = this.simulation.state;
+      const minX = Math.max(0, guide.x - 4);
+      const minY = Math.max(0, guide.y - 4);
+      const maxX = Math.min(world.width, guide.x + 5);
+      const maxY = Math.min(world.height, guide.y + 5);
+      for (let y = minY; y < maxY; y++) {
+        for (let x = minX; x < maxX; x++) {
+          const pts = this.projection.footprintCorners(x, y, 1, 1);
+          g.lineStyle(line * 0.65, 0xffe1a0, 0.45);
+          g.strokePoints(pts as unknown as Phaser.Math.Vector2[], true);
+          g.lineStyle(line * 0.55, 0x97dcd7, 0.38);
+          g.lineBetween(pts[0].x, pts[0].y, pts[2].x, pts[2].y);
+          g.lineBetween(pts[1].x, pts[1].y, pts[3].x, pts[3].y);
+        }
+      }
+    }
     if (selected) {
       const pts = this.projection.footprintCorners(selected.x, selected.y, selected.width, selected.height);
       g.lineStyle(line + 1, 0xf2c14e, 0.95);
@@ -993,6 +1062,10 @@ export class WorldScene extends Phaser.Scene {
     // Laying paths: a left-button drag paints a stroke of tiles instead of moving the map.
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       const store = useGameStore.getState();
+      if (pointer.button === 2) this.rightStart = { x: pointer.x, y: pointer.y };
+      if (pointer.button === 0 && !store.pathing && !store.placing && !store.designating && this.simulation.state.redOnes.parties.length) {
+        this.raidStart = this.cameraController?.screenToWorld(pointer.x, pointer.y) ?? null;
+      }
       if (!store.pathing || pointer.button !== 0) return;
       const t = this.tileUnder(pointer);
       this.painting = t !== null;
@@ -1004,27 +1077,53 @@ export class WorldScene extends Phaser.Scene {
       if (this.painting && pointer.leftButtonDown()) {
         const t = this.tileUnder(pointer);
         const store = useGameStore.getState();
-        if (t) store.setPathStroke(extendStroke(store.pathStroke, t));
+        if (t) store.setPathStroke(extendStroke(store.pathStroke, t, store.diagonalGrid));
+      } else if (this.raidStart && pointer.leftButtonDown()) {
+        if (pointer.getDistance() > CLICK_SLOP_PX) {
+          const end = controller.screenToWorld(pointer.x, pointer.y);
+          const box = this.raidBounds(this.raidStart, end);
+          this.raidBox?.clear().fillStyle(0xffd878, 0.16).fillRectShape(box)
+            .lineStyle(1 / this.cameras.main.zoom, 0xffdf9a).strokeRectShape(box);
+        }
       } else if (pointer.isDown) controller.dragBy(pointer.x - pointer.prevPosition.x, pointer.y - pointer.prevPosition.y);
       this.updateHover(pointer);
     });
     // Click (not drag) selects the citizen under the cursor for observation, or clears selection.
     this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
       const controller = this.cameraController;
+      const start = this.raidStart;
+      this.raidStart = null;
+      this.raidBox?.clear();
+      const distance = pointer.button === 2 && this.rightStart
+        ? Math.hypot(pointer.x - this.rightStart.x, pointer.y - this.rightStart.y)
+        : pointer.getDistance();
+      if (pointer.button === 2) this.rightStart = null;
       if (this.painting) {
         this.painting = false;
         const store = useGameStore.getState();
         if (store.pathing && store.pathStroke.length > 0) store.requestPath(store.pathStroke);
         return;
       }
-      if (useGameStore.getState().pathing && pointer.button === 2 && pointer.getDistance() <= CLICK_SLOP_PX) {
+      if (useGameStore.getState().pathing && pointer.button === 2 && distance <= CLICK_SLOP_PX) {
         useGameStore.getState().setPathing(null);
         return;
       }
-      if (!controller || !this.citizens || pointer.getDistance() > CLICK_SLOP_PX) return;
+      if (!controller || !this.citizens || pointer.button === 1) return;
       if (useGameStore.getState().pathing) return;
       const p = controller.screenToWorld(pointer.x, pointer.y);
       const store = useGameStore.getState();
+      if (distance > CLICK_SLOP_PX) {
+        if (!start || pointer.button !== 0) return;
+        const box = this.raidBounds(start, p);
+        const ids = new Set<number>();
+        for (const c of this.simulation.state.citizens) {
+          const party = this.simulation.state.redOnes.fighters.get(c.id)?.partyId;
+          const pos = this.citizens.positionOf(c, this.simulation.clock.alpha);
+          if (party != null && box.contains(pos.x, pos.y)) ids.add(party);
+        }
+        store.selectRaids([...ids]);
+        return;
+      }
       if (store.placing) {
         // Right click puts the building back; left click orders it (Shift keeps placing).
         if (pointer.button === 2) {
@@ -1046,6 +1145,11 @@ export class WorldScene extends Phaser.Scene {
         return;
       }
       if (pointer.button === 2) {
+        if (store.selectedRaids.some((id) => this.simulation.state.redOnes.parties.some((party) => party.id === id))) {
+          const tile = this.corruption?.pick(p.x, p.y) ?? this.tileUnder(pointer);
+          if (tile) store.requestRaidOrder(tile);
+          return;
+        }
         // Right click on a building opens its menu at the cursor.
         const t = this.projection.tileAt(p.x, p.y);
         const id = this.buildingAt(t.x, t.y);
@@ -1057,7 +1161,9 @@ export class WorldScene extends Phaser.Scene {
       const radius = PICK_RADIUS_PX / Math.max(0.5, this.cameras.main.zoom);
       const citizen = this.citizens.pick(p.x, p.y, radius);
       if (citizen !== null) {
-        store.selectCitizen(citizen);
+        const party = this.simulation.state.redOnes.fighters.get(citizen)?.partyId;
+        if (party == null) store.selectCitizen(citizen);
+        else store.selectRaids([party]);
         return;
       }
       // No one there: a building under the cursor is selected (its inspector offers cancel, demolish, queue order).
@@ -1066,7 +1172,12 @@ export class WorldScene extends Phaser.Scene {
       store.selectCitizen(null);
       store.selectBuilding(building);
     });
-    this.input.on('gameout', () => this.setHovered(-1));
+    this.input.on('gameout', () => {
+      this.raidStart = null;
+      this.rightStart = null;
+      this.raidBox?.clear();
+      this.setHovered(-1);
+    });
     this.input.on('wheel', (pointer: Phaser.Input.Pointer, _objects: unknown, _dx: number, dy: number) => {
       this.cameraController?.zoomAt(pointer.x, pointer.y, dy);
     });
@@ -1077,6 +1188,10 @@ export class WorldScene extends Phaser.Scene {
       const keys = kb.addKeys({ up: 'UP', down: 'DOWN', left: 'LEFT', right: 'RIGHT', w: 'W', a: 'A', s: 'S', d: 'D' }, false);
       this.keys = keys as PanKeys;
     }
+  }
+
+  private raidBounds(a: { x: number; y: number }, b: { x: number; y: number }): Phaser.Geom.Rectangle {
+    return new Phaser.Geom.Rectangle(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y));
   }
 
   /** What lies under a screen point: the tile (if on the map) and the nearest citizen within reach. */
@@ -1124,31 +1239,6 @@ export class WorldScene extends Phaser.Scene {
 
 function fogTileIndex(fog: number): number {
   return fog === FOG_HIDDEN ? FOG_TILE_INDEX : fog === FOG_MEMORY ? FOG_MEMORY_INDEX : -1;
-}
-
-/** Longest stroke a single drag may paint. */
-const MAX_STROKE = 240;
-
-/**
- * Adds the tiles from the stroke's last tile to `to`, one step at a time
- * along the longer axis first so the stroke stays joined edge to edge.
- */
-export function extendStroke(stroke: readonly { x: number; y: number }[], to: { x: number; y: number }): { x: number; y: number }[] {
-  const out = [...stroke];
-  let cur: { x: number; y: number } | undefined = out[out.length - 1];
-  if (!cur) return [to];
-  if (cur.x === to.x && cur.y === to.y) return out;
-  const seen = new Set(out.map((t) => `${t.x},${t.y}`));
-  while ((cur.x !== to.x || cur.y !== to.y) && out.length < MAX_STROKE) {
-    const dx: number = to.x - cur.x;
-    const dy: number = to.y - cur.y;
-    cur = Math.abs(dx) >= Math.abs(dy) ? { x: cur.x + Math.sign(dx), y: cur.y } : { x: cur.x, y: cur.y + Math.sign(dy) };
-    const k = `${cur.x},${cur.y}`;
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(cur);
-  }
-  return out;
 }
 
 /** What the path layer shows at a tile: road level, or 8 for a bridge. */

@@ -6,6 +6,7 @@ const pct = (v: number): string => `${Math.round(v * 100)}%`;
 /** Read-only details of the tile under the cursor. */
 export function TileInspector() {
   const session = useGameSession();
+  useGameStore((s) => s.snapshot?.tick);
   const hovered = useGameStore((s) => s.hoveredTile);
   const overlay = useGameStore((s) => s.suitabilityOverlay);
   const tile = hovered ? session.simulation.getTileInfo(hovered.x, hovered.y) : null;
@@ -26,6 +27,7 @@ export function TileInspector() {
   }
   const inSight = tile.visibility === 'visible';
   const fit = overlay ? session.simulation.explainSuitability(tile.x, tile.y) : null;
+  const danger = session.simulation.getCorruptionAt(tile.x, tile.y);
 
   return (
     <aside className="tile-inspector panel" aria-label="Tile details">
@@ -41,6 +43,7 @@ export function TileInspector() {
         </p>
       )}
       <dl>
+        {danger && <><dt>Corruption</dt><dd>{danger}</dd></>}
         <dt>Elevation</dt>
         <dd>{pct(tile.elevation)}</dd>
         <dt>Moisture</dt>
@@ -50,7 +53,7 @@ export function TileInspector() {
         <dt>Move cost</dt>
         <dd>{Number.isFinite(tile.moveCost) ? tile.moveCost.toFixed(1) : 'impassable'}</dd>
         <dt>Building</dt>
-        <dd>{tile.buildSuitability > 0 ? `${tile.buildSuitability}/100` : 'unsuitable'}</dd>
+        <dd>{tile.preparedByPath ? 'Prepared by path' : tile.buildSuitability > 0 ? `${tile.buildSuitability}/100` : 'unsuitable'}</dd>
         {tile.resourceAmount > 0 && (
           <>
             <dt>Resource</dt>

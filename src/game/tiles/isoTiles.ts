@@ -165,14 +165,18 @@ function paintTerrain(ctx: Ctx, ox: number, oy: number, terrain: Terrain, hash: 
       speckles(ctx, r, ox, oy, c.detail, 10, 7);
       ctx.strokeStyle = c.accent;
       ctx.lineWidth = 1.5;
-      const flow = terrain === Terrain.River ? frame * 8 : frame * 3;
+      const flow = frame * 0.25;
       for (let k = 0; k < 5; k++) {
         const [x, y] = inside(r, ox, oy, 0.1);
         const len = 10 + r() * 14;
-        ctx.globalAlpha = 0.7;
+        const phase = (flow + k * 0.37) % 1;
+        const advance = phase * (terrain === Terrain.River ? 24 : 12);
+        const lift = terrain === Terrain.River ? advance * 0.5 : advance * 0.12;
+        ctx.globalAlpha = 0.18 + Math.sin(phase * Math.PI) * 0.52;
+        ctx.lineWidth = 0.9 + Math.sin(phase * Math.PI) * 0.6;
         ctx.beginPath();
-        ctx.moveTo(x + ((flow + k * 5) % 16) - 8, y);
-        ctx.lineTo(x + ((flow + k * 5) % 16) - 8 + len, y + len * 0.5 * (terrain === Terrain.River ? 1 : 0.2));
+        ctx.moveTo(x + advance - 8, y + lift);
+        ctx.quadraticCurveTo(x + advance + len * 0.32, y + lift - 2, x + advance + len, y + lift + len * (terrain === Terrain.River ? 0.36 : 0.05));
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
@@ -186,6 +190,20 @@ function paintTerrain(ctx: Ctx, ox: number, oy: number, terrain: Terrain, hash: 
     case Terrain.FertileSoil: {
       speckles(ctx, r, ox, oy, c.detail, 34, 3);
       speckles(ctx, r, ox, oy, c.accent, 22, 2);
+      if (!winter) {
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = shade(c.detail, 0.86);
+        const blades = rng(hash ^ 0x6be1);
+        for (let k = 0; k < 12; k++) {
+          const [x, y] = inside(blades, ox, oy, 0.04);
+          const rise = 2 + blades() * 2.4;
+          ctx.beginPath();
+          ctx.moveTo(x - 2, y - rise * 0.7);
+          ctx.lineTo(x, y);
+          ctx.lineTo(x + 2, y - rise);
+          ctx.stroke();
+        }
+      }
       if (terrain === Terrain.FertileSoil) {
         ctx.strokeStyle = shade(c.detail, 0.9);
         ctx.lineWidth = 2;
