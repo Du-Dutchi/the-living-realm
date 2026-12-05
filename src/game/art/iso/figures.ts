@@ -4,7 +4,7 @@
  * Each frame is a posed rig (`rig.ts`) seen from one of five painted facings
  * (the other three are mirrors). A figure is split into layers that are
  * composited in this order: gear (trousers, shoes, belt, tools, eyes, bedding
- * and shadow, painted in colour), then skin, cloth, cargo, hair and hat.
+ * and shadow, painted in colour), then skin, cloth, linen trim, cargo, hair and hat.
  * Skin, cloth, hair and hat are painted in grey and tinted per citizen, so a
  * few sheets dress any number of people.
  *
@@ -14,6 +14,7 @@
  * an upper layer (no hat, or hair skipped at a distance) leaves no hole.
  */
 import { POSE_ANIMATION, POSES, type Pose } from '../../visual/rules';
+import { CITIZEN_OUTFITS, outfitSheet, type CitizenOutfit } from './clothing';
 import { shade } from './kit';
 import { CARGO_GOODS, HEAD_R, PAINTED_FACINGS, projectPoint, rigFor, type CargoGood, type FigureLayer, type Rig, type V3 } from './rig';
 
@@ -21,7 +22,7 @@ import { CARGO_GOODS, HEAD_R, PAINTED_FACINGS, projectPoint, rigFor, type CargoG
 export const FIG_RES = 1.5;
 /** Frame size in world px; the feet stand at (FIG_OX, FIG_OY). */
 export const FIG_W = 70;
-export const FIG_H = 62;
+export const FIG_H = 70;
 export const FIG_OX = FIG_W / 2;
 export const FIG_OY = 52;
 const COLUMNS = 16;
@@ -37,11 +38,18 @@ export function figureFrameName(facing: number, pose: Pose, frame: number): stri
   return `${facing}:${pose}-${frame}`;
 }
 
-const LAYER_ORDER: Readonly<Record<FigureLayer | 'cargo', number>> = { gear: 0, skin: 1, cloth: 2, cargo: 3, hair: 4, hat: 5 };
+const LAYER_ORDER: Readonly<Record<FigureLayer | 'cargo', number>> = { gear: 0, skin: 1, cloth: 2, trim: 3, cargo: 4, hair: 5, hat: 6 };
 
 /** Grey tones for tinted layers (the tint is the lit colour). */
 const T = { lit: '#ffffff', base: '#dcdcdc', shade: '#a8a8a8', deep: '#808080', line: '#5a5a5a' };
-const GEAR = { trousers: '#4a3a2a', shoes: '#2a1d12', belt: '#5a3a22', wood: '#8a5a2a', metal: '#9aa0a6', metalLight: '#d8dde2', iron: '#5c6064', eye: '#22160e', line: '#22160e' };
+const GEAR = { trousers: '#71604a', wraps: '#b4a087', linen: '#cdbb9b', shoes: '#392820', belt: '#503221', wood: '#8a5a2a', metal: '#9aa0a6', metalLight: '#d8dde2', iron: '#5c6064', eye: '#22160e', line: '#22160e' };
+
+const GARMENTS: Readonly<Record<CitizenOutfit, { drop: number; width: number; fullness: number; shadow: string }>> = {
+  tunic: { drop: 6.3, width: 5.8, fullness: 3.45, shadow: '#929292' },
+  apron: { drop: 8.8, width: 6.3, fullness: 3.65, shadow: '#898989' },
+  gown: { drop: 13.3, width: 7.5, fullness: 4.65, shadow: '#868686' },
+  militia: { drop: 5.7, width: 6.75, fullness: 3.8, shadow: '#686868' },
+};
 
 type Mode = 'paint' | 'erase';
 
@@ -49,6 +57,7 @@ interface Part {
   readonly layer: FigureLayer | 'cargo';
   /** Only in sheets of this variant (e.g. long hair). */
   readonly only?: string;
+  readonly underGown?: boolean;
   readonly depth: number;
   draw(ctx: CanvasRenderingContext2D, mode: Mode, variant: string): void;
 }
@@ -132,11 +141,12 @@ function partsOf(rig: Rig, facing: number): Part[] {
   };
 
   /** A rounded limb segment with an outline and a highlight towards the light (upper left). */
-  const limb = (layer: FigureLayer, a: V3, b: V3, w: number, colour: string, opts: { only?: string; bias?: number; cap?: CanvasLineCap } = {}): void => {
+  const limb = (layer: FigureLayer, a: V3, b: V3, w: number, colour: string, opts: { only?: string; bias?: number; cap?: CanvasLineCap; underGown?: boolean } = {}): void => {
     const tinted = layer !== 'gear';
     parts.push({
       layer,
       ...(opts.only ? { only: opts.only } : {}),
+      ...(opts.underGown ? { underGown: true } : {}),
       depth: D(lerp(a, b, 0.5)) + (opts.bias ?? 0),
       draw(ctx, mode) {
         const pa = P(a);
@@ -144,15 +154,21 @@ function partsOf(rig: Rig, facing: number): Part[] {
         ctx.lineCap = opts.cap ?? 'round';
         setMode(ctx, mode);
         if (mode === 'erase') {
-          strokeLine(ctx, pa, pb, w, '#000');
+          strokeLine(ctx, pa, pb, w + 0.5, '#000');
           return;
         }
-        strokeLine(ctx, pa, pb, w + 1.1, tinted ? T.line : shade(colour, 0.55));
-        strokeLine(ctx, pa, pb, w, tinted ? T.base : colour);
-        if (w >= 2.2) {
-          const o = w * 0.2;
-          strokeLine(ctx, { x: pa.x - o, y: pa.y - o * 0.6 }, { x: pb.x - o, y: pb.y - o * 0.6 }, w * 0.38, tinted ? T.lit : shade(colour, 1.22));
-        }
+        const length = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+        const nx = length > 0.1 ? (pb.y - pa.y) / length : 1;
+        const ny = length > 0.1 ? (pa.x - pb.x) / length : 0;
+        const light = nx + ny * 0.6 > 0 ? -w / 2 : w / 2;
+        const g = ctx.createLinearGradient(pa.x + nx * light, pa.y + ny * light, pa.x - nx * light, pa.y - ny * light);
+        g.addColorStop(0, tinted ? T.lit : shade(colour, 1.36));
+        g.addColorStop(0.45, tinted ? T.base : colour);
+        g.addColorStop(1, tinted ? T.shade : shade(colour, 0.65));
+        strokeLine(ctx, pa, pb, w + 0.65, tinted ? T.line : shade(colour, 0.55));
+        ctx.strokeStyle = g;
+        ctx.lineWidth = w;
+        ctx.stroke();
       },
     });
   };
@@ -176,6 +192,17 @@ function partsOf(rig: Rig, facing: number): Part[] {
         g.addColorStop(0.55, tinted ? T.base : colour);
         g.addColorStop(1, tinted ? T.shade : shade(colour, 0.7));
         disc(ctx, p, r, g, tinted ? T.line : shade(colour, 0.5));
+        if (layer === 'hair') {
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = '#bcbcbc';
+          ctx.lineWidth = 0.47;
+          for (const offset of [-1.8, -0.3, 1.25]) {
+            ctx.beginPath();
+            ctx.moveTo(p.x + offset, p.y - r * 0.81);
+            ctx.quadraticCurveTo(p.x + offset - 2.05, p.y - 0.55, p.x + offset - 0.9, p.y + r * 0.56);
+            ctx.stroke();
+          }
+        }
       },
     });
   };
@@ -192,10 +219,16 @@ function partsOf(rig: Rig, facing: number): Part[] {
       if (mode === 'erase') return;
       setMode(ctx, 'paint');
       const c = P(rig.lying ? { s: 0, f: 0, z: 0 } : lerp(rig.footL, rig.footR, 0.5));
-      ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.beginPath();
-      ctx.ellipse(c.x + 1.5, c.y + 0.4, rig.lying ? 15 : 7.5, rig.lying ? 7 : 3.4, 0, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.save();
+      ctx.translate(c.x + 2.1, c.y + 0.65);
+      ctx.scale(rig.lying ? 15 : 8, rig.lying ? 7 : 3.6);
+      const shadow = ctx.createRadialGradient(-0.26, -0.16, 0, 0, 0, 1);
+      shadow.addColorStop(0, '#16181373');
+      shadow.addColorStop(0.57, '#1618133a');
+      shadow.addColorStop(1, '#16181300');
+      ctx.fillStyle = shadow;
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
     },
   });
   if (rig.lying) {
@@ -222,10 +255,15 @@ function partsOf(rig: Rig, facing: number): Part[] {
     [rig.hipL, rig.kneeL, rig.footL],
     [rig.hipR, rig.kneeR, rig.footR],
   ] as const) {
-    limb('gear', hip, knee, 4.3, GEAR.trousers);
-    limb('gear', knee, foot, 3.8, shade(GEAR.trousers, 0.9));
+    limb('gear', hip, knee, 4.3, GEAR.trousers, { bias: -1.15, underGown: true });
+    const shin = lerp(knee, foot, 0.35);
+    limb('gear', knee, shin, 3.65, GEAR.trousers, { underGown: true });
+    limb('gear', shin, foot, 3.35, GEAR.wraps, { underGown: true });
+    const bootTop = lerp(foot, knee, 0.35);
+    limb('gear', bootTop, foot, 3.45, '#483023', { bias: 0.09, underGown: true });
     const toe = rig.lying ? add(foot, { s: 0, f: 0, z: 2.4 }) : add(foot, { s: 0, f: 2.6, z: -0.3 });
-    limb('gear', foot, toe, 2.8, GEAR.shoes, { bias: 0.05 });
+    limb('gear', foot, toe, 3.1, GEAR.shoes, { bias: 0.12 });
+    limb('gear', lerp(bootTop, foot, 0.22), lerp(bootTop, foot, 0.34), 3.7, '#6e5038', { bias: 0.15, cap: 'butt', underGown: true });
   }
 
   // ── Torso (cloth): a tunic from the shoulders to a flared hem ──────────
@@ -234,37 +272,109 @@ function partsOf(rig: Rig, facing: number): Part[] {
       const a = (k / n) * Math.PI * 2;
       return add(add(centre, SIDE, Math.cos(a) * rs), fwd, Math.sin(a) * rf);
     });
-  const hem = add(rig.pelvis, up, -7.2);
-  const torsoPts = [...ring(add(rig.chest, up, 0.4), 5.4, 2.9), ...ring(add(rig.pelvis, up, 1.2), 4.6, 2.9), ...ring(hem, 5.9, 3.8)];
+  const waist = add(rig.pelvis, up, 1.4);
+  const hemOf = (drop: number): V3 => {
+    const hem = add(rig.pelvis, up, -(rig.lying ? Math.min(drop, 8.8) : drop));
+    return add(add(hem, SIDE, 0.14 * (rig.footL.z - rig.footR.z)), fwd, 0.085 * (rig.footL.f - rig.footR.f));
+  };
+  const bodice = hull([...ring(add(rig.chest, up, 0.5), 5.45, 3.04), ...ring(waist, 4.53, 2.81)].map(P));
   parts.push({
     layer: 'cloth',
     depth: D(lerp(rig.chest, rig.pelvis, 0.5)),
-    draw(ctx, mode) {
-      const pts = hull(torsoPts.map(P));
+    draw(ctx, mode, variant) {
+      const outfit = GARMENTS[variant as CitizenOutfit] ? variant as CitizenOutfit : 'tunic';
+      const { drop, width, fullness, shadow } = GARMENTS[outfit];
+      const hem = hemOf(drop);
+      const skirt = hull([...ring(waist, 4.6, 2.9), ...ring(hem, width, fullness)].map(P));
       setMode(ctx, mode);
       if (mode === 'erase') {
-        fillPoly(ctx, pts, '#000');
+        fillPoly(ctx, bodice, '#000');
+        fillPoly(ctx, skirt, '#000');
         return;
       }
-      const xs = pts.map((p) => p.x);
-      const g = ctx.createLinearGradient(Math.min(...xs), 0, Math.max(...xs), 0);
-      g.addColorStop(0, T.lit);
-      g.addColorStop(0.45, T.base);
-      g.addColorStop(1, T.shade);
-      fillPoly(ctx, pts, g, T.line);
-      // The hem's lower edge, darker.
-      const front = ring(hem, 5.9, 3.8, 16).filter((p) => D(p) >= D(hem) - 0.5).map(P);
+      const wx = P(waist).x;
+      const g = ctx.createLinearGradient(wx - width - 1.1, 0, wx + width + 1.1, 0);
+      g.addColorStop(0, '#f6f6f6');
+      g.addColorStop(0.35, '#dedede');
+      g.addColorStop(0.64, '#bfbfbf');
+      g.addColorStop(1, shadow);
+      fillPoly(ctx, skirt, g, T.line);
+      ctx.save();
+      ctx.clip();
+      for (let panel = 0; panel < 10; panel++) {
+        const angle = panel * Math.PI / 5;
+        const s = Math.cos(angle);
+        const f = Math.sin(angle);
+        const a = add(add(waist, SIDE, s * 3.85), fwd, f * 2.64);
+        const b = add(add(hem, SIDE, s * width * 0.91), fwd, f * fullness * 0.93);
+        if (D(b) <= D(hem) + 0.2) continue;
+        const p = P(a);
+        const q = P(b);
+        const ridge = P(lerp(a, b, 0.49));
+        fillPoly(ctx, [p, { x: ridge.x - 0.52, y: ridge.y + 0.38 }, { x: q.x - 0.8, y: q.y }, { x: q.x + 0.38, y: q.y + 0.22 }], '#57575766');
+        strokeLine(ctx, { x: p.x - 0.38, y: p.y + 0.4 }, { x: q.x - 0.71, y: q.y - 0.6 }, 0.55, '#f4f4f49c');
+      }
+      ctx.restore();
+      const front = ring(hem, width, fullness, 20).filter((p) => D(p) >= D(hem) - 0.25).map(P);
       if (front.length > 1) {
-        ctx.strokeStyle = T.deep;
-        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = outfit === 'gown' ? '#d2d2d2' : '#707070';
+        ctx.lineWidth = outfit === 'militia' ? 1.3 : 0.8;
         ctx.beginPath();
         front.sort((a, b) => a.x - b.x).forEach((p, k) => (k === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
         ctx.stroke();
       }
+      fillPoly(ctx, bodice, g, T.line);
+      const collar = add(add(rig.chest, up, 0.65), fwd, 2.82);
+      const viewFront = D(collar) > D(rig.chest) + 0.4;
+      if (viewFront) {
+        const end = P(add(collar, up, -3.0));
+        for (const side of [-1, 1]) {
+          const p = P(add(collar, SIDE, side * 2.07));
+          strokeLine(ctx, p, end, 1.13, '#737373');
+          strokeLine(ctx, { x: p.x - 0.37, y: p.y - 0.14 }, { x: end.x - 0.31, y: end.y }, 0.48, '#f9f9f9');
+        }
+      }
+      if (outfit === 'militia') {
+        const sign = viewFront ? 1 : -1;
+        const coat = (height: number, side: number): P2 => P(add(add(lerp(waist, rig.chest, height), SIDE, side), fwd, sign * 3.0));
+        for (const s of [-3.2, -1.6, 0, 1.6, 3.2]) {
+          strokeLine(ctx, coat(0.82, s), coat(0.16, s * 0.91), 0.65, '#727272');
+          strokeLine(ctx, coat(0.79, s + 0.49), coat(0.18, s * 0.91 + 0.49), 0.5, '#efefef');
+        }
+        strokeLine(ctx, coat(0.85, -3.85), coat(0.08, 3.05), 1.8, '#646464');
+        strokeLine(ctx, coat(0.85, -4.08), coat(0.08, 2.82), 0.6, '#e8e8e8');
+      }
     },
   });
+  // A separate linen layer keeps the work apron cream when the wool is tinted for a trade.
+  const apronFront = add(waist, fwd, 3.56);
+  if (D(apronFront) > D(waist) + 0.58) {
+    parts.push({
+      layer: 'trim',
+      only: 'apron',
+      depth: D(apronFront) + 0.08,
+      draw(ctx, mode) {
+        const bottom = add(hemOf(GARMENTS.apron.drop - 0.95), fwd, 3.58);
+        const top = add(apronFront, up, -0.55);
+        const a = P(add(top, SIDE, -2.6));
+        const b = P(add(top, SIDE, 2.6));
+        const c = P(add(bottom, SIDE, 3.42));
+        const d = P(add(bottom, SIDE, -3.42));
+        const centre = P(bottom);
+        setMode(ctx, mode);
+        const linen = ctx.createLinearGradient(Math.min(a.x, b.x, c.x, d.x) - 0.1, 0, Math.max(a.x, b.x, c.x, d.x) + 0.1, 0);
+        linen.addColorStop(0, '#efe0bd');
+        linen.addColorStop(0.58, '#d4c19a');
+        linen.addColorStop(1, '#a99172');
+        fillPoly(ctx, [a, b, c, { x: centre.x, y: centre.y + 0.55 }, d], linen, '#78664d');
+        for (const s of [-1.55, 1.43]) {
+          strokeLine(ctx, P(add(top, SIDE, s * 0.75)), P(add(bottom, SIDE, s)), 0.55, '#ab9572');
+        }
+        strokeLine(ctx, { x: d.x, y: d.y - 0.88 }, { x: c.x, y: c.y - 0.88 }, 0.63, '#eee2c3');
+      },
+    });
+  }
   // Belt: the front half of a band at the waist.
-  const waist = add(rig.pelvis, up, 1.4);
   parts.push({
     layer: 'gear',
     depth: D(lerp(rig.chest, rig.pelvis, 0.5)) + 0.02,
@@ -274,11 +384,21 @@ function partsOf(rig: Rig, facing: number): Part[] {
       setMode(ctx, mode);
       front.sort((a, b) => a.x - b.x);
       ctx.strokeStyle = mode === 'erase' ? '#000' : GEAR.belt;
-      ctx.lineWidth = 1.3;
+      ctx.lineWidth = 1.55;
       ctx.lineCap = 'butt';
       ctx.beginPath();
       front.forEach((p, k) => (k === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
       ctx.stroke();
+      const buckle = add(waist, fwd, 3.23);
+      if (D(buckle) > D(waist) + 1.2) {
+        const p = P(buckle);
+        ctx.fillStyle = mode === 'erase' ? '#000' : '#b3945e';
+        ctx.fillRect(p.x - 0.82, p.y - 0.72, 1.64, 1.44);
+        if (mode === 'paint') {
+          ctx.fillStyle = GEAR.belt;
+          ctx.fillRect(p.x - 0.38, p.y - 0.34, 0.76, 0.68);
+        }
+      }
     },
   });
 
@@ -287,16 +407,52 @@ function partsOf(rig: Rig, facing: number): Part[] {
     [rig.shoulderL, rig.elbowL, rig.handL],
     [rig.shoulderR, rig.elbowR, rig.handR],
   ] as const) {
-    limb('cloth', shoulder, elbow, 3.6, '', { bias: 0.01 });
-    limb('cloth', elbow, lerp(elbow, hand, 0.8), 3.1, '', { bias: 0.02 });
+    limb('cloth', shoulder, lerp(shoulder, elbow, 0.89), 3.7, '', { bias: 0.01 });
+    limb('gear', elbow, lerp(elbow, hand, 0.83), 3.15, GEAR.linen, { bias: 0.02 });
+    limb('gear', lerp(elbow, hand, 0.68), lerp(elbow, hand, 0.83), 3.36, '#8e775e', { bias: 0.04, cap: 'butt' });
     ball('skin', hand, 1.6, '', { bias: 0.03 });
   }
 
   // ── Neck and head (skin), eyes (gear) ──────────────────────────────────
   limb('skin', add(rig.chest, up, -0.5), rig.neck, 2.6, '', { bias: -0.05 });
-  ball('skin', rig.head, HEAD_R, '', { bias: 0.04 });
   const hfwd = norm(cross(norm(sub(rig.head, rig.neck)), SIDE));
   const hup = norm(sub(rig.head, rig.neck));
+  parts.push({
+    layer: 'skin',
+    depth: D(rig.head) + 0.04,
+    draw(ctx, mode) {
+      const head = P(rig.head);
+      const chin = P(add(add(rig.head, hup, -2.85), hfwd, 1.23));
+      setMode(ctx, mode);
+      ctx.beginPath();
+      ctx.moveTo(head.x + HEAD_R * 0.94, head.y - 0.35);
+      ctx.ellipse(head.x, head.y - 0.35, HEAD_R * 0.94, HEAD_R * 0.96, 0, 0, Math.PI * 2);
+      ctx.moveTo(chin.x + 2.32, chin.y - 0.76);
+      ctx.ellipse(chin.x, chin.y - 0.76, 2.32, 1.85, 0, 0, Math.PI * 2);
+      if (mode === 'erase') {
+        ctx.fillStyle = '#000';
+      } else {
+        const g = ctx.createRadialGradient(head.x - 1.5, head.y - 1.95, 0, head.x, head.y + 0.2, 4.6);
+        g.addColorStop(0, T.lit);
+        g.addColorStop(0.54, '#ececec');
+        g.addColorStop(1, T.shade);
+        ctx.fillStyle = g;
+      }
+      ctx.fill();
+      if (mode === 'erase') return;
+      const nose = add(add(rig.head, hfwd, HEAD_R + 0.35), hup, -0.58);
+      if (D(nose) > D(rig.head) + 0.5) {
+        const p = P(nose);
+        disc(ctx, p, 0.64, '#eeeeee');
+        const mouth = P(add(nose, hup, -1.48));
+        strokeLine(ctx, { x: mouth.x - 0.62, y: mouth.y }, { x: mouth.x + 0.49, y: mouth.y + 0.1 }, 0.46, '#929292');
+      }
+      for (const side of [-1, 1]) {
+        const ear = add(add(rig.head, SIDE, side * 3.43), hup, -0.85);
+        if (D(ear) > D(rig.head) + 0.36) disc(ctx, P(ear), 0.73, '#bcbcbc');
+      }
+    },
+  });
   for (const side of [-1, 1]) {
     const eye = add(add(add(rig.head, hfwd, HEAD_R * 0.9), SIDE, side * 1.55), hup, 0.3);
     if (D(eye) > D(rig.head) + 0.4) {
@@ -306,16 +462,18 @@ function partsOf(rig: Rig, facing: number): Part[] {
         draw(ctx, mode) {
           const p = P(eye);
           setMode(ctx, mode);
-          disc(ctx, p, 0.6, mode === 'erase' ? '#000' : GEAR.eye);
+          disc(ctx, p, 0.48, mode === 'erase' ? '#000' : GEAR.eye);
         },
       });
     }
   }
 
   // ── Hair (grey, tinted): a cap of hair behind and above the face; long hair falls to the shoulders ──
-  const hairC = add(add(rig.head, hfwd, -1.25), hup, 0.85);
-  ball('hair', hairC, HEAD_R + 0.45, '', { bias: 0.035 });
-  limb('hair', add(rig.head, hfwd, -2.1), add(add(rig.head, hfwd, -2.5), hup, -7.8), 6.6, '', { only: 'long', bias: -0.02 });
+  const hairC = add(add(rig.head, hfwd, -1.08), hup, 0.73);
+  ball('hair', hairC, HEAD_R + 0.31, '', { bias: 0.035 });
+  const tie = add(add(rig.head, hfwd, -2.6), hup, -2.26);
+  limb('hair', hairC, tie, 5.2, '', { only: 'long', bias: -0.03 });
+  limb('hair', tie, add(add(tie, hfwd, -0.78), hup, -5.3), 3.2, '', { only: 'long' });
 
   // ── Hats (grey, tinted), one part per kind so each sorts against the face and hair its own way ──
   const radial = (ctx: CanvasRenderingContext2D, c: P2, r: number): CanvasGradient => {
@@ -332,15 +490,15 @@ function partsOf(rig: Rig, facing: number): Part[] {
     draw(ctx, mode) {
       if (mode === 'erase') return;
       setMode(ctx, 'paint');
-      const brimC = add(rig.head, hup, 3.1);
+      const brimC = add(rig.head, hup, 2.9);
       const brim = Array.from({ length: 20 }, (_, k) => {
         const a = (k / 20) * Math.PI * 2;
-        return P(add(add(brimC, SIDE, Math.cos(a) * 6.8), cross(hup, SIDE), Math.sin(a) * 6.8));
+        return P(add(add(brimC, SIDE, Math.cos(a) * 6.18), cross(hup, SIDE), Math.sin(a) * 5.9));
       });
       fillPoly(ctx, brim, T.base, T.line);
       const crown = P(add(rig.head, hup, 3.9));
       ctx.beginPath();
-      ctx.ellipse(crown.x, crown.y, 3.5, 2.9, 0, 0, Math.PI * 2);
+      ctx.ellipse(crown.x, crown.y, 3.2, 2.63, 0, 0, Math.PI * 2);
       ctx.fillStyle = radial(ctx, crown, 3.6);
       ctx.fill();
       ctx.strokeStyle = T.line;
@@ -446,17 +604,22 @@ function partsOf(rig: Rig, facing: number): Part[] {
         depth: D(to) + 0.1,
         draw(ctx, mode) {
           setMode(ctx, mode);
-          const string = mode === 'erase' ? '#000' : '#c9b99a';
-          strokeLine(ctx, P(top), P(from), 0.55, string);
-          strokeLine(ctx, P(from), P(bottom), 0.55, string);
+          const string = mode === 'erase' ? '#000' : '#e0caa7';
+          strokeLine(ctx, P(top), P(from), 0.61, string);
+          strokeLine(ctx, P(from), P(bottom), 0.61, string);
           const bow = mode === 'erase' ? '#000' : '#a87642';
           ctx.beginPath();
           const a = P(top), b = P(middle), c = P(bottom);
           ctx.moveTo(a.x, a.y);
           ctx.quadraticCurveTo(b.x, b.y, c.x, c.y);
-          ctx.lineWidth = 1.4;
+          ctx.lineWidth = 1.55;
           ctx.strokeStyle = bow;
           ctx.stroke();
+          if (mode === 'paint') {
+            ctx.strokeStyle = '#dfb981';
+            ctx.lineWidth = 0.46;
+            ctx.stroke();
+          }
         },
       });
     } else if (kind === 'book') {
@@ -609,11 +772,12 @@ export interface FigureSheet {
   readonly frameH: number;
 }
 
-/** The sheets: gear, skin, cloth, hair-short, hair-long, hat-<kind>, cargo-<good>. */
+/** Shared gear, skin, hair, hats and loads, plus garment cuts and the linen apron. */
 export const FIGURE_SHEETS: ReadonlyArray<{ readonly id: string; readonly layer: FigureLayer | 'cargo'; readonly variant: string }> = [
   { id: 'gear', layer: 'gear', variant: '' },
   { id: 'skin', layer: 'skin', variant: '' },
-  { id: 'cloth', layer: 'cloth', variant: '' },
+  ...CITIZEN_OUTFITS.map((outfit) => ({ id: outfitSheet(outfit), layer: 'cloth' as const, variant: outfit })),
+  { id: 'trim-apron', layer: 'trim', variant: 'apron' },
   { id: 'hair-short', layer: 'hair', variant: 'short' },
   { id: 'hair-long', layer: 'hair', variant: 'long' },
   ...(['brim', 'hood', 'cap'] as const).map((k) => ({ id: `hat-${k}`, layer: 'hat' as const, variant: k })),
@@ -636,6 +800,7 @@ export function paintFigureSheet(id: string): FigureSheet {
   if (!ctx) throw new Error('2D canvas unavailable');
   const frames = new Map<string, readonly [number, number]>();
   const order = LAYER_ORDER[spec.layer];
+  const gown = spec.layer === 'cloth' && spec.variant === 'gown';
   let n = 0;
   for (let facing = 0; facing < PAINTED_FACINGS; facing++) {
     for (const [pose, f] of frameList) {
@@ -653,7 +818,7 @@ export function paintFigureSheet(id: string): FigureSheet {
         if (part.layer === spec.layer) {
           if (part.only && part.only !== spec.variant) continue;
           part.draw(ctx, 'paint', spec.variant);
-        } else if (LAYER_ORDER[part.layer] < order && !part.only) {
+        } else if (LAYER_ORDER[part.layer] < order && !part.only && !(gown && part.underGown)) {
           part.draw(ctx, 'erase', spec.variant);
         }
       }

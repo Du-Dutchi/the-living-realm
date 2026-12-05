@@ -17,7 +17,7 @@ export interface V3 {
 }
 
 /** Layers of a figure sprite: `gear` is painted in colour; the others are grey and tinted per citizen. */
-export type FigureLayer = 'gear' | 'skin' | 'cloth' | 'hair' | 'hat';
+export type FigureLayer = 'gear' | 'skin' | 'cloth' | 'trim' | 'hair' | 'hat';
 
 export type ToolKind = 'axe' | 'pick' | 'hoe' | 'hammer' | 'book' | 'bowl' | 'basket' | 'spear' | 'bow' | 'crossbow';
 
@@ -46,7 +46,7 @@ export interface Rig {
   readonly cargo: { readonly from: V3; readonly to: V3; readonly width: number } | null;
 }
 
-export const HEAD_R = 4.3;
+export const HEAD_R = 3.72;
 export const FIGURE_HEIGHT = 40;
 
 const v = (s: number, f: number, z: number): V3 => ({ s, f, z });
@@ -108,12 +108,14 @@ function crouch(r: Mutable<Rig>, depth: number): void {
   r.kneeR = v(2.6, 3.2, 8.2 - depth * 0.3);
 }
 
-function stride(r: Mutable<Rig>, swing: number, bob: number): void {
-  r.footL = v(-2.3, 5 * swing, 0.9 + Math.max(0, -swing) * 1.4);
-  r.footR = v(2.3, -5 * swing, 0.9 + Math.max(0, swing) * 1.4);
-  r.kneeL = v(-2.3, 2.6 * swing + 1, 9.4);
-  r.kneeR = v(2.3, -2.6 * swing + 1, 9.4);
-  lift(r, bob, true);
+function stride(r: Mutable<Rig>, swing: number, passing: number): void {
+  const liftL = Math.max(0, passing);
+  const liftR = Math.max(0, -passing);
+  r.footL = v(-2.3, 5 * swing, 0.9 + liftL * 2.1);
+  r.footR = v(2.3, -5 * swing, 0.9 + liftR * 2.1);
+  r.kneeL = v(-2.3, 2.6 * swing + 1 + liftL * 0.9, 9.4 + liftL * 0.58);
+  r.kneeR = v(2.3, -2.6 * swing + 1 + liftR * 0.9, 9.4 + liftR * 0.58);
+  lift(r, -0.8 * swing * swing, true);
 }
 
 /** The pose's skeleton at one animation frame. */
@@ -164,8 +166,11 @@ export function rigFor(pose: Pose, frame: number, frames = 4): Rig {
     case 'carry': {
       const phase = frame * Math.PI * 2 / frames;
       const swing = Math.sin(phase);
-      stride(r, swing, -0.8 * swing * swing);
+      stride(r, swing, Math.cos(phase));
       if (pose === 'walk') {
+        lean(r, 0.075);
+        r.shoulderL = v(r.shoulderL.s, r.shoulderL.f - swing * 0.6, r.shoulderL.z);
+        r.shoulderR = v(r.shoulderR.s, r.shoulderR.f + swing * 0.6, r.shoulderR.z);
         r.handL = v(-5.4, -4 * swing + 1, 17.4 + 0.6 * swing);
         r.handR = v(5.4, 4 * swing + 1, 17.4 - 0.6 * swing);
         r.elbowL = v(-5.8, -1.8 * swing + 0.4, 22.8);

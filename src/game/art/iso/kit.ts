@@ -10,7 +10,7 @@
  * Light comes from the upper left: faces towards +y (south-west on screen)
  * are lit, faces towards +x (south-east) are in shade.
  */
-import { ISO_H, ISO_W } from '../../tiles/isoTiles';
+import { ISO_H, ISO_W } from '../../tiles/isoSurface';
 
 export const RES = 2;
 export type Ctx = CanvasRenderingContext2D;

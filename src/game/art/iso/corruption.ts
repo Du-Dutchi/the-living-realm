@@ -1,15 +1,11 @@
+import { paintRedOne, RED_CELL, RED_FACINGS, RED_FRAMES } from './redOne';
+
 type Point = { readonly x: number; readonly y: number };
 type Fill = string | CanvasGradient;
 type Pen = CanvasRenderingContext2D;
 
-export const RED_CELL = { width: 136, height: 106, x: 68, y: 69 };
 export const SCAR_CELL = { width: 148, height: 92, x: 74, y: 55 };
 export const ROOT_CELL = { width: 108, height: 56, x: 54, y: 28 };
-export const RED_FACINGS = 8;
-export const RED_WALK_FRAMES = 8;
-export const RED_IDLE_FRAME = RED_WALK_FRAMES;
-export const RED_FIRST_STRIKE_FRAME = RED_IDLE_FRAME + 1;
-export const RED_FRAMES = RED_FIRST_STRIKE_FRAME + 4;
 export const SCAR_FRAMES = 12;
 export const ROOT_VARIANTS = 4;
 export const REMAINS_FRAME = ROOT_VARIANTS * 3;
@@ -86,86 +82,7 @@ function atlas(cell: Cell, columns: number, rows: number, paint: (ctx: Pen, col:
   return canvas;
 }
 
-/** A low-slung six-legged hunter. The floor is foreshortened independently of height. */
-function paintRedOne(ctx: Pen, face: number, frame: number): void {
-  const angle = face * Math.PI / 4;
-  const length = Math.hypot(Math.cos(angle), Math.sin(angle) * 2);
-  const fx = Math.cos(angle) / length;
-  const fy = Math.sin(angle) * 2 / length;
-  const at = (forward: number, side: number, lift = 0): Point => ({
-    x: forward * fx - side * fy,
-    y: (forward * fy + side * fx) * 0.5 - lift,
-  });
-  const walking = frame < RED_WALK_FRAMES;
-  const step = walking ? frame * Math.PI * 2 / RED_WALK_FRAMES : 0;
-  const lash = [0.24, 0.86, 1, 0.42][frame - RED_FIRST_STRIKE_FRAME] ?? 0;
-  const rise = Math.sin(step * 2 + 0.3) * 0.8;
-  const bodyAngle = Math.atan2(fy * 0.5, fx);
-  ellipse(ctx, 3, 4, 29, 13, glow(ctx, 3, 4, 28, '#14090dd0'));
-  const legs = [-1, 1].flatMap((side) => [-1, 0, 1].map((row) => ({
-    side, row, near: at(row * 14, side * 22).y > 0,
-  })));
-  const drawLeg = ({ side, row, near }: (typeof legs)[number]) => {
-    const swing = walking ? Math.sin(step + (row + side) * Math.PI / 2) : 0;
-    const root = at(row * 9, side * 7, 17 + rise);
-    const knee = at(row * 14 + swing * 2, side * (18 - Math.abs(row)), 15);
-    const foot = at(row * 17 + swing * 7, side * 23, Math.max(0, swing) * 4.5);
-    const toe = at(row * 18 + swing * 7 + 4, side * 25);
-    stroke(ctx, root, root, knee, knee, 7, '#201318');
-    stroke(ctx, root, root, knee, knee, 4.8, near ? '#724337' : '#4b2c2b');
-    stroke(ctx, knee, knee, foot, toe, 5, '#1d1117');
-    stroke(ctx, knee, knee, foot, toe, 2.8, near ? '#915348' : '#583332');
-    ellipse(ctx, knee.x - 0.6, knee.y - 1, 2.6, 1.8, near ? '#9f6351' : '#694339');
-    stroke(ctx, foot, foot, toe, toe, 1.4, '#ba9980');
-  };
-  for (const leg of legs) if (!leg.near) drawLeg(leg);
-  const tail = at(-21, -1, 13);
-  const rump = at(-13, 0, 18 + rise);
-  stroke(ctx, rump, at(-23, 1, 17), at(-28, 4, 12), at(-34, 4, 8), 4, '#49242b');
-  ellipse(ctx, tail.x, tail.y, 8, 5, shade(ctx, tail.x, tail.y, 7, '#815447', '#583230', '#29171d'), bodyAngle);
-  // Overlapping plates and two rows of swept-back spines.
-  for (let plate = 0; plate < 5; plate++) {
-    const f = -16 + plate * 5.8;
-    const body = at(f, 0, 17 + Math.sin(plate / 5 * Math.PI) * 5 + rise);
-    const span = 8.2 + plate * 0.75;
-    ellipse(ctx, body.x, body.y + 2, 9.5, span, '#26171b', bodyAngle);
-    ellipse(ctx, body.x, body.y, 8.9, span, shade(ctx, body.x, body.y, 11, '#d2a17e', '#86483c', '#342127'), bodyAngle);
-    for (const side of [-1, 1]) {
-      const base = at(f + 1, side * 5.8, 20 + rise);
-      const end = at(f - 8, side * (10 + plate * 0.65), 29 + rise - plate * 0.4);
-      polygon(ctx, [base, end, at(f + 2, side * 9, 18 + rise)], shade(ctx, end.x, end.y, 10, '#bf9c7e', '#794c40', '#40262a'));
-    }
-    const ridge = at(f - 1.5, -0.5, 26 + rise);
-    ellipse(ctx, ridge.x, ridge.y, 2.7, 1.25, '#d29b7d', bodyAngle);
-    const seam = at(f + 0.8, 2.2, 24 + rise);
-    const outer = at(f - 4.4, 7.1, 22 + rise);
-    stroke(ctx, ridge, seam, outer, outer, 1.2, '#462529');
-    stroke(ctx, ridge, at(f - 2.2, -2, 26 + rise), seam, outer, 0.55, '#d69a78');
-  }
-  const head = at(15 + lash * 3, 0, 16);
-  ellipse(ctx, head.x, head.y, 10.4, 7.3, shade(ctx, head.x, head.y, 9, '#c2967c', '#7d443b', '#311b24'), bodyAngle);
-  const jaw = at(22 + lash * 3, 0, 13 - lash * 2);
-  ellipse(ctx, jaw.x, jaw.y, 5.4, 4.5, '#29151b', bodyAngle);
-  for (const side of [-1, 1]) {
-    const eye = at(18 + lash * 3, side * 4.1, 18.8);
-    ellipse(ctx, eye.x, eye.y, 3.9, 2.8, glow(ctx, eye.x, eye.y, 4, '#f85729d0'));
-    ellipse(ctx, eye.x - 0.3, eye.y, 1.45, 0.95, '#ffa34b');
-    const fang = at(22 + lash * 3, side * 3, 13);
-    polygon(ctx, [fang, at(25 + lash * 3, side * 1.9, 10), at(24 + lash * 3, side * 4.1, 14)], '#c6a384');
-  }
-  for (const leg of legs) if (leg.near) drawLeg(leg);
-  for (const side of [-1, 1]) {
-    const base = at(20, side * 3.5, 13);
-    const bend = at(25 + lash * 14, side * (12 + lash * 5), 10 + lash * 8);
-    const hook = at(17 + lash * 27, side * (17 - lash * 8), 5 + lash * 11);
-    const tip = at(13 + lash * 42, side * (10 - lash * 5), 8 + lash * 7);
-    stroke(ctx, base, bend, hook, tip, 5.5, '#34161d');
-    stroke(ctx, base, bend, hook, tip, 3.3, '#8e433d');
-    stroke(ctx, { x: base.x - 0.6, y: base.y - 0.9 }, bend, hook, tip, 1.15, '#c57860');
-  }
-}
-
-/** Eight facings, eight walk frames, a resting pose and four strike frames. */
+/** The humanoid Red One in eight directions with walking, idle and strike frames. */
 export function paintRedOneAtlas(): HTMLCanvasElement {
   return atlas(RED_CELL, RED_FACINGS, RED_FRAMES, paintRedOne);
 }

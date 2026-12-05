@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { ALL_ACTIVITIES, type Citizen } from '../../engine';
+import { citizenOutfit, outfitColour, outfitSheet, type CitizenOutfit } from '../art/iso/clothing';
 import { FIG_H, FIG_OX, FIG_OY, FIG_RES, FIG_W, figureFrameName, isoPoseFrames, paintFigureSheet } from '../art/iso/figures';
 import { FIGURE_HEIGHT, facingOf, figureDetail, hatFor, paintedFacing, strideFrame, type CargoGood } from '../art/iso/rig';
 import { COLOURS } from '../palette';
@@ -8,7 +9,7 @@ import { renderStats } from '../renderStats';
 import type { DeepReadonly, WorldView } from '../view/WorldView';
 import { CITIZEN_H, CITIZEN_W, FRAME_ORDER, createCitizenSheets, frameName } from '../tiles/citizens';
 import { ICON_SIZE, createActivityIconsCanvas } from '../tiles/tileset';
-import { HAIRS, SKINS, TUNICS, appearanceOf, fieldSpot, isIndoors, poseFor, poseFrame, strikeFrame, type Pose } from '../visual/rules';
+import { HAIRS, SKINS, appearanceOf, fieldSpot, isIndoors, poseFor, poseFrame, strikeFrame, type Pose } from '../visual/rules';
 
 const GOOD_COLOURS: Record<string, number> = { food: 0xc0394a, wood: 0x8a5a2a, stone: 0xb5b0a8, firewood: 0x9a6a34, tools: 0x6e6660, remains: 0x983f4b };
 
@@ -18,14 +19,15 @@ interface StrikePose {
 }
 /** Activity bubbles appear at this zoom and closer (and always for the observed citizen). */
 const ICON_ZOOM = 2.2;
-/** Dimetric figures are drawn at this scale (an adult stands about 30 world px, a third of a cottage's height). */
-const ISO_FIGURE_SCALE = 0.75;
+/** An adult stands about 30 world px in the dimetric view. */
+const ISO_FIGURE_SCALE = 0.82;
 
 /** The dimetric figure's layers, bottom to top. */
 interface IsoLayers {
   gear: Phaser.GameObjects.Image;
   skin: Phaser.GameObjects.Image;
   cloth: Phaser.GameObjects.Image;
+  trim: Phaser.GameObjects.Image;
   cargo: Phaser.GameObjects.Image;
   hair: Phaser.GameObjects.Image;
   hat: Phaser.GameObjects.Image;
@@ -40,6 +42,8 @@ interface CitizenSprite {
   iso: IsoLayers | null;
   /** Dimetric: the occupational hat, if any. */
   hat: string | null;
+  outfit: CitizenOutfit | null;
+  tradeTunic: number;
   icon: Phaser.GameObjects.Image;
   /** Body and hair rows in the classic sheets (from the citizen's appearance). */
   bodyRow: number;
@@ -273,12 +277,21 @@ export class CitizenRenderer {
     const scale = (age * ISO_FIGURE_SCALE) / FIG_RES;
     const good = pose === 'carry' ? cargo : null;
     const full = detail === 'full';
+    const militia = c.activity === 'defending' || this.simulation.state.redOnes.fighters.get(c.id)?.partyId != null;
+    const outfit = citizenOutfit(c, militia);
+    if (outfit !== sprite.outfit) {
+      sprite.outfit = outfit;
+      sprite.look = '';
+      layers.cloth.setTexture(this.sheet(outfitSheet(outfit)), name).setTint(tintOf(outfitColour(outfit, sprite.tradeTunic), 1.16));
+      if (outfit === 'apron') layers.trim.setTexture(this.sheet('trim-apron'), name);
+    }
+    const showHat = full && sprite.hat !== null && !militia;
     // Frames, mirroring, scale and which layers show change far less often than positions: only touch them on change.
     const look = `${name}|${flip ? 1 : 0}|${age}|${good ?? ''}|${full ? sprite.hat ?? 1 : 0}`;
-    const all = [layers.gear, layers.skin, layers.cloth, layers.cargo, layers.hair, layers.hat];
+    const all = [layers.gear, layers.skin, layers.cloth, layers.trim, layers.cargo, layers.hair, layers.hat];
     if (look !== sprite.look) {
       sprite.look = look;
-      const on = [true, true, true, good !== null, full, full && sprite.hat !== null];
+      const on = [true, true, true, outfit === 'apron', good !== null, full, showHat];
       if (good) layers.cargo.setTexture(this.sheet(`cargo-${good}`), name);
       all.forEach((img, k) => {
         if (!on[k]) {
@@ -305,9 +318,10 @@ export class CitizenRenderer {
     layers.gear.setDepth(depth);
     layers.skin.setDepth(depth + 1e-10);
     layers.cloth.setDepth(depth + 2e-10);
-    layers.cargo.setDepth(depth + 3e-10);
-    layers.hair.setDepth(depth + 4e-10);
-    layers.hat.setDepth(depth + 5e-10);
+    layers.trim.setDepth(depth + 3e-10);
+    layers.cargo.setDepth(depth + 4e-10);
+    layers.hair.setDepth(depth + 5e-10);
+    layers.hat.setDepth(depth + 6e-10);
     sprite.icon.setDepth(24);
   }
 
@@ -317,7 +331,7 @@ export class CitizenRenderer {
     let best: number | null = null;
     let bestD = radius * radius;
     // The figure stands above its point: accept clicks on the legs, body, head and the bubble.
-    const heights = this.isoView ? [2, 10, 18, 26] : [0, 6, 18];
+    const heights = this.isoView ? [2, 10, 19, 28] : [0, 6, 18];
     for (const c of this.simulation.state.citizens) {
       const p = this.positionOf(c, alpha);
       for (const h of heights) {
@@ -363,6 +377,8 @@ export class CitizenRenderer {
       cargo: null,
       iso: null,
       hat: null,
+      outfit: null,
+      tradeTunic: 0,
       icon,
       bodyRow: 0,
       hairRow: 0,
@@ -387,6 +403,7 @@ export class CitizenRenderer {
         gear: layer('figure-gear'),
         skin: layer('figure-skin'),
         cloth: layer('figure-cloth'),
+        trim: layer('figure-cloth'),
         cargo: layer('figure-cargo-food', 'carry'),
         hair: layer('figure-hair-short'),
         hat: layer('figure-hair-short'),
@@ -406,9 +423,10 @@ export class CitizenRenderer {
     sprite.occupation = c.occupation;
     if (sprite.iso) {
       sprite.look = ''; // textures may change: re-apply frames
+      sprite.outfit = null;
+      sprite.tradeTunic = look.tunic;
       // Grey layers are tinted; the tint is the lit colour, so the palette is brightened a little.
       sprite.iso.skin.setTint(tintOf(SKINS[look.skin] ?? '#f0d2a8', 1.04));
-      sprite.iso.cloth.setTint(tintOf(TUNICS[look.tunic] ?? '#7a6a52', 1.18));
       sprite.iso.hair.setTexture(this.sheet(look.longHair ? 'hair-long' : 'hair-short')).setTint(tintOf(HAIRS[look.hair] ?? '#3a2412', 1.3));
       const hat = hatFor(c.occupation);
       sprite.hat = hat?.kind ?? null;

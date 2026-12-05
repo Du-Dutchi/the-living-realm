@@ -6,8 +6,7 @@
  * Terrains rank by how far they spread over a neighbour (water lowest,
  * rock highest). Along a shared edge only the LOWER-ranked tile shows a
  * fringe — the higher terrain's ground fading in from that edge — so a
- * boundary is drawn once. Water bordering land shows a shoreline (wet bank
- * and foam) instead, kept narrow so banks follow the logical water tiles.
+ * boundary is drawn once. The separate shoreline layer handles water meeting land.
  * Purely visual: the simulation's terrain, collision and resources are
  * never consulted or changed beyond reading the terrain type.
  */
@@ -39,7 +38,7 @@ const CLASS: Readonly<Record<Terrain, number>> = {
   [Terrain.Mountain]: 7,
 };
 
-/** The terrain whose ground a fringe of each kind is painted from (kinds 0–6 = classes 1–7); kind 7 is the shoreline. */
+/** The terrain whose ground a fringe of each kind is painted from (kinds 0–6 = classes 1–7). */
 export const FRINGE_SOURCES: readonly Terrain[] = [
   Terrain.ShallowWater,
   Terrain.Sand,
@@ -49,8 +48,6 @@ export const FRINGE_SOURCES: readonly Terrain[] = [
   Terrain.Forest,
   Terrain.Mountain,
 ];
-export const SHORE_KIND = FRINGE_SOURCES.length;
-export const FRINGE_KINDS = SHORE_KIND + 1;
 
 /**
  * Corners, one per edge layer: the corner at the START of each edge going
@@ -67,7 +64,7 @@ export const CORNERS = [
 
 /** First transition tile in the dimetric tileset (after the shared classic layout). */
 export const TRANSITION_BASE = FOG_MEMORY_INDEX + 1;
-const EDGE_TILES = FRINGE_KINDS * EDGE_DIRS.length * TRANSITION_VARIANTS;
+const EDGE_TILES = FRINGE_SOURCES.length * EDGE_DIRS.length * TRANSITION_VARIANTS;
 export const TRANSITION_TILES = EDGE_TILES * 2;
 
 export function terrainClass(t: number): number {
@@ -91,8 +88,7 @@ export function cornerTileIndex(kind: number, corner: number, variant: number): 
 function fringeKind(own: number, other: number): number {
   const a = terrainClass(own);
   const b = terrainClass(other);
-  if (b <= a) return -1;
-  return isWaterClass(a) && !isWaterClass(b) ? SHORE_KIND : b - 1;
+  return b <= a || (isWaterClass(a) && !isWaterClass(b)) ? -1 : b - 1;
 }
 
 /**

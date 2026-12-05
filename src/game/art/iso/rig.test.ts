@@ -63,6 +63,19 @@ describe('figure rig', () => {
     expect(a.handR.f).toBeGreaterThan(a.handL.f);
   });
 
+  it('lifts the advancing foot while the other holds ground in the eight-frame gait', () => {
+    for (const pose of ['walk', 'carry'] as const) {
+      const left = rigFor(pose, 0, 8);
+      const right = rigFor(pose, 4, 8);
+      expect(left.footL.z).toBeGreaterThan(left.footR.z);
+      expect(right.footR.z).toBeGreaterThan(right.footL.z);
+      for (let f = 0; f < 8; f++) {
+        const frame = rigFor(pose, f, 8);
+        expect(Math.min(frame.footL.z, frame.footR.z)).toBeCloseTo(0.9);
+      }
+    }
+  });
+
   it('holds the tool of the task', () => {
     const tool = (p: (typeof POSES)[number], f = 0) => rigFor(p, f).tool?.kind ?? null;
     expect(tool('chop')).toBe('axe');

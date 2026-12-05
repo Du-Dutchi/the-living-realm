@@ -8,9 +8,11 @@ import { audio } from '../audio/AudioEngine';
 import { SILENCE, type AmbienceLevels } from '../audio/ambience';
 import { TRACKS } from '../audio/tracks';
 import {
-  paintRedOneAtlas, paintRootAtlas, paintScarAtlas, RED_CELL, REMAINS_FRAME, ROOT_CELL, ROOT_VARIANTS, SCAR_CELL, SCAR_FRAMES,
+  paintRedOneAtlas, paintRootAtlas, paintScarAtlas, REMAINS_FRAME, ROOT_CELL, ROOT_VARIANTS, SCAR_CELL, SCAR_FRAMES,
 } from '../game/art/iso/corruption';
-import { FIG_H, FIG_W, figureFrameName, paintFigureSheet } from '../game/art/iso/figures';
+import { RED_CELL, RED_FACINGS, RED_FIRST_STRIKE_FRAME, RED_STRIKE_FRAMES, RED_WALK_FRAMES, redOneFrame } from '../game/art/iso/redOne';
+import { FIG_H, FIG_W, figureFrameName, isoPoseFrames, paintFigureSheet } from '../game/art/iso/figures';
+import { outfitSheet, type CitizenOutfit } from '../game/art/iso/clothing';
 import { TILE_SIZE } from '../game/palette';
 import { CITIZEN_H, CITIZEN_W, FRAME_ORDER, createCitizenSheets } from '../game/tiles/citizens';
 import {
@@ -66,12 +68,14 @@ const animations: Array<(t: number) => void> = [];
   const red = paintRedOneAtlas();
   const scar = paintScarAtlas();
   const roots = paintRootAtlas();
-  const creature = figure(row, RED_CELL.width, RED_CELL.height, 'Red One · walk and tentacle strike', 2);
+  const creature = figure(row, RED_CELL.width, RED_CELL.height, 'Red One · walk, idle and claw strike', 2);
+  creature.imageSmoothingEnabled = true;
   const rift = figure(row, SCAR_CELL.width, SCAR_CELL.height, 'Scar · ruptured ground', 2);
   animations.push((t) => {
     const beat = Math.floor(t / 140) % 20;
-    const pose = beat < 12 ? beat % 4 : beat < 16 ? 5 + beat - 12 : 4;
-    const facing = 1 + Math.floor(t / 2800) % 2;
+    const pose = beat < 12 ? beat % RED_WALK_FRAMES
+      : beat < 12 + RED_STRIKE_FRAMES ? RED_FIRST_STRIKE_FRAME + beat - 12 : redOneFrame(0, false, t / 100, Infinity, true);
+    const facing = Math.floor(t / 2800) % RED_FACINGS;
     creature.clearRect(0, 0, RED_CELL.width, RED_CELL.height);
     creature.drawImage(red, facing * RED_CELL.width, pose * RED_CELL.height, RED_CELL.width, RED_CELL.height, 0, 0, RED_CELL.width, RED_CELL.height);
     rift.clearRect(0, 0, SCAR_CELL.width, SCAR_CELL.height);
@@ -84,16 +88,29 @@ const animations: Array<(t: number) => void> = [];
 }
 
 {
-  const row = section('Citizen combat');
+  const row = section('Isometric citizens');
   row.id = 'combat';
-  const sheets = ['gear', 'skin', 'cloth', 'hair-short'].map(paintFigureSheet);
-  for (const [pose, label] of [['thrust', 'Spear thrust'], ['shoot', 'Bow draw and release'], ['crossbow', 'Crossbow aim and recoil']] as const) {
+  const examples = [
+    ['walk', 'Belted work tunic', 'tunic', 'hair-short'],
+    ['carry', 'Long gown', 'gown', 'hair-long'],
+    ['farm', 'Linen apron', 'apron', 'hair-short'],
+    ['thrust', 'Militia spear thrust', 'militia', 'hair-short'],
+    ['shoot', 'Militia bow draw', 'militia', 'hair-long'],
+    ['crossbow', 'Crossbow aim and recoil', 'militia', 'hair-short'],
+  ] as const satisfies ReadonlyArray<readonly [typeof POSES[number], string, CitizenOutfit, string]>;
+  const ids = ({ outfit, hair, carry }: { outfit: CitizenOutfit; hair: string; carry: boolean }): string[] =>
+    ['gear', 'skin', outfitSheet(outfit), ...(outfit === 'apron' ? ['trim-apron'] : []), ...(carry ? ['cargo-food'] : []), hair];
+  const sheets = new Map([...new Set(examples.flatMap(([pose, , outfit, hair]) => ids({ outfit, hair, carry: pose === 'carry' })))].map((id) => [id, paintFigureSheet(id)]));
+  for (const [pose, label, outfit, hair] of examples) {
     const ctx = figure(row, FIG_W, FIG_H, label, 3);
+    ctx.imageSmoothingEnabled = true;
+    const layers = ids({ outfit, hair, carry: pose === 'carry' }).map((id) => sheets.get(id)!);
     animations.push((time) => {
-      const frame = Math.min(4, Math.floor(time / 150) % 9);
+      const frames = isoPoseFrames(pose);
+      const frame = Math.floor(time / (pose === 'farm' ? 260 : 130)) % frames;
       ctx.clearRect(0, 0, FIG_W, FIG_H);
-      for (const sheet of sheets) {
-        const point = sheet.frames.get(figureFrameName(2, pose, frame));
+      for (const sheet of layers) {
+        const point = sheet.frames.get(figureFrameName(outfit === 'apron' ? 1 : 2, pose, frame));
         if (!point) continue;
         const [x, y] = point;
         ctx.drawImage(sheet.canvas, x, y, sheet.frameW, sheet.frameH, 0, 0, FIG_W, FIG_H);

@@ -31,7 +31,7 @@ const TREE_SCALE = 1.35;
 const NOMINAL = { timber: 200, dense: 400, stone: 600, iron: 300, food: 80 } as const;
 
 /** Props left out below the highest quality level. */
-const GROUND_COVER: ReadonlySet<string> = new Set(['tuft', 'flowers', 'stone', 'reeds']);
+const GROUND_COVER: ReadonlySet<string> = new Set(['tuft', 'flowers', 'stone', 'reeds', 'fern']);
 
 const FOREST = 5;
 const DENSE_FOREST = 6;

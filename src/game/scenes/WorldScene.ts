@@ -12,7 +12,8 @@ import type { CameraBridge, ViewQuad } from '../CameraBridge';
 import { COLOURS } from '../palette';
 import { SUITABILITY } from '../../engine/config/balance';
 import { SUITABILITY_BANDS, SUITABILITY_UNKNOWN, suitabilityColour } from '../suitabilityColours';
-import { createIsoSuitabilityCanvas, createIsoTilesetCanvas, fogFringeIndex, forestGroundIndex } from '../tiles/isoTiles';
+import { ISO_WATER_FRAMES, createIsoSuitabilityCanvas, createIsoTilesetCanvas, createIsoWaterCanvas, fogFringeIndex, forestGroundIndex, isoShoreTileIndex, isoWaterTileIndex } from '../tiles/isoTiles';
+import { shoreIndexAt, surfaceVariant } from '../tiles/isoSurface';
 import { EDGE_DIRS, fringeAt } from '../tiles/transitions';
 import {
   FOG_MEMORY_INDEX,
@@ -47,6 +48,7 @@ const SEASON_TINTS = [
 ] as const;
 /** Milliseconds per frame of tile animation (water, trees). */
 const TILE_FRAME_MS = 280;
+const WATER_FRAME_MS = 112;
 /** How often (ms) the soundscape is re-read from the view. */
 const SOUND_MS = 500;
 /** Screen-pixel radius for clicking a citizen. */
@@ -75,9 +77,12 @@ export class WorldScene extends Phaser.Scene {
   /** Dimetric trees, stumps, rocks and ground cover at close zoom. */
   private props: PropRenderer | null = null;
   private propsDirty = false;
-  /** Tileset frames per season, painted on first use; the live tileset is a canvas texture they are copied into. */
+  /** Classic tileset frames, painted on first use. */
   private readonly tileFrames = new Map<number, HTMLCanvasElement[]>();
+  /** Small water frames for the current isometric season, painted as needed. */
+  private readonly waterFrames = new Map<number, HTMLCanvasElement>();
   private tileTexture: Phaser.Textures.CanvasTexture | null = null;
+  private waterTexture: Phaser.Textures.CanvasTexture | null = null;
   private tileSeason = -1;
   private tileFrame = 0;
   private sinceTileFrame = 0;
@@ -93,8 +98,10 @@ export class WorldScene extends Phaser.Scene {
   private fogLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   /** Dimetric soft fog edges: over land not hidden, towards hidden land (0), and over land in sight, towards remembered land (1). */
   private fogEdgeLayers: Phaser.Tilemaps.TilemapLayer[] = [];
-  /** Dimetric only: one layer per diamond edge (NE, SE, SW, NW) of terrain fringes and shorelines. */
+  /** Dimetric only: one layer per diamond edge (NE, SE, SW, NW) of terrain fringes. */
   private edgeLayers: Phaser.Tilemaps.TilemapLayer[] = [];
+  private waterLayer: Phaser.Tilemaps.TilemapLayer | null = null;
+  private shoreLayer: Phaser.Tilemaps.TilemapLayer | null = null;
   /**
    * The map as the settlement remembers it. Terrain, resources and paths are
    * only refreshed while a tile is in sight, so explored land out of sight
@@ -255,7 +262,7 @@ export class WorldScene extends Phaser.Scene {
   private framesFor(season: number): HTMLCanvasElement[] {
     let frames = this.tileFrames.get(season);
     if (!frames) {
-      frames = Array.from({ length: TILE_FRAMES }, (_, f) => (this.iso ? createIsoTilesetCanvas(season, f) : createTilesetCanvas(season, f)));
+      frames = Array.from({ length: TILE_FRAMES }, (_, f) => createTilesetCanvas(season, f));
       this.tileFrames.set(season, frames);
     }
     return frames;
@@ -263,17 +270,21 @@ export class WorldScene extends Phaser.Scene {
 
   private createTileset(): void {
     const season = tickToCalendar(this.simulation.clock.tick).seasonIndex;
-    const first = this.framesFor(season)[0] as HTMLCanvasElement;
+    const first = this.iso ? createIsoTilesetCanvas(season) : this.framesFor(season)[0] as HTMLCanvasElement;
     const texture = this.textures.createCanvas('tileset', first.width, first.height);
     if (!texture) throw new Error('Failed to create tileset');
     this.tileTexture = texture;
     this.tileSeason = season;
-    this.drawTileFrame();
+    this.copyTileArt(texture, first);
+    if (this.iso) {
+      const water = createIsoWaterCanvas(season, 0);
+      this.waterTexture = this.textures.createCanvas('iso-water', water.width, water.height);
+      this.waterFrames.set(0, water);
+      this.copyTileArt(this.waterTexture, water);
+    }
   }
 
-  private drawTileFrame(): void {
-    const texture = this.tileTexture;
-    const frame = this.framesFor(this.tileSeason)[this.tileFrame];
+  private copyTileArt(texture: Phaser.Textures.CanvasTexture | null, frame: HTMLCanvasElement | undefined): void {
     if (!texture || !frame) return;
     const ctx = texture.getContext();
     ctx.clearRect(0, 0, texture.width, texture.height);
@@ -281,19 +292,34 @@ export class WorldScene extends Phaser.Scene {
     texture.refresh();
   }
 
-  /** Water flows and trees sway a few times a second; the whole map changes palette with the season. */
+  /** Iso water animates on its own texture. Classic art keeps its shared animation. */
   private animateTiles(deltaMs: number): void {
     const season = tickToCalendar(this.simulation.clock.tick).seasonIndex;
     this.sinceTileFrame += deltaMs;
     const reduced = useSettingsStore.getState().effects === 'reduced';
-    const advance = !reduced && this.sinceTileFrame >= TILE_FRAME_MS;
-    if (!advance && season === this.tileSeason) return;
+    const interval = this.iso ? WATER_FRAME_MS : TILE_FRAME_MS;
+    const advance = !reduced && this.sinceTileFrame >= interval;
+    const seasonChanged = season !== this.tileSeason;
+    if (!advance && !seasonChanged) return;
     if (advance) {
-      this.sinceTileFrame = 0;
-      this.tileFrame = (this.tileFrame + 1) % TILE_FRAMES;
+      this.sinceTileFrame %= interval;
+      this.tileFrame = (this.tileFrame + 1) % (this.iso ? ISO_WATER_FRAMES : TILE_FRAMES);
     }
     this.tileSeason = season;
-    this.drawTileFrame();
+    if (!this.iso) {
+      this.copyTileArt(this.tileTexture, this.framesFor(season)[this.tileFrame]);
+      return;
+    }
+    if (seasonChanged) {
+      this.waterFrames.clear();
+      this.copyTileArt(this.tileTexture, createIsoTilesetCanvas(season));
+    }
+    let water = this.waterFrames.get(this.tileFrame);
+    if (!water) {
+      water = createIsoWaterCanvas(season, this.tileFrame);
+      this.waterFrames.set(this.tileFrame, water);
+    }
+    this.copyTileArt(this.waterTexture, water);
   }
 
   // ── Soundscape ─────────────────────────────────────────────────────────
@@ -376,11 +402,26 @@ export class WorldScene extends Phaser.Scene {
     this.terrainLayer = this.makeLayer(terrainData, 0);
     if (this.iso) {
       const terrain = world.terrain;
+      const at = this.terrainReader(terrain);
+      const waterData: number[][] = [];
+      const shoreData: number[][] = [];
+      for (let y = 0; y < world.height; y++) {
+        const waterRow: number[] = [];
+        const shoreRow: number[] = [];
+        for (let x = 0; x < world.width; x++) {
+          waterRow.push(isoWaterTileIndex(at(x, y), surfaceVariant(x, y)));
+          shoreRow.push(isoShoreTileIndex(shoreIndexAt(at, x, y)));
+        }
+        waterData.push(waterRow);
+        shoreData.push(shoreRow);
+      }
+      this.waterLayer = this.makeLayer(waterData, 0.02, 'iso-water');
+      this.shoreLayer = this.makeLayer(shoreData, 0.35);
       this.edgeLayers = EDGE_DIRS.map((_, dir) => {
         const data: number[][] = [];
         for (let y = 0; y < world.height; y++) {
           const row: number[] = [];
-          for (let x = 0; x < world.width; x++) row.push(this.edgeIndexAt(terrain, x, y, dir));
+          for (let x = 0; x < world.width; x++) row.push(this.edgeIndexAt(at, x, y, dir));
           data.push(row);
         }
         return this.makeLayer(data, 0.1 + dir * 0.05);
@@ -494,10 +535,13 @@ export class WorldScene extends Phaser.Scene {
     return layer.setDepth(depth);
   }
 
-  /** The fringe tile (or −1) along edge `dir` of tile (x, y), from the terrain as shown. */
-  private edgeIndexAt(terrain: ArrayLike<number>, x: number, y: number, dir: number): number {
+  private terrainReader(terrain: ArrayLike<number>): (x: number, y: number) => number {
     const { width, height } = this.simulation.state.world;
-    const at = (tx: number, ty: number): number => (tx < 0 || ty < 0 || tx >= width || ty >= height ? -1 : (terrain[ty * width + tx] as number));
+    return (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? -1 : (terrain[y * width + x] as number));
+  }
+
+  /** The fringe tile (or −1) along edge `dir` of tile (x, y), from the terrain as shown. */
+  private edgeIndexAt(at: (x: number, y: number) => number, x: number, y: number, dir: number): number {
     return fringeAt(at, x, y, dir, tileHash(x, y) >>> 5);
   }
 
@@ -505,15 +549,19 @@ export class WorldScene extends Phaser.Scene {
   private refreshEdges(x: number, y: number): void {
     const shown = this.shownTerrain;
     if (!shown || this.edgeLayers.length === 0) return;
-    const { width, height } = this.simulation.state.world;
-    const put = (tx: number, ty: number, dir: number): void => {
-      if (tx < 0 || ty < 0 || tx >= width || ty >= height) return;
-      const layer = this.edgeLayers[dir];
-      const index = this.edgeIndexAt(shown, tx, ty, dir);
-      if (index < 0) layer?.removeTileAt(tx, ty);
-      else layer?.putTileAt(index, tx, ty);
-    };
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) for (let dir = 0; dir < EDGE_DIRS.length; dir++) put(x + dx, y + dy, dir);
+    const at = this.terrainReader(shown);
+    for (let ty = y - 1; ty <= y + 1; ty++) {
+      for (let tx = x - 1; tx <= x + 1; tx++) {
+        if (at(tx, ty) < 0) continue;
+        this.setLayerTile(this.shoreLayer, isoShoreTileIndex(shoreIndexAt(at, tx, ty)), tx, ty);
+        this.edgeLayers.forEach((layer, dir) => this.setLayerTile(layer, this.edgeIndexAt(at, tx, ty, dir), tx, ty));
+      }
+    }
+  }
+
+  private setLayerTile(layer: Phaser.Tilemaps.TilemapLayer | null, index: number, x: number, y: number): void {
+    if (index < 0) layer?.removeTileAt(x, y);
+    else layer?.putTileAt(index, x, y);
   }
 
   private terrainIndexAt(i: number, x: number, y: number): number {
@@ -522,11 +570,13 @@ export class WorldScene extends Phaser.Scene {
 
   /** A terrain's tile; at close dimetric zoom, forests show a bare floor because tree props stand on it. */
   private terrainTile(terrain: number, x: number, y: number): number {
+    const variant = this.iso ? surfaceVariant(x, y) : tileHash(x, y);
+    if (this.iso && isoWaterTileIndex(terrain, variant) >= 0) return -1;
     if (this.props?.near) {
-      const floor = forestGroundIndex(terrain, tileHash(x, y));
+      const floor = forestGroundIndex(terrain, variant);
       if (floor >= 0) return floor;
     }
-    return terrainTileIndex(terrain, tileHash(x, y));
+    return terrainTileIndex(terrain, variant);
   }
 
   /** Props came or went with the zoom: swap forest tiles between painted trees and bare floors, and resource overlays for props. */
@@ -589,7 +639,8 @@ export class WorldScene extends Phaser.Scene {
     if (fog !== FOG_CLEAR) return;
     if (world.terrain[i] !== shownTerrain[i]) {
       shownTerrain[i] = world.terrain[i] as number;
-      this.terrainLayer?.putTileAt(this.terrainIndexAt(i, x, y), x, y);
+      this.setLayerTile(this.terrainLayer, this.terrainIndexAt(i, x, y), x, y);
+      if (this.iso) this.setLayerTile(this.waterLayer, isoWaterTileIndex(shownTerrain[i] as number, surfaceVariant(x, y)), x, y);
       this.refreshEdges(x, y);
     }
     if (world.resource[i] !== shownResource[i]) {

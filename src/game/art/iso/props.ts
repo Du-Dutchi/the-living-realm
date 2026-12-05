@@ -39,29 +39,42 @@ function blob(ctx: Ctx, x: number, y: number, rx: number, ry: number, fill: stri
 /** A soft ground shadow cast to the right (the shared sun). */
 function groundShadow(ctx: Ctx, x: number, y: number, rx: number, ry: number, reach: number, alpha = 0.26): void {
   ctx.save();
-  ctx.filter = 'blur(1.2px)';
-  ctx.fillStyle = `rgba(0,0,0,${alpha})`;
-  ctx.beginPath();
-  ctx.ellipse(x + reach * 0.55, y - reach * 0.12, rx + reach * 0.5, ry, -0.12, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.translate(x + reach * 0.38, y + reach * 0.07);
+  ctx.rotate(0.18);
+  ctx.scale(rx + reach * 0.48, ry + reach * 0.06);
+  const soft = ctx.createRadialGradient(-0.3, 0, 0, 0, 0, 1);
+  soft.addColorStop(0, `rgba(21,29,20,${alpha * 1.45})`);
+  soft.addColorStop(0.55, `rgba(21,29,20,${alpha * 0.7})`);
+  soft.addColorStop(1, 'rgba(21,29,20,0)');
+  ctx.fillStyle = soft;
+  ctx.fillRect(-1, -1, 2, 2);
   ctx.restore();
+  blob(ctx, x, y, rx * 0.42, ry * 0.46, `rgba(21,29,20,${alpha})`);
 }
 
 /** A leafy crown of clustered clumps: dark under, mid body, lit clumps upper left. */
-function crown(ctx: Ctx, r: () => number, cx: number, cy: number, rx: number, ry: number, leaf: string, clumps = 14): void {
-  blob(ctx, cx + rx * 0.08, cy + ry * 0.12, rx, ry, shade(leaf, 0.62));
+function crown(ctx: Ctx, r: () => number, cx: number, cy: number, rx: number, ry: number, leaf: string, clumps = 19): void {
   const pts: Array<[number, number, number]> = [];
   for (let k = 0; k < clumps; k++) {
-    const a = r() * Math.PI * 2;
-    const d = Math.sqrt(r()) * 0.72;
-    pts.push([cx + Math.cos(a) * rx * d, cy + Math.sin(a) * ry * d, (rx + ry) * (0.2 + r() * 0.12)]);
+    const a = k * 2.39996 + r() * 0.4;
+    const d = Math.sqrt(k / clumps) * (0.53 + r() * 0.24);
+    pts.push([cx + Math.cos(a) * rx * d, cy + Math.sin(a) * ry * d, (rx + ry) * (0.125 + r() * 0.095)]);
   }
-  // Clumps further from the light are darker; draw back (lower right) to front (upper left) so lit ones sit on top.
   pts.sort((p, q) => q[0] + q[1] - (p[0] + p[1]));
+  for (const [x, y, s] of pts) blob(ctx, x + 0.5, y + 0.45, s, s * 0.78, shade(leaf, 0.51 + r() * 0.15));
   for (const [x, y, s] of pts) {
-    const lit = 0.82 + 0.4 * (1 - ((x - (cx - rx)) / (2 * rx) + (y - (cy - ry)) / (2 * ry)) / 2);
-    blob(ctx, x, y, s, s * 0.85, shade(leaf, lit));
-    blob(ctx, x - s * 0.3, y - s * 0.32, s * 0.45, s * 0.36, shade(leaf, lit * 1.16));
+    const lit = 0.89 - ((x - cx) / rx + (y - cy) / ry) * 0.16 + r() * 0.19;
+    const volume = ctx.createRadialGradient(x - s * 0.4, y - s * 0.46, 0, x, y, s * 1.17);
+    volume.addColorStop(0, shade(leaf, lit * 1.3));
+    volume.addColorStop(0.57, shade(leaf, lit));
+    volume.addColorStop(1, shade(leaf, lit * 0.63));
+    blob(ctx, x, y, s * 0.95, s * 0.79, volume);
+    for (let i = 0; i < 16; i++) {
+      const a = r() * Math.PI * 2;
+      const d = Math.sqrt(r()) * s * 0.88;
+      const radius = 0.24 + s * (0.04 + r() * 0.1);
+      blob(ctx, x + Math.cos(a) * d - 0.24, y + Math.sin(a) * d * 0.78 - 0.3, radius, radius * 0.62, shade(leaf, lit * (0.74 + r() * 0.57)));
+    }
   }
 }
 
@@ -77,6 +90,12 @@ function trunk(ctx: Ctx, x: number, y: number, w: number, h: number, bark: strin
   ctx.lineTo(x + w * 0.62, y);
   ctx.closePath();
   ctx.fill();
+  ctx.strokeStyle = shade(bark, 0.7);
+  ctx.lineWidth = 0.42;
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.19, y - h * 0.94);
+  ctx.quadraticCurveTo(x + w * 0.04, y - h * 0.46, x + w * 0.34, y - 0.5);
+  ctx.stroke();
 }
 
 function branches(ctx: Ctx, r: () => number, x: number, y: number, h: number, spread: number, bark: string): void {
@@ -94,14 +113,14 @@ function branches(ctx: Ctx, r: () => number, x: number, y: number, h: number, sp
 }
 
 const SEASON_LEAF: ReadonlyArray<readonly string[]> = [
-  ['#6fae4a', '#7fb854', '#8cc06a'], // spring: fresh greens
-  ['#4f8a34', '#5a9238', '#6a9a44'], // summer
-  ['#c8862e', '#b8582a', '#d4a83a'], // autumn
+  ['#608846', '#72904c', '#7e975c'], // spring
+  ['#4b713a', '#587940', '#68834c'], // summer
+  ['#a9823e', '#98623b', '#ba9448'], // autumn
   ['#000000', '#000000', '#000000'], // winter: bare
 ];
-const CONIFER = ['#2f5a34', '#35603a'];
+const CONIFER = ['#487353', '#41686a', '#617254'];
 
-function paintProp(ctx: Ctx, kind: PropKind, variant: number, season: number): void {
+export function paintProp(ctx: Ctx, kind: PropKind, variant: number, season: number): void {
   const r = rng(kind.length * 977 + variant * 131 + 7);
   const x = PROP_FOOT_X;
   const y = PROP_FOOT_Y;
@@ -111,9 +130,9 @@ function paintProp(ctx: Ctx, kind: PropKind, variant: number, season: number): v
       // 0 oak (broad), 1 elm (tall), 2 birch (pale bark, light crown).
       const tall = variant === 1;
       const birch = variant === 2;
-      const h = tall ? 26 : birch ? 22 : 18;
-      const rx = tall ? 12 : birch ? 11 : 16;
-      const ry = tall ? 17 : birch ? 14 : 14;
+      const h = tall ? 21 : birch ? 18 : 14;
+      const rx = tall ? 14 : birch ? 11 : 16;
+      const ry = tall ? 20 : birch ? 16 : 16;
       const bark = birch ? '#d8d4c8' : '#5a3e28';
       groundShadow(ctx, x, y, rx * 0.7, 4, h * 0.9);
       trunk(ctx, x, y, birch ? 3.2 : 4.4, h + 4, bark);
@@ -129,45 +148,45 @@ function paintProp(ctx: Ctx, kind: PropKind, variant: number, season: number): v
         break;
       }
       const leaf = SEASON_LEAF[season]?.[variant] ?? '#5a9238';
-      crown(ctx, r, x, y - h - ry * 0.62, rx, ry, leaf, tall ? 16 : 14);
+      crown(ctx, r, x, y - h - ry * 0.62, rx, ry, leaf, tall ? 23 : 21);
       if (season === 0 && variant === 0) for (let k = 0; k < 10; k++) blob(ctx, x - rx * 0.7 + r() * rx * 1.4, y - h - ry * 1.1 + r() * ry, 0.9, 0.9, '#f4d8e4');
       break;
     }
     case 'conifer': {
-      const h = variant === 0 ? 44 : 36;
-      const w = variant === 0 ? 11 : 13;
-      groundShadow(ctx, x, y, 6, 3.4, h * 0.8);
-      trunk(ctx, x, y, 3, 8, '#4a3220');
+      const h = [51, 42, 47][variant] ?? 47;
+      const w = [10.5, 13, 12][variant] ?? 11;
+      groundShadow(ctx, x, y, w * 0.58, 3.4, h * 0.68, 0.34);
+      trunk(ctx, x, y, 2.7, h * 0.91, '#65513a');
       const base = CONIFER[variant] ?? '#2f5a34';
-      const tiers = 5;
-      for (let k = 0; k < tiers; k++) {
-        const t = k / tiers;
-        const ty = y - 5 - t * (h - 6);
-        const tw = w * (1 - t * 0.8);
-        const th = (h - 6) / tiers + 6;
-        ctx.fillStyle = shade(base, 0.7);
+      for (let tier = 0; tier < 12; tier++) {
+        const t = tier / 12;
+        const ty = y - 6 - t * (h - 6);
+        const width = w * (1 - t * 0.91) * (0.78 + r() * 0.27);
+        const sweep = 3.7 + width * 0.36;
+        const branch = ctx.createLinearGradient(x - width, ty - sweep, x + width, ty);
+        branch.addColorStop(0, shade(base, 1.29));
+        branch.addColorStop(0.44, shade(base, 0.89));
+        branch.addColorStop(1, shade(base, 0.48));
+        ctx.fillStyle = branch;
         ctx.beginPath();
-        ctx.moveTo(x, ty - th);
-        ctx.lineTo(x + tw, ty);
-        ctx.lineTo(x - tw, ty);
-        ctx.closePath();
+        ctx.moveTo(x, ty - sweep);
+        ctx.quadraticCurveTo(x + width * 0.26, ty - 2, x + width, ty + 1);
+        ctx.lineTo(x + width * 0.61, ty + 1.65);
+        ctx.quadraticCurveTo(x, ty + 2.6, x - width, ty + 0.5);
+        ctx.quadraticCurveTo(x - width * 0.47, ty - 2, x, ty - sweep);
         ctx.fill();
-        // The lit left half.
-        ctx.fillStyle = shade(base, 1.12);
-        ctx.beginPath();
-        ctx.moveTo(x, ty - th);
-        ctx.lineTo(x - tw, ty);
-        ctx.lineTo(x - tw * 0.1, ty - 1);
-        ctx.closePath();
-        ctx.fill();
-        if (winter) {
-          ctx.fillStyle = '#eef3f6';
+        for (let sprig = 0; sprig < 14; sprig++) {
+          const side = r() * 2 - 1;
+          const reach = width * side * (0.8 + r() * 0.41);
+          const rise = 1 + r() * 3;
+          const py = ty - (1 - Math.abs(side)) * sweep * (0.22 + r() * 0.48);
+          const needle = r();
+          ctx.strokeStyle = winter && needle > 0.62 && side < 0.7 ? '#cbd7cc' : shade(base, 1.05 - side * 0.25 + needle * 0.24);
+          ctx.lineWidth = 0.38 + needle * 0.66;
           ctx.beginPath();
-          ctx.moveTo(x, ty - th);
-          ctx.lineTo(x - tw * 0.75, ty - th * 0.3);
-          ctx.lineTo(x + tw * 0.3, ty - th * 0.45);
-          ctx.closePath();
-          ctx.fill();
+          ctx.moveTo(x + reach * 0.65, py - rise);
+          ctx.quadraticCurveTo(x + reach * 0.79, py - 0.15, x + reach, py + r());
+          ctx.stroke();
         }
       }
       break;
@@ -288,17 +307,43 @@ function paintProp(ctx: Ctx, kind: PropKind, variant: number, season: number): v
       break;
     }
     case 'tuft': {
-      const blade = winter ? '#a89a72' : season === 2 ? '#8a8a3a' : ['#4f8a34', '#5f9a3e', '#6aa046'][variant] ?? '#5f9a3e';
+      const blade = winter ? '#928b6e' : season === 2 ? '#848651' : ['#486a3a', '#638049', '#738750'][variant] ?? '#638049';
       ctx.lineCap = 'round';
-      for (let k = 0; k < 9; k++) {
-        const bx = x - 4 + r() * 8;
-        const h = 3 + r() * 4;
-        ctx.strokeStyle = shade(blade, 0.8 + r() * 0.45);
-        ctx.lineWidth = 0.8;
+      groundShadow(ctx, x, y, 5 + variant, 2, 2, 0.2);
+      for (let k = 0; k < 19; k++) {
+        const bx = x - 7 + r() * 14;
+        const by = y - r() * 3;
+        const h = 2 + r() * (variant + 2.6);
+        const lean = (r() - 0.5) * 6;
+        ctx.strokeStyle = shade(blade, 0.72 + r() * 0.48);
+        ctx.lineWidth = 0.4 + r() * 0.49;
         ctx.beginPath();
-        ctx.moveTo(bx, y);
-        ctx.lineTo(bx + (r() - 0.5) * 4, y - h);
+        ctx.moveTo(bx, by);
+        ctx.quadraticCurveTo(bx + lean * 0.26, by - h * 0.78, bx + lean, by - h);
         ctx.stroke();
+      }
+      break;
+    }
+    case 'fern': {
+      const leaf = winter ? '#8c8268' : season === 2 ? '#88854d' : '#587849';
+      groundShadow(ctx, x, y, 6, 2.5, 3, 0.23);
+      for (let k = 0; k < 7; k++) {
+        const dx = (k - 3) * (2.1 + variant * 0.6) + (r() - 0.5) * 3;
+        const height = 7 + r() * 4;
+        ctx.strokeStyle = shade(leaf, 0.79 + r() * 0.35);
+        ctx.lineWidth = 0.55;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + dx * 0.35, y - height * 1.5, x + dx, y - height * 0.55);
+        ctx.stroke();
+        for (let j = 1; j < 7; j++) {
+          const t = j / 7;
+          const px = x + dx * t * (0.7 + 0.3 * t);
+          const py = y - height * (3 * t - 2.45 * t * t);
+          const size = 0.55 + Math.sin(t * Math.PI) * 0.75;
+          blob(ctx, px - size * 0.6, py - 0.4, size, size * 0.45, shade(leaf, 1.07 + r() * 0.19));
+          blob(ctx, px + size * 0.64, py + 0.55, size, size * 0.45, shade(leaf, 0.77 + r() * 0.17));
+        }
       }
       break;
     }

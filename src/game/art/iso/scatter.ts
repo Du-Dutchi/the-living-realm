@@ -15,11 +15,11 @@ const T = { DeepWater: 0, ShallowWater: 1, Sand: 2, Grassland: 3, FertileSoil: 4
 /** Resource codes (engine `ResourceType`). */
 const R = { None: 0, Timber: 1, Stone: 2, Iron: 3, WildFood: 4 } as const;
 
-export type PropKind = 'broadleaf' | 'conifer' | 'stump' | 'bush' | 'berrybush' | 'boulder' | 'ironrock' | 'reeds' | 'tuft' | 'flowers' | 'stone';
+export type PropKind = 'broadleaf' | 'conifer' | 'stump' | 'bush' | 'berrybush' | 'boulder' | 'ironrock' | 'reeds' | 'tuft' | 'flowers' | 'stone' | 'fern';
 
 export const PROP_VARIANTS: Readonly<Record<PropKind, number>> = {
   broadleaf: 3,
-  conifer: 2,
+  conifer: 3,
   stump: 2,
   bush: 2,
   berrybush: 2,
@@ -29,6 +29,7 @@ export const PROP_VARIANTS: Readonly<Record<PropKind, number>> = {
   tuft: 3,
   flowers: 2,
   stone: 2,
+  fern: 2,
 };
 
 export interface Prop {
@@ -94,12 +95,12 @@ export function propsFor(tile: TileFacts, hash: number): Prop[] {
     const dense = tile.terrain === T.DenseForest;
     const full = dense ? TREES_PER_TILE.dense : TREES_PER_TILE.forest;
     const standing = forest ? (tile.resource === R.Timber ? Math.max(1, Math.ceil(full * Math.max(0, Math.min(1, tile.remaining)) - 1e-9)) : full) : 0;
-    const coniferShare = dense ? 0.55 : 0.25;
+    const coniferShare = dense ? 0.78 : 0.39;
     const places = spots(r, full, 0.14);
     // The order trees are felled in is fixed by the hash: later ones go first.
     places.forEach(([u, v], k) => {
       const conifer = r() < coniferShare;
-      const scale = 0.85 + r() * 0.35;
+      const scale = 0.76 + r() * 0.54;
       const variant = conifer ? pick('conifer') : pick('broadleaf');
       if (k < standing) out.push({ kind: conifer ? 'conifer' : 'broadleaf', variant, u, v, scale });
       else out.push({ kind: 'stump', variant: pick('stump'), u, v, scale: 0.9 + r() * 0.2 });
@@ -110,7 +111,8 @@ export function propsFor(tile: TileFacts, hash: number): Prop[] {
       for (const [u, v] of spots(r, 2, 0.2)) out.push({ kind: ripe ? 'berrybush' : 'bush', variant: pick(ripe ? 'berrybush' : 'bush'), u, v, scale: 0.8 + r() * 0.3 });
     } else if (forest && r() < 0.6) {
       const [u, v] = spots(r, 1, 0.2)[0] as [number, number];
-      out.push({ kind: 'bush', variant: pick('bush'), u, v, scale: 0.8 + r() * 0.3 });
+      const kind = r() < 0.62 ? 'fern' : 'bush';
+      out.push({ kind, variant: pick(kind), u, v, scale: 0.8 + r() * 0.3 });
     }
   } else if (tile.resource === R.WildFood) {
     // Berry bushes: picked clean they stay, bare, until they regrow.
@@ -128,8 +130,8 @@ export function propsFor(tile: TileFacts, hash: number): Prop[] {
       for (const [u, v] of spots(r, 1 + Math.floor(r() * 2), 0.12)) out.push({ kind: 'reeds', variant: pick('reeds'), u, v, scale: 0.8 + r() * 0.4 });
     }
     if (tile.terrain === T.Grassland || tile.terrain === T.FertileSoil) {
-      if (r() < 0.45) out.push({ kind: 'tuft', variant: pick('tuft'), u: 0.15 + r() * 0.7, v: 0.15 + r() * 0.7, scale: 0.8 + r() * 0.4 });
-      if (r() < 0.18) out.push({ kind: 'flowers', variant: pick('flowers'), u: 0.15 + r() * 0.7, v: 0.15 + r() * 0.7, scale: 0.9 + r() * 0.2 });
+      if (r() < 0.69) out.push({ kind: 'tuft', variant: pick('tuft'), u: 0.12 + r() * 0.76, v: 0.12 + r() * 0.76, scale: 0.64 + r() * 0.58 });
+      if (r() < 0.13) out.push({ kind: 'flowers', variant: pick('flowers'), u: 0.15 + r() * 0.7, v: 0.15 + r() * 0.7, scale: 0.75 + r() * 0.37 });
       if (r() < 0.06) out.push({ kind: 'bush', variant: pick('bush'), u: 0.2 + r() * 0.6, v: 0.2 + r() * 0.6, scale: 0.7 + r() * 0.3 });
     } else if (tile.terrain === T.Hills) {
       if (r() < 0.5) out.push({ kind: 'stone', variant: pick('stone'), u: 0.2 + r() * 0.6, v: 0.2 + r() * 0.6, scale: 0.8 + r() * 0.4 });

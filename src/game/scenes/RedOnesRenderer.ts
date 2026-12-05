@@ -6,8 +6,9 @@ import type { WorldView } from '../view/WorldView';
 import type { CitizenRenderer } from './CitizenRenderer';
 import {
   corruptionHash, paintRedOneAtlas, paintRootAtlas, paintScarAtlas,
-  RED_CELL, RED_FACINGS, RED_FRAMES, RED_FIRST_STRIKE_FRAME, RED_IDLE_FRAME, RED_WALK_FRAMES, REMAINS_FRAME, ROOT_CELL, ROOT_VARIANTS, SCAR_CELL, SCAR_FRAMES,
+  REMAINS_FRAME, ROOT_CELL, ROOT_VARIANTS, SCAR_CELL, SCAR_FRAMES,
 } from '../art/iso/corruption';
+import { RED_CELL, RED_FACINGS, RED_FRAMES, RED_IDLE_FRAME, RED_STRIKE_FRAMES, redOneFacing, redOneFrame } from '../art/iso/redOne';
 
 interface RedSprite {
   readonly image: Phaser.GameObjects.Image;
@@ -15,6 +16,7 @@ interface RedSprite {
   previous: TilePoint;
   tick: number;
   facing: number;
+  walked: number;
 }
 
 const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
@@ -210,29 +212,29 @@ export class RedOnesRenderer {
         registerAtlas(this.scene, RED_TEXTURE, paintRedOneAtlas, RED_CELL.width, RED_CELL.height, RED_FACINGS, RED_FRAMES);
         const image = this.scene.add.image(0, 0, RED_TEXTURE, RED_IDLE_FRAME * RED_FACINGS)
           .setOrigin(RED_CELL.x / RED_CELL.width, RED_CELL.y / RED_CELL.height).setScale(this.iso ? 0.92 : 0.3);
-        sprite = { image, position: { x, y }, previous: { x, y }, tick: clock.tick, facing: 0 };
+        sprite = { image, position: { x, y }, previous: { x, y }, tick: clock.tick, facing: 0, walked: 0 };
         this.redSprites.set(red.id, sprite);
       }
       if (clock.tick !== sprite.tick) {
+        sprite.walked += Math.hypot(sprite.position.x - sprite.previous.x, sprite.position.y - sprite.previous.y);
         sprite.previous = clock.tick - sprite.tick < 4 ? sprite.position : { x, y };
         sprite.position = { x, y };
         sprite.tick = clock.tick;
       }
-      const elapsed = red.attack ? clock.tick - red.attack.tick : Infinity;
-      const attack = elapsed >= 0 && elapsed < 4 ? red.attack : undefined;
+      const now = clock.tick + clock.alpha;
+      const elapsed = red.attack ? now - red.attack.tick : Infinity;
+      const attack = elapsed >= 0 && elapsed < RED_STRIKE_FRAMES ? red.attack : undefined;
       const to = this.projection.tileToWorld(attack?.target.x ?? x, attack?.target.y ?? y);
       const from = this.projection.tileToWorld(attack ? x : sprite.previous.x, attack ? y : sprite.previous.y);
-      const moving = Math.hypot(x - sprite.previous.x, y - sprite.previous.y) > 0.001;
+      const step = Math.hypot(x - sprite.previous.x, y - sprite.previous.y);
+      const moving = step > 0.001;
       if (moving || attack) {
-        const direction = Math.atan2(to.y - from.y, to.x - from.x);
-        sprite.facing = (Math.round(direction * RED_FACINGS / (2 * Math.PI)) + RED_FACINGS) % RED_FACINGS;
+        sprite.facing = redOneFacing(to.x - from.x, to.y - from.y);
       }
       const tx = sprite.previous.x + (x - sprite.previous.x) * clock.alpha;
       const ty = sprite.previous.y + (y - sprite.previous.y) * clock.alpha;
       const point = this.projection.tileToWorld(tx, ty);
-      const frame = attack
-        ? RED_FIRST_STRIKE_FRAME + (animated ? elapsed : 2)
-        : moving && animated ? (clock.tick + red.id) % RED_WALK_FRAMES : RED_IDLE_FRAME;
+      const frame = redOneFrame(sprite.walked + step * clock.alpha, moving, now + red.id, elapsed, animated);
       const depth = this.iso ? Math.max(2 + (tx + ty) * 0.01, this.frontDepthAt(tx, ty) + 1e-6) : 10.5;
       sprite.image.setFrame(frame * RED_FACINGS + sprite.facing).setPosition(point.x, point.y).setDepth(depth);
     }
