@@ -10,6 +10,7 @@
 import { BuildingType } from '../../../engine';
 import { NEIGHBOURS_4 } from '../../../engine/world/grid';
 import type { ArchitectureTier, CropStage } from '../../visual/rules';
+import { backToFront, type ModelBounds } from './partOrder';
 import {
   RES,
   door,
@@ -89,6 +90,40 @@ function turnedBounds(point: (x: number, y: number) => Pt, x0: number, y0: numbe
   return { x0: Math.min(a.x, b.x), y0: Math.min(a.y, b.y), x1: Math.max(a.x, b.x), y1: Math.max(a.y, b.y) };
 }
 
+interface ModelPart {
+  readonly bounds: ModelBounds;
+  readonly draw: () => void;
+}
+
+function part(x0: number, y0: number, x1: number, y1: number, draw: () => void): ModelPart {
+  return { bounds: { x0: Math.min(x0, x1), y0: Math.min(y0, y1), x1: Math.max(x0, x1), y1: Math.max(y0, y1) }, draw };
+}
+
+function housePart(p: Painter, spec: HouseSpec, draw = () => house(p, spec)): ModelPart {
+  return { bounds: spec, draw };
+}
+
+function paintParts(p: Painter, parts: readonly ModelPart[]): void {
+  const point = p.orientation?.point;
+  for (const piece of backToFront(parts, ({ bounds: b }) => point ? turnedBounds(point, b.x0, b.y0, b.x1, b.y1) : b)) piece.draw();
+}
+
+function barrelPart(p: Painter, x: number, y: number, h?: number): ModelPart {
+  return part(x - 0.07, y - 0.07, x + 0.07, y + 0.07, () => barrel(p, x, y, h));
+}
+
+function logPart(p: Painter, x0: number, x1: number, y: number, rows: number): ModelPart {
+  return part(x0 - 0.04, y - rows * 0.045, x1 + 0.04, y + rows * 0.045, () => logPile(p, x0, x1, y, rows));
+}
+
+function visibleSide(p: Painter, side: 'sw' | 'se'): 'sw' | 'se' | null {
+  const rotation = p.orientation?.rotation ?? 0;
+  if (!rotation) return side;
+  if (rotation === 1 && side === 'se') return 'sw';
+  if (rotation === 3 && side === 'sw') return 'se';
+  return null;
+}
+
 /** A small solid block: two visible walls and a top. */
 export function block(p: Painter, x0: number, y0: number, x1: number, y1: number, z0: number, z1: number, colour: string, kind: 'stone' | 'planks' | 'plain' = 'plain'): void {
   if (z0 === 0) p.volumes.push({ x0, y0, x1, y1, h: z1 });
@@ -136,11 +171,13 @@ export function barrel(p: Painter, x: number, y: number, h = 10): void {
 export function logPile(p: Painter, x0: number, x1: number, y: number, rows = 3): void {
   const { ctx, at, r } = p;
   const rad = 3.2 * RES;
+  const turn = p.orientation?.rotation ?? 0;
   for (let row = 0; row < rows; row++) {
     for (let k = 0; k < rows - row; k++) {
-      const off = (k - (rows - row - 1) / 2) * 0.09;
+      const off = (k - (rows - row - 1) / 2) * 0.09 * (turn === 1 || turn === 2 ? -1 : 1);
       const a = at(x0, y + off, (row * 5.5 + 3) * 1);
       const b = at(x1, y + off, (row * 5.5 + 3) * 1);
+      const cut = turn >= 2 ? a : b;
       ctx.strokeStyle = shade('#7a5230', 0.85 + r() * 0.3);
       ctx.lineWidth = rad * 2;
       ctx.lineCap = 'round';
@@ -151,12 +188,12 @@ export function logPile(p: Painter, x0: number, x1: number, y: number, rows = 3)
       ctx.lineCap = 'butt';
       ctx.fillStyle = '#c8a06a';
       ctx.beginPath();
-      ctx.ellipse(b.x, b.y, rad * 0.8, rad * 0.9, 0, 0, Math.PI * 2);
+      ctx.ellipse(cut.x, cut.y, rad * 0.8, rad * 0.9, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = '#8a6438';
       ctx.lineWidth = 0.6 * RES;
       ctx.beginPath();
-      ctx.ellipse(b.x, b.y, rad * 0.4, rad * 0.45, 0, 0, Math.PI * 2);
+      ctx.ellipse(cut.x, cut.y, rad * 0.4, rad * 0.45, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
   }
@@ -191,8 +228,8 @@ export function house(p: Painter, s: HouseSpec): void {
   const { point, rotation, groundAt } = orientation;
   const bounds = turnedBounds(point, s.x0, s.y0, s.x1, s.y1);
   const ridge = rotation % 2 === 1 && s.ridge !== 'hip' ? (s.ridge === 'x' ? 'y' : 'x') : s.ridge;
-  const facade = s.door ?? (s.door === null ? null : 'sw');
-  const door = rotation === 1 && facade === 'se' ? 'sw' : rotation === 3 && facade === 'sw' ? 'se' : null;
+  const facade = s.door === undefined ? 'sw' : s.door;
+  const door = facade === null ? null : visibleSide(p, facade);
   const chimney = s.chimney == null ? undefined : point(
     s.x0 + (s.x1 - s.x0) * s.chimney,
     s.ridge === 'y' ? s.y0 + (s.y1 - s.y0) * 0.3 : (s.y0 + s.y1) / 2 - 0.08,
@@ -258,7 +295,7 @@ function drawHouse(p: Painter, s: HouseSpec, chimney?: Pt): void {
       [x0, y1],
     ] as const)
       line(ctx, at(x, y, plinthH), at(x, y, wall), shade(mats.timber, 1.1), 2.6);
-    rafters(p, s, o, 1);
+    rafters(p, s, o, 0);
     return;
   }
 
@@ -351,6 +388,25 @@ function rafters(p: Painter, s: HouseSpec, o: number, covered: number): void {
   const xm = (x0 + x1) / 2;
   const ym = (y0 + y1) / 2;
   const n = 6;
+  if (s.ridge === 'hip') {
+    const alongX = x1 - x0 >= y1 - y0;
+    const half = Math.min(x1 - x0, y1 - y0) / 2;
+    const ridgeStart = alongX ? at(x0 + half, ym, wall + roof) : at(xm, y0 + half, wall + roof);
+    const ridgeEnd = alongX ? at(x1 - half, ym, wall + roof) : at(xm, y1 - half, wall + roof);
+    const brace = (eave: Pt, ridge: Pt): void => {
+      line(p.ctx, { x: eave.x + (ridge.x - eave.x) * covered, y: eave.y + (ridge.y - eave.y) * covered }, ridge, colour, 1.6);
+    };
+    line(p.ctx, ridgeStart, ridgeEnd, colour, 2);
+    brace(at(x0 - o, y0 - o, wall), ridgeStart);
+    brace(at(x1 + o, y1 + o, wall), ridgeEnd);
+    brace(at(x1 + o, y0 - o, wall), alongX ? ridgeEnd : ridgeStart);
+    brace(at(x0 - o, y1 + o, wall), alongX ? ridgeStart : ridgeEnd);
+    brace(at(xm, y0 - o, wall), alongX ? at(xm, ym, wall + roof) : ridgeStart);
+    brace(at(xm, y1 + o, wall), alongX ? at(xm, ym, wall + roof) : ridgeEnd);
+    brace(at(x0 - o, ym, wall), alongX ? ridgeStart : at(xm, ym, wall + roof));
+    brace(at(x1 + o, ym, wall), alongX ? ridgeEnd : at(xm, ym, wall + roof));
+    return;
+  }
   if (s.ridge === 'y') {
     line(p.ctx, at(xm, y0 - o, wall + roof), at(xm, y1 + o, wall + roof), colour, 2);
     for (let k = 0; k <= n; k++) {
@@ -400,22 +456,31 @@ function fence(p: Painter, pts: ReadonlyArray<readonly [number, number]>, colour
   }
 }
 
+function fenceParts(p: Painter, points: ReadonlyArray<readonly [number, number]>): ModelPart[] {
+  return points.slice(1).map((b, i) => {
+    const a = points[i]!;
+    return part(a[0], a[1], b[0], b[1], () => fence(p, [a, b]));
+  });
+}
+
 // ── Building types ───────────────────────────────────────────────────────
 
 function hall(p: Painter): void {
   yard(p, 3, 3);
   const stone = p.tier >= 1;
-  house(p, { x0: 0.3, y0: 0.35, x1: 2.75, y1: 2.0, wall: 46, roof: 62, ridge: 'x', door: 'sw', windows: 4, chimney: 0.3, plinth: stone ? 10 : 6, walls: p.tier === 2 ? 'stone' : 'daub' });
+  const parts = [housePart(p, { x0: 0.3, y0: 0.35, x1: 2.75, y1: 2.0, wall: 46, roof: 62, ridge: 'x', door: 'sw', windows: 4, chimney: 0.3, plinth: stone ? 10 : 6, walls: p.tier === 2 ? 'stone' : 'daub' })];
   if (p.stage === 'complete') {
     // Porch over the door, benches and a hearth-stone outside.
-    house(p, { x0: 1.2, y0: 2.0, x1: 1.85, y1: 2.55, wall: 26, roof: 20, ridge: 'y', door: null, windows: 0, plinth: 3, walls: 'planks' });
-    barrel(p, 2.5, 2.4);
-    barrel(p, 2.65, 2.25, 9);
-    block(p, 0.4, 2.3, 0.95, 2.45, 0, 4, '#7a5230', 'planks');
+    parts.push(
+      housePart(p, { x0: 1.2, y0: 2.0, x1: 1.85, y1: 2.55, wall: 26, roof: 20, ridge: 'y', door: null, windows: 0, plinth: 3, walls: 'planks' }),
+      barrelPart(p, 2.5, 2.4),
+      barrelPart(p, 2.65, 2.25, 9),
+      part(0.4, 2.3, 0.95, 2.45, () => block(p, 0.4, 2.3, 0.95, 2.45, 0, 4, '#7a5230', 'planks')),
+    );
   }
+  paintParts(p, parts);
 }
 
-/** Three cottages from one kit: gabled along x, gabled along y with a lean-to, and hipped with a garden. */
 /** A clay bread oven on a stone plinth, with a few logs beside it. */
 function oven(p: Painter, x: number, y: number): void {
   const { ctx, at } = p;
@@ -430,44 +495,57 @@ function oven(p: Painter, x: number, y: number): void {
   ctx.ellipse(c.x - 2.5 * RES, c.y, 3.5 * RES, 7 * RES, 0, Math.PI, 0);
   ctx.fill();
   // The mouth faces the front (south-west).
-  const m = at(x + 0.08, y + 0.24, 3);
-  ctx.fillStyle = '#2a1a10';
-  ctx.beginPath();
-  ctx.ellipse(m.x + 1 * RES, m.y + 1 * RES, 2.6 * RES, 3.6 * RES, 0, Math.PI, 0);
-  ctx.fill();
+  if (visibleSide(p, 'sw')) {
+    const m = at(x + 0.14, y + 0.27, 3);
+    ctx.fillStyle = '#2a1a10';
+    ctx.beginPath();
+    ctx.ellipse(m.x, m.y + RES, 2.6 * RES, 3.6 * RES, 0, Math.PI, 0);
+    ctx.fill();
+  }
   logPile(p, x + 0.4, x + 0.7, y + 0.3, 1);
 }
 
+function ovenPart(p: Painter, x: number, y: number): ModelPart {
+  return part(x, y, x + 0.74, y + 0.33, () => oven(p, x, y));
+}
+
+/** Three cottages: a gable, a gable with a lean-to, and a hipped roof with a garden. */
 function cottage(p: Painter, variant: number): void {
   yard(p, 2, 2, '#8a7a52');
+  const parts: ModelPart[] = [];
   if (variant === 1) {
-    house(p, { x0: 0.35, y0: 0.3, x1: 1.45, y1: 1.65, wall: 30, roof: 36, ridge: 'y', door: 'sw', windows: 1, chimney: 0.5 });
+    parts.push(housePart(p, { x0: 0.35, y0: 0.3, x1: 1.45, y1: 1.65, wall: 30, roof: 36, ridge: 'y', door: 'sw', windows: 1, chimney: 0.5 }));
     if (p.stage === 'complete') {
-      house(p, { x0: 1.45, y0: 0.75, x1: 1.8, y1: 1.5, wall: 18, roof: 8, ridge: 'y', door: null, windows: 0, plinth: 2, walls: 'planks', overhang: 0.06 });
-      logPile(p, 0.45, 1.0, 1.85, 2);
-      if (p.extra) oven(p, 1.2, 1.62);
+      parts.push(
+        housePart(p, { x0: 1.45, y0: 0.75, x1: 1.8, y1: 1.5, wall: 18, roof: 8, ridge: 'y', door: null, windows: 0, plinth: 2, walls: 'planks', overhang: 0.06 }),
+        logPart(p, 0.45, 1.0, 1.85, 2),
+      );
+      if (p.extra) parts.push(ovenPart(p, 1.2, 1.66));
     }
-    return;
-  }
-  if (variant === 2) {
-    if (p.stage === 'complete') fence(p, [[1.15, 1.95], [1.9, 1.95], [1.9, 1.15]]);
-    house(p, { x0: 0.3, y0: 0.3, x1: 1.35, y1: 1.35, wall: 30, roof: 32, ridge: 'hip', door: 'sw', windows: 1, chimney: null });
+  } else if (variant === 2) {
+    parts.push(housePart(p, { x0: 0.3, y0: 0.3, x1: 1.35, y1: 1.35, wall: 30, roof: 32, ridge: 'hip', door: 'sw', windows: 1, chimney: null }));
     if (p.stage === 'complete') {
-      const { ctx, at, r } = p;
-      for (let k = 0; k < 10; k++) {
-        const q = at(1.25 + r() * 0.55, 1.25 + r() * 0.55);
-        ctx.fillStyle = r() < 0.5 ? '#4e7a2e' : '#6a9a3a';
-        ctx.beginPath();
-        ctx.ellipse(q.x, q.y - 2 * RES, 3.5 * RES, 2.4 * RES, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      if (p.extra) oven(p, 0.2, 1.52);
+      parts.push(...fenceParts(p, [[1.15, 1.95], [1.9, 1.95], [1.9, 1.15]]));
+      parts.push(part(1.42, 1.42, 1.84, 1.84, () => {
+        const { ctx, at, r } = p;
+        for (let k = 0; k < 10; k++) {
+          const q = at(1.42 + r() * 0.42, 1.42 + r() * 0.42);
+          ctx.fillStyle = r() < 0.5 ? '#4e7a2e' : '#6a9a3a';
+          ctx.beginPath();
+          ctx.ellipse(q.x, q.y - 2 * RES, 3.5 * RES, 2.4 * RES, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }));
+      if (p.extra) parts.push(ovenPart(p, 0.2, 1.52));
     }
-    return;
+  } else {
+    parts.push(housePart(p, { x0: 0.25, y0: 0.4, x1: 1.7, y1: 1.4, wall: 30, roof: 36, ridge: 'x', door: 'sw', doorAt: 0.35, windows: 2, chimney: 0.78 }));
+    if (p.stage === 'complete') {
+      parts.push(barrelPart(p, 1.85, 1.6));
+      if (p.extra) parts.push(ovenPart(p, 1.05, 1.55));
+    }
   }
-  house(p, { x0: 0.25, y0: 0.4, x1: 1.7, y1: 1.4, wall: 30, roof: 36, ridge: 'x', door: 'sw', doorAt: 0.35, windows: 2, chimney: 0.78 });
-  if (p.stage === 'complete') barrel(p, 1.85, 1.6);
-  if (p.stage === 'complete' && p.extra) oven(p, 1.05, 1.55);
+  paintParts(p, parts);
 }
 
 /** Variant 0: grain in long furrows, stooked after harvest. Variant 1: vegetable beds (cabbages and leeks). */
@@ -478,6 +556,7 @@ function farm(p: Painter, crop: CropStage, variant = 0): void {
   const soil = crop === 'snow' ? '#e2e8ec' : crop === 'bare' ? '#5e4428' : '#6b4f2c';
   poly(ctx, [at(0.05, 0.05), at(w - 0.05, 0.05), at(w - 0.05, h - 0.05), at(0.05, h - 0.05)], soil);
   const colour: Partial<Record<CropStage, string>> = { sprouts: '#8fd06a', green: '#5f9e32', golden: '#d8b440', stubble: '#b8a060' };
+  const parts: ModelPart[] = [];
   const c = colour[crop];
   const tall = crop === 'green' || crop === 'golden' ? 1 : crop === 'sprouts' ? 0.4 : 0.3;
   if (variant === 1) {
@@ -513,16 +592,20 @@ function farm(p: Painter, crop: CropStage, variant = 0): void {
       [1.9, 1.9],
       [2.9, 2.4],
       [1.3, 2.6],
-    ] as const) stook(p, sx + (r() - 0.5) * 0.15, sy + (r() - 0.5) * 0.15);
+    ] as const) {
+      const x = sx + (r() - 0.5) * 0.15;
+      const y = sy + (r() - 0.5) * 0.15;
+      parts.push(part(x - 0.07, y - 0.07, x + 0.07, y + 0.07, () => stook(p, x, y)));
+    }
   }
-  fence(p, [
+  parts.push(...fenceParts(p, [
     [0.05, h - 0.05],
     [w - 0.05, h - 0.05],
     [w - 0.05, 0.05],
-  ]);
+  ]));
   // A small barn in the north corner and a scarecrow.
-  house(p, { x0: 0.15, y0: 0.15, x1: 0.95, y1: 0.95, wall: 20, roof: 22, ridge: 'y', door: 'sw', windows: 0, chimney: null, walls: 'planks', plinth: 2 });
-  if (p.stage === 'complete' && crop !== 'snow') {
+  parts.push(housePart(p, { x0: 0.15, y0: 0.15, x1: 0.95, y1: 0.95, wall: 20, roof: 22, ridge: 'y', door: 'sw', windows: 0, chimney: null, walls: 'planks', plinth: 2 }));
+  if (p.stage === 'complete' && crop !== 'snow') parts.push(part(2.35, 1.45, 2.45, 1.55, () => {
     const s = at(2.4, 1.5);
     line(ctx, s, { x: s.x, y: s.y - 18 * RES }, '#6a4424', 1.6);
     line(ctx, { x: s.x - 6 * RES, y: s.y - 13 * RES }, { x: s.x + 6 * RES, y: s.y - 13 * RES }, '#6a4424', 1.4);
@@ -532,64 +615,71 @@ function farm(p: Painter, crop: CropStage, variant = 0): void {
     ctx.beginPath();
     ctx.ellipse(s.x, s.y - 17 * RES, 2.6 * RES, 2.6 * RES, 0, 0, Math.PI * 2);
     ctx.fill();
-  }
+  }));
+  paintParts(p, parts);
 }
 
 function lumberCamp(p: Painter): void {
   yard(p, 2, 2, '#8a6a42');
   const { ctx, at } = p;
-  // An open shed: posts and a single-pitch roof over a sawhorse.
-  const posts: Array<[number, number]> = [
-    [0.3, 0.3],
-    [1.2, 0.3],
-    [1.2, 1.0],
-    [0.3, 1.0],
-  ];
-  if (p.stage !== 'frame') {
-    for (const [x, y] of posts) line(ctx, at(x, y, 0), at(x, y, 26), shade(p.mats.timber, 1.2), 2.6);
-    p.volumes.push({ x0: 0.3, y0: 0.3, x1: 1.2, y1: 1.0, h: 26 });
-  }
-  if (p.stage === 'complete' || p.stage === 'roof') {
-    face(ctx, at(0.18, 1.12, 24), at(1.32, 1.12, 24), at(0.18, 0.18, 34), (w, h) => planks(ctx, w, h, p.r, '#7a5230', 0.95, false));
-  } else house(p, { x0: 0.3, y0: 0.3, x1: 1.2, y1: 1.0, wall: 24, roof: 10, ridge: 'x', door: null, windows: 0, walls: 'planks' });
+  const shed = part(0.3, 0.3, 1.2, 1.0, () => {
+    if (p.stage === 'frame' || p.stage === 'walls') {
+      house(p, { x0: 0.3, y0: 0.3, x1: 1.2, y1: 1.0, wall: 24, roof: 10, ridge: 'x', door: null, windows: 0, walls: 'planks' });
+      return;
+    }
+    // The posts meet the sloping roof at their own heights.
+    for (const x of [0.3, 1.2]) for (const [y, z] of [[0.3, 32.7], [1.0, 25.3]] as const) {
+      line(ctx, at(x, y, 0), at(x, y, z), shade(p.mats.timber, 1.2), 2.6);
+    }
+    p.volumes.push({ x0: 0.3, y0: 0.3, x1: 1.2, y1: 1.0, h: 30 });
+    face(ctx, at(0.18, 1.12, 24), at(1.32, 1.12, 24), at(0.18, 0.18, 34), (w, h) => {
+      planks(ctx, w, h, p.r, '#7a5230', 0.95, false);
+      if (p.snow) snowCover(ctx, w, h, p.r);
+    });
+  });
+  const parts = [shed];
   if (p.stage === 'complete') {
-    logPile(p, 0.3, 1.2, 1.5, 3);
-    logPile(p, 1.35, 1.85, 0.55, 2);
-    block(p, 1.5, 1.45, 1.75, 1.7, 0, 6, '#8a6438', 'planks');
-    line(ctx, at(1.62, 1.57, 6), at(1.7, 1.5, 14), '#4a4a4a', 1.4);
+    parts.push(logPart(p, 0.3, 1.2, 1.5, 3), logPart(p, 1.35, 1.85, 0.55, 2));
+    parts.push(part(1.5, 1.45, 1.75, 1.7, () => {
+      block(p, 1.5, 1.45, 1.75, 1.7, 0, 6, '#8a6438', 'planks');
+      line(ctx, at(1.62, 1.57, 6), at(1.7, 1.5, 14), '#4a4a4a', 1.4);
+    }));
   }
+  paintParts(p, parts);
 }
 
 function quarry(p: Painter): void {
   const { ctx, at, r } = p;
+  const pit = p.orientation?.groundAt ?? at;
   // A stepped pit cut into the rock.
-  poly(ctx, [at(0.08, 0.08), at(1.92, 0.08), at(1.92, 1.92), at(0.08, 1.92)], '#8e8a84');
+  poly(ctx, [pit(0.08, 0.08), pit(1.92, 0.08), pit(1.92, 1.92), pit(0.08, 1.92)], '#8e8a84');
   for (let k = 0; k < 3; k++) {
     const i = 0.2 + k * 0.2;
     const depth = 6 + k * 6;
-    poly(ctx, [at(i, i, -depth), at(1.75 - k * 0.12, i, -depth), at(1.75 - k * 0.12, 1.75 - k * 0.12, -depth), at(i, 1.75 - k * 0.12, -depth)], shade('#8e8a84', 0.82 - k * 0.1));
-    face(ctx, at(i, i, -depth), at(1.75 - k * 0.12, i, -depth), at(i, i, -depth + 6), (w, h) => stone(ctx, w, h, r, '#9a948c', 0.7));
-    face(ctx, at(i, i, -depth), at(i, 1.75 - k * 0.12, -depth), at(i, i, -depth + 6), (w, h) => stone(ctx, w, h, r, '#9a948c', 0.95));
+    const end = 2 - i;
+    poly(ctx, [pit(i, i, -depth), pit(end, i, -depth), pit(end, end, -depth), pit(i, end, -depth)], shade('#8e8a84', 0.82 - k * 0.1));
+    face(ctx, pit(i, i, -depth), pit(end, i, -depth), pit(i, i, -depth + 6), (w, h) => stone(ctx, w, h, r, '#9a948c', 0.7));
+    face(ctx, pit(i, i, -depth), pit(i, end, -depth), pit(i, i, -depth + 6), (w, h) => stone(ctx, w, h, r, '#9a948c', 0.95));
   }
   if (p.stage === 'frame') return;
   // A timber derrick and cut blocks.
-  const base = at(1.65, 0.35);
-  line(ctx, base, { x: base.x, y: base.y - 58 * RES }, '#6a4424', 3);
-  line(ctx, { x: base.x, y: base.y - 58 * RES }, { x: base.x - 34 * RES, y: base.y - 44 * RES }, '#6a4424', 2.4);
-  line(ctx, { x: base.x - 30 * RES, y: base.y - 46 * RES }, { x: base.x - 30 * RES, y: base.y - 20 * RES }, '#3a3a3a', 0.8);
+  const mast = at(1.65, 0.35, 58);
+  const boom = at(1.3, 0.65, 44);
+  line(ctx, at(1.65, 0.35), mast, '#6a4424', 3);
+  line(ctx, mast, boom, '#6a4424', 2.4);
+  line(ctx, boom, at(1.3, 0.65, 18), '#3a3a3a', 0.8);
   p.volumes.push({ x0: 1.6, y0: 0.3, x1: 1.7, y1: 0.4, h: 58 });
   for (let k = 0; k < 4; k++) block(p, 0.25 + k * 0.28, 1.7, 0.47 + k * 0.28, 1.88, 0, 7 + (k % 2) * 3, '#c4beb4', 'stone');
 }
 
 function warehouse(p: Painter): void {
   yard(p, 3, 2);
-  house(p, { x0: 0.25, y0: 0.3, x1: 2.75, y1: 1.45, wall: 36, roof: 34, ridge: 'x', door: 'sw', doorAt: 0.5, windows: 2, chimney: null, walls: p.tier === 0 ? 'planks' : p.tier === 2 ? 'stone' : 'daub', plinth: 6 });
+  const parts = [housePart(p, { x0: 0.25, y0: 0.3, x1: 2.75, y1: 1.45, wall: 36, roof: 34, ridge: 'x', door: 'sw', doorAt: 0.5, windows: 2, chimney: null, walls: p.tier === 0 ? 'planks' : p.tier === 2 ? 'stone' : 'daub', plinth: 6 })];
   if (p.stage === 'complete') {
-    for (let k = 0; k < 3; k++) block(p, 0.3 + k * 0.3, 1.6, 0.52 + k * 0.3, 1.82, 0, 8, '#9a6a3a', 'planks');
-    barrel(p, 2.2, 1.75);
-    barrel(p, 2.45, 1.7);
-    barrel(p, 2.33, 1.88, 9);
+    for (let x = 0.3; x < 1; x += 0.3) parts.push(part(x, 1.6, x + 0.22, 1.82, () => block(p, x, 1.6, x + 0.22, 1.82, 0, 8, '#9a6a3a', 'planks')));
+    parts.push(barrelPart(p, 2.2, 1.75), barrelPart(p, 2.45, 1.7), barrelPart(p, 2.33, 1.88, 9));
   }
+  paintParts(p, parts);
 }
 
 function well(p: Painter): void {
@@ -640,91 +730,106 @@ function well(p: Painter): void {
   ctx.fillStyle = '#6a4424';
   ctx.fillRect(c.x - 2.5 * RES, c.y - 18 * RES, 5 * RES, 4 * RES);
   if (p.stage === 'complete') {
-    face(ctx, at(0.12, 0.85, 40), at(0.12, 0.15, 40), at(0.5, 0.85, 52), (w, hh) => roofing(ctx, w, hh, r, p.mats.roof, p.mats.roofColour, 0.8));
-    face(ctx, at(0.88, 0.85, 40), at(0.88, 0.15, 40), at(0.5, 0.85, 52), (w, hh) => roofing(ctx, w, hh, r, p.mats.roof, p.mats.roofColour, 1));
+    p.volumes.push({ x0: 0.12, y0: 0.15, x1: 0.88, y1: 0.85, h: 45 });
+    paintParts(p, [0.12, 0.88].map(x => part(x, 0.15, 0.5, 0.85, () => {
+      const lit = visibleSide(p, 'se') === null ? (x === 0.12 ? 1 : 0.8) : (x === 0.88 ? 1 : 0.8);
+      face(ctx, at(x, 0.85, 40), at(x, 0.15, 40), at(0.5, 0.85, 52), (w, hh) => {
+        roofing(ctx, w, hh, r, p.mats.roof, p.mats.roofColour, lit);
+        if (p.snow) snowCover(ctx, w, hh, r);
+      });
+    })));
   }
 }
 
 function granary(p: Painter): void {
   yard(p, 2, 2, '#8a7a52');
   const { ctx, at } = p;
-  // Raised on staddle stones against damp and rats.
-  for (const [x, y] of [
-    [0.4, 1.55],
-    [1.0, 1.55],
-    [1.6, 1.55],
-    [1.6, 1.0],
-    [1.6, 0.45],
-  ] as const) {
-    const b = at(x, y);
-    ctx.fillStyle = shade(p.mats.stone, 0.9);
-    ctx.fillRect(b.x - 2.4 * RES, b.y - 10 * RES, 4.8 * RES, 10 * RES);
-    ctx.fillStyle = shade(p.mats.stone, 1.15);
-    ctx.beginPath();
-    ctx.ellipse(b.x, b.y - 10 * RES, 5 * RES, 2.6 * RES, 0, 0, Math.PI * 2);
-    ctx.fill();
+  // Supports on all four sides are visible as the granary turns.
+  const supports: ModelPart[] = [];
+  for (const x of [0.4, 1.0, 1.6]) for (const y of [0.42, 1.0, 1.55]) {
+    if (x === 1.0 && y === 1.0) continue;
+    supports.push(part(x - 0.04, y - 0.04, x + 0.04, y + 0.04, () => {
+      const b = at(x, y);
+      ctx.fillStyle = shade(p.mats.stone, 0.9);
+      ctx.fillRect(b.x - 2.4 * RES, b.y - 10 * RES, 4.8 * RES, 10 * RES);
+      ctx.fillStyle = shade(p.mats.stone, 1.15);
+      ctx.beginPath();
+      ctx.ellipse(b.x, b.y - 10 * RES, 5 * RES, 2.6 * RES, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }));
   }
-  ctx.save();
-  ctx.translate(0, -10 * RES);
-  house(p, { x0: 0.35, y0: 0.35, x1: 1.65, y1: 1.6, wall: 26, roof: 36, ridge: 'hip', door: 'sw', windows: 0, chimney: null, walls: 'planks', plinth: 2 });
-  ctx.restore();
-  if (p.stage === 'complete') {
-    const s = at(0.85, 1.6);
-    for (let k = 0; k < 4; k++) line(ctx, { x: s.x - 6 * RES + k * 2.5 * RES, y: s.y + k * 1.3 * RES }, { x: s.x - 2 * RES + k * 2.5 * RES, y: s.y - 10 * RES + k * 1.3 * RES }, '#6a4424', 1.2);
-  }
+  paintParts(p, supports);
+  const spec: HouseSpec = { x0: 0.35, y0: 0.35, x1: 1.65, y1: 1.6, wall: 26, roof: 36, ridge: 'hip', door: 'sw', windows: 0, chimney: null, walls: 'planks', plinth: 2 };
+  const parts = [housePart(p, spec, () => {
+    ctx.save();
+    ctx.translate(0, -10 * RES);
+    house(p, spec);
+    ctx.restore();
+  })];
+  if (p.stage === 'complete') parts.push(part(0.92, 1.6, 1.08, 1.91, () => {
+    for (const x of [0.92, 1.08]) line(ctx, at(x, 1.91), at(x, 1.6, 11), '#52391f', 1.2);
+    for (let k = 0; k <= 4; k++) line(ctx, at(0.91, 1.91 - k * 0.075, k * 2.6), at(1.09, 1.91 - k * 0.075, k * 2.6), '#795736', 1.3);
+  }));
+  paintParts(p, parts);
 }
 
 function workshop(p: Painter): void {
   yard(p, 2, 2, '#7a6a4a');
-  house(p, { x0: 0.3, y0: 0.3, x1: 1.6, y1: 1.3, wall: 30, roof: 30, ridge: 'x', door: 'sw', doorAt: 0.3, windows: 1, chimney: 0.85, plinth: 6 });
+  const parts = [housePart(p, { x0: 0.3, y0: 0.3, x1: 1.6, y1: 1.3, wall: 30, roof: 30, ridge: 'x', door: 'sw', doorAt: 0.3, windows: 1, chimney: 0.85, plinth: 6 })];
   if (p.stage === 'complete') {
     // An anvil on a stump and a quench tub out front.
-    block(p, 1.0, 1.5, 1.2, 1.7, 0, 7, '#6a4424', 'planks');
-    block(p, 0.98, 1.55, 1.22, 1.65, 7, 10, '#3a3a3e');
-    barrel(p, 1.55, 1.65, 7);
-    logPile(p, 0.35, 0.75, 1.7, 2);
+    parts.push(part(0.98, 1.5, 1.22, 1.7, () => {
+      block(p, 1.0, 1.5, 1.2, 1.7, 0, 7, '#6a4424', 'planks');
+      block(p, 0.98, 1.55, 1.22, 1.65, 7, 10, '#3a3a3e');
+    }), barrelPart(p, 1.55, 1.65, 7), logPart(p, 0.35, 0.75, 1.7, 2));
   }
+  paintParts(p, parts);
 }
 
 function market(p: Painter, w: number, h: number): void {
   yard(p, w, h, '#9a8a62');
-  const { ctx, at, r } = p;
   const awnings = ['#b8433a', '#3a6fa8', '#c9a43a', '#4a8a4a'];
   const stalls = Math.max(2, Math.round(w * 1.3));
+  const parts: ModelPart[] = [];
   for (let k = 0; k < stalls; k++) {
     const x0 = 0.2 + (k * (w - 0.4)) / stalls;
     const x1 = x0 + (w - 0.4) / stalls - 0.12;
     const y0 = h - 1.05;
     const y1 = h - 0.35;
     const colour = awnings[k % awnings.length] as string;
-    block(p, x0, y1 - 0.18, x1, y1, 0, 10, '#8a6038', 'planks');
-    if (p.stage === 'frame') continue;
-    for (const x of [x0, x1]) for (const y of [y0, y1]) line(ctx, at(x, y, 0), at(x, y, 22), '#5a3a20', 1.6);
-    p.volumes.push({ x0, y0, x1, y1, h: 22 });
-    if (p.stage === 'walls') continue;
-    face(ctx, at(x0 - 0.05, y1 + 0.08, 20), at(x1 + 0.05, y1 + 0.08, 20), at(x0 - 0.05, y0, 28), (ww, hh) => {
-      for (let s = 0; s < ww; s += 6 * RES) {
-        ctx.fillStyle = (s / (6 * RES)) % 2 < 1 ? colour : '#efe6d0';
-        ctx.fillRect(s, 0, 6 * RES, hh);
-      }
-      ctx.fillStyle = 'rgba(0,0,0,0.15)';
-      ctx.fillRect(0, 0, ww, 2 * RES);
-    });
-    if (p.stage === 'complete') {
-      for (let g = 0; g < 5; g++) {
-        const q = at(x0 + 0.08 + r() * (x1 - x0 - 0.16), y1 - 0.09, 10);
-        ctx.fillStyle = ['#d8a030', '#a83a2a', '#6a9a3a', '#c8c0a0'][g % 4] as string;
-        ctx.beginPath();
-        ctx.ellipse(q.x, q.y - 1.5 * RES, 2.6 * RES, 1.8 * RES, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
+    parts.push(part(x0, y0, x1, y1, () => marketStall(p, x0, y0, x1, y1, colour)));
   }
   if (p.stage === 'complete') {
-    barrel(p, 0.4, 0.5);
-    barrel(p, 0.6, 0.4, 9);
-    block(p, w - 0.7, 0.35, w - 0.4, 0.6, 0, 8, '#9a6a3a', 'planks');
+    parts.push(barrelPart(p, 0.4, 0.5), barrelPart(p, 0.6, 0.4, 9),
+      part(w - 0.7, 0.35, w - 0.4, 0.6, () => block(p, w - 0.7, 0.35, w - 0.4, 0.6, 0, 8, '#9a6a3a', 'planks')));
   }
+  paintParts(p, parts);
+}
+
+function marketStall(p: Painter, x0: number, y0: number, x1: number, y1: number, colour: string): void {
+  const { ctx, at, r } = p;
+  block(p, x0, y1 - 0.18, x1, y1, 0, 10, '#8a6038', 'planks');
+  if (p.stage === 'frame') return;
+  for (const x of [x0, x1]) for (const y of [y0, y1]) line(ctx, at(x, y, 0), at(x, y, 22), '#5a3a20', 1.6);
+  p.volumes.push({ x0, y0, x1, y1, h: 22 });
+  if (p.stage === 'walls') return;
+  if (p.stage === 'complete') {
+    for (let g = 0; g < 5; g++) {
+      const q = at(x0 + 0.08 + r() * (x1 - x0 - 0.16), y1 - 0.09, 10);
+      ctx.fillStyle = ['#d8a030', '#a83a2a', '#6a9a3a', '#c8c0a0'][g % 4] as string;
+      ctx.beginPath();
+      ctx.ellipse(q.x, q.y - 1.5 * RES, 2.6 * RES, 1.8 * RES, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  face(ctx, at(x0 - 0.05, y1 + 0.08, 20), at(x1 + 0.05, y1 + 0.08, 20), at(x0 - 0.05, y0, 28), (ww, hh) => {
+    for (let s = 0; s < ww; s += 6 * RES) {
+      ctx.fillStyle = (s / (6 * RES)) % 2 < 1 ? colour : '#efe6d0';
+      ctx.fillRect(s, 0, 6 * RES, hh);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.15)';
+    ctx.fillRect(0, 0, ww, 2 * RES);
+  });
 }
 
 function scriptorium(p: Painter, w: number, h: number): void {
@@ -735,9 +840,13 @@ function scriptorium(p: Painter, w: number, h: number): void {
     const tx = w - 0.75;
     const ty = (0.35 + h - 0.45) / 2;
     block(p, tx - 0.12, ty - 0.12, tx + 0.12, ty + 0.12, 70, 92, '#d8d0bc');
-    const apex = p.at(tx, ty, 110);
-    poly(p.ctx, [p.at(tx - 0.16, ty + 0.16, 92), p.at(tx + 0.16, ty + 0.16, 92), apex], shade(p.mats.roofColour, 1));
-    poly(p.ctx, [p.at(tx + 0.16, ty + 0.16, 92), p.at(tx + 0.16, ty - 0.16, 92), apex], shade(p.mats.roofColour, 0.7));
+    const centre = p.orientation?.point(tx, ty) ?? { x: tx, y: ty };
+    const at = p.orientation?.groundAt ?? p.at;
+    const { x, y } = centre;
+    const apex = at(x, y, 110);
+    const front = at(x + 0.16, y + 0.16, 92);
+    poly(p.ctx, [at(x - 0.16, y + 0.16, 92), front, apex], shade(p.mats.roofColour, 1));
+    poly(p.ctx, [front, at(x + 0.16, y - 0.16, 92), apex], shade(p.mats.roofColour, 0.7));
   }
 }
 
@@ -762,31 +871,34 @@ function ranch(p: Painter, w: number, h: number): void {
     ctx.ellipse(q.x, q.y, (2 + r() * 3) * RES, (1 + r()) * RES, 0, 0, Math.PI * 2);
     ctx.fill();
   }
+  const parts = [housePart(p, { x0: 0.2, y0: 0.2, x1: 1.5, y1: 1.2, wall: 22, roof: 18, ridge: 'x', door: 'sw', doorAt: 0.55, windows: 0, chimney: null, walls: 'planks', plinth: 2 })];
   if (p.stage !== 'frame') {
-    // The back and side rails first (behind the animals), then the shed.
-    fence(p, [[0.1, h - 0.1], [0.1, 0.1], [w - 0.1, 0.1], [w - 0.1, h - 0.1]]);
+    parts.push(
+      ...fenceParts(p, [[1.8, h - 0.1], [0.1, h - 0.1], [0.1, 0.1], [w - 0.1, 0.1], [w - 0.1, h - 0.1], [3.0, h - 0.1]]),
+    );
   }
-  house(p, { x0: 0.2, y0: 0.2, x1: 1.5, y1: 1.2, wall: 22, roof: 18, ridge: 'x', door: 'sw', doorAt: 0.55, windows: 0, chimney: null, walls: 'planks', plinth: 2 });
   if (p.stage === 'complete') {
     // Hay rack and a water trough along the back fence.
-    block(p, 1.75, 0.25, 2.35, 0.65, 0, 9, '#d6b04a');
-    for (let k = 0; k < 4; k++) line(ctx, at(1.78 + k * 0.18, 0.66, 0), at(1.78 + k * 0.18, 0.66, 12), '#6a4424', 1);
-    block(p, 2.7, 0.3, 3.6, 0.5, 0, 4, '#7a5230', 'planks');
-    poly(ctx, [at(2.75, 0.33, 4), at(3.55, 0.33, 4), at(3.55, 0.47, 4), at(2.75, 0.47, 4)], '#3e6a8a');
+    parts.push(part(1.75, 0.25, 2.35, 0.66, () => {
+      block(p, 1.75, 0.25, 2.35, 0.65, 0, 9, '#d6b04a');
+      if (visibleSide(p, 'sw')) {
+        for (let k = 0; k < 4; k++) line(ctx, at(1.78 + k * 0.18, 0.66, 0), at(1.78 + k * 0.18, 0.66, 12), '#6a4424', 1);
+      }
+    }), part(2.7, 0.3, 3.6, 0.5, () => {
+      block(p, 2.7, 0.3, 3.6, 0.5, 0, 4, '#7a5230', 'planks');
+      poly(ctx, [at(2.75, 0.33, 4), at(3.55, 0.33, 4), at(3.55, 0.47, 4), at(2.75, 0.47, 4)], '#3e6a8a');
+    }));
     if (p.extra) {
       // The inner pen: a fenced fold on the right with its own trough and a hay bale.
-      fence(p, [[2.5, 1.0], [w - 0.1, 1.0]]);
-      fence(p, [[2.5, 1.0], [2.5, 2.4]]);
-      block(p, 3.0, 1.25, 3.6, 1.4, 0, 3, '#7a5230', 'planks');
-      poly(ctx, [at(3.03, 1.27, 3), at(3.57, 1.27, 3), at(3.57, 1.38, 3), at(3.03, 1.38, 3)], '#3e6a8a');
-      block(p, 2.75, 1.9, 3.1, 2.15, 0, 5, '#d6b04a');
+      parts.push(...fenceParts(p, [[w - 0.1, 1.0], [2.5, 1.0], [2.5, 2.4]]),
+        part(3.0, 1.25, 3.6, 1.4, () => {
+          block(p, 3.0, 1.25, 3.6, 1.4, 0, 3, '#7a5230', 'planks');
+          poly(ctx, [at(3.03, 1.27, 3), at(3.57, 1.27, 3), at(3.57, 1.38, 3), at(3.03, 1.38, 3)], '#3e6a8a');
+        }),
+        part(2.75, 1.9, 3.1, 2.15, () => block(p, 2.75, 1.9, 3.1, 2.15, 0, 5, '#d6b04a')));
     }
   }
-  if (p.stage !== 'frame') {
-    // Front rails, open at the gate.
-    fence(p, [[w - 0.1, h - 0.1], [3.0, h - 0.1]]);
-    fence(p, [[1.8, h - 0.1], [0.1, h - 0.1]]);
-  }
+  paintParts(p, parts);
 }
 
 function stook(p: Painter, x: number, y: number): void {
@@ -866,18 +978,17 @@ function paintTower(p: Painter): void {
   const height = p.stage === 'walls' ? 41 : 62;
   block(p, 0.15, 0.15, 0.85, 0.85, 0, height, '#948b7a', 'stone');
   const { ctx, at } = p;
-  poly(ctx, [at(0.42, 0.85, 8), at(0.61, 0.85, 8), at(0.61, 0.85, 24), at(0.52, 0.85, 28), at(0.42, 0.85, 24)], '#33281e');
+  if (visibleSide(p, 'sw')) poly(ctx, [at(0.42, 0.85, 8), at(0.61, 0.85, 8), at(0.61, 0.85, 24), at(0.52, 0.85, 28), at(0.42, 0.85, 24)], '#33281e');
   if (p.stage === 'walls') return;
   block(p, 0.06, 0.06, 0.94, 0.94, 59, 65, '#716759', 'stone');
-  for (const x of [0.07, 0.41, 0.75]) {
-    block(p, x, 0.07, x + 0.18, 0.24, 65, 74, '#a19682', 'stone');
+  const parts: ModelPart[] = [];
+  for (const x of [0.07, 0.41, 0.75]) for (const y of [0.07, 0.41, 0.75]) {
+    parts.push(part(x, y, x + 0.18, y + 0.18, () => {
+      if (x === 0.41 && y === 0.41) block(p, x, y, x + 0.18, y + 0.18, 65, TOWER_BRAZIER_HEIGHT, '#51392e');
+      else block(p, x, y, x + 0.18, y + 0.18, 65, 74, '#a19682', 'stone');
+    }));
   }
-  for (const y of [0.41, 0.75]) {
-    block(p, 0.75, y, 0.93, y + 0.18, 65, 74, '#a19682', 'stone');
-    block(p, 0.07, y, 0.25, y + 0.18, 65, 74, '#a19682', 'stone');
-  }
-  block(p, 0.41, 0.41, 0.59, 0.59, 65, TOWER_BRAZIER_HEIGHT, '#51392e');
-  block(p, 0.41, 0.75, 0.59, 0.93, 65, 74, '#a19682', 'stone');
+  paintParts(p, parts);
 }
 
 function paintBarrier(p: Painter, type: BuildingType, mask: number): void {
