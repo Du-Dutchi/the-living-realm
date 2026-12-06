@@ -3,6 +3,7 @@ import { ALL_ACTIVITIES, type Citizen } from '../../engine';
 import { citizenOutfit, outfitColour, outfitSheet, type CitizenOutfit } from '../art/iso/clothing';
 import { FIG_H, FIG_OX, FIG_OY, FIG_RES, FIG_W, figureFrameName, isoPoseFrames, paintFigureSheet } from '../art/iso/figures';
 import { FIGURE_HEIGHT, facingOf, figureDetail, hatFor, paintedFacing, strideFrame, type CargoGood } from '../art/iso/rig';
+import { pilotAnimationPhase, type PilotAtlas } from '../art/sprites/pilotAtlas';
 import { COLOURS } from '../palette';
 import type { Projection } from '../projection';
 import { renderStats } from '../renderStats';
@@ -63,6 +64,7 @@ interface CitizenSprite {
   /** Dimetric: the frame, mirroring, size and layers last shown, and the depth last set. */
   look: string;
   depth: number;
+  pilot?: { body: Phaser.GameObjects.Image; shadow: Phaser.GameObjects.Image };
 }
 
 /**
@@ -88,6 +90,7 @@ export class CitizenRenderer {
   private readonly selection: Phaser.GameObjects.Graphics;
   private readonly sheets: ReturnType<typeof createCitizenSheets> | null = null;
   private readonly isoView: boolean;
+  private pilotDrawn = 0;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -95,6 +98,7 @@ export class CitizenRenderer {
     private readonly projection: Projection,
     /** Dimetric: the depth a figure at a point must exceed to stand in front of nearby buildings. */
     private readonly frontDepthAt: ((tx: number, ty: number) => number) | null = null,
+    private readonly pilot: PilotAtlas | null = null,
   ) {
     this.isoView = projection.id === 'dimetric';
     const { canvas, offsets } = createActivityIconsCanvas(ALL_ACTIVITIES);
@@ -167,6 +171,7 @@ export class CitizenRenderer {
     const y1 = view.bottom + margin;
     const alive = new Set<number>();
     let drawn = 0;
+    this.pilotDrawn = 0;
     // Far away the dimetric figures drop hair and hats and hold work poses still.
     const detail = figureDetail(FIGURE_HEIGHT * ISO_FIGURE_SCALE * zoom);
     const iconsByZoom = zoom * (this.isoView ? 2.75 : 1) >= ICON_ZOOM;
@@ -211,6 +216,7 @@ export class CitizenRenderer {
       this.sprites.delete(id);
     }
     this.drawn = drawn;
+    renderStats.renderedCitizens = this.pilotDrawn;
 
     this.drawSelection(selectedId, alpha);
     renderStats.citizenMs = performance.now() - t0;
@@ -278,6 +284,32 @@ export class CitizenRenderer {
     const good = pose === 'carry' ? cargo : null;
     const full = detail === 'full';
     const militia = c.activity === 'defending' || this.simulation.state.redOnes.fighters.get(c.id)?.partyId != null;
+    const pilot = this.pilot;
+    const frame = pilot && c.occupation === 'woodcutter' && c.age >= 16 && c.sex === 'male' && !militia
+      && (pose !== 'carry' || good === 'wood' || good === 'firewood')
+      ? pilot.actor(pose, sprite.facing, pilotAnimationPhase(pose, now, sprite.walked, sprite.phase)) : null;
+    if (frame && pilot) {
+      if (!sprite.pilot) {
+        sprite.pilot = {
+          body: this.scene.add.image(x, y, '__DEFAULT').setVisible(false),
+          shadow: this.scene.add.image(x, y, '__DEFAULT').setDepth(1.91).setVisible(false),
+        };
+      }
+      const { body, shadow } = sprite.pilot;
+      if (pilot.apply(body, frame)) {
+        for (const image of Object.values(layers)) image.setVisible(false);
+        sprite.look = '';
+        this.sortIso(sprite, layers, tx, ty, c.id);
+        body.setPosition(x, y).setDepth(sprite.depth).setVisible(true);
+        shadow.setPosition(x, y).setVisible(pilot.apply(shadow, pilot.citizenShadow));
+        sprite.icon.setVisible(showIcon);
+        if (showIcon) sprite.icon.setPosition(x, y - 39).setFrame(c.activity).setScale(2);
+        this.pilotDrawn++;
+        return;
+      }
+    }
+    sprite.pilot?.body.setVisible(false);
+    sprite.pilot?.shadow.setVisible(false);
     const outfit = citizenOutfit(c, militia);
     if (outfit !== sprite.outfit) {
       sprite.outfit = outfit;
@@ -352,6 +384,8 @@ export class CitizenRenderer {
     sprite.hair?.setVisible(false);
     sprite.cargo?.setVisible(false);
     if (sprite.iso) for (const img of Object.values(sprite.iso)) img.setVisible(false);
+    sprite.pilot?.body.setVisible(false);
+    sprite.pilot?.shadow.setVisible(false);
     sprite.icon.setVisible(false);
   }
 

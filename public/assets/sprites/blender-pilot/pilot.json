@@ -1,0 +1,6194 @@
+{
+  "version": 2,
+  "id": "blender-pilot",
+  "generator": "Blender 5.3.0 workbench",
+  "provenance": {
+    "author": "The Living Realm project",
+    "licence": "Project-owned original",
+    "source": "tools/blender/render_pilot.py"
+  },
+  "pages": [
+    {
+      "id": "houses-0",
+      "file": "houses-0.png",
+      "width": 2045,
+      "height": 1978,
+      "sha256": "a26420a0bf5dbbbdde9ac216f8bbc7c33f3ab1a13db7d8b4cf7c5b561615eea3"
+    },
+    {
+      "id": "houses-1",
+      "file": "houses-1.png",
+      "width": 2035,
+      "height": 2046,
+      "sha256": "2b7fb95137bf776ab95c2810f2dc7f0d281d9607fa36b128df0ab7786c5d3a2f"
+    },
+    {
+      "id": "houses-2",
+      "file": "houses-2.png",
+      "width": 2014,
+      "height": 1869,
+      "sha256": "ca0678107b55b6ffc3bda500574df005eb9f72f864ca0b2d9bbbe6bd12d07546"
+    },
+    {
+      "id": "houses-3",
+      "file": "houses-3.png",
+      "width": 1885,
+      "height": 198,
+      "sha256": "f4dc8bd04391ba5c0afe3f59d455d2d7db1f62fbaf6e0bb80ffb18d7b53b4cce"
+    },
+    {
+      "id": "citizens-4",
+      "file": "citizens-4.png",
+      "width": 2043,
+      "height": 502,
+      "sha256": "282b82415b35278416b6ec809a58ac5691aa7263636cf5ce47f5f2fdaf82cea7"
+    }
+  ],
+  "frames": {
+    "house-castle-complete-r0": {
+      "page": "houses-0",
+      "x": 2,
+      "y": 2,
+      "width": 329,
+      "height": 318,
+      "anchor": {
+        "x": 163.93,
+        "y": 147.94
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-complete-r0": {
+      "page": "houses-0",
+      "x": 335,
+      "y": 2,
+      "width": 319,
+      "height": 315,
+      "anchor": {
+        "x": 158.76,
+        "y": 144.73
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-complete-r3": {
+      "page": "houses-0",
+      "x": 658,
+      "y": 2,
+      "width": 329,
+      "height": 297,
+      "anchor": {
+        "x": 168.58,
+        "y": 127.12
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-complete-r2": {
+      "page": "houses-0",
+      "x": 991,
+      "y": 2,
+      "width": 329,
+      "height": 296,
+      "anchor": {
+        "x": 164.94,
+        "y": 124.80000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-complete-r1": {
+      "page": "houses-0",
+      "x": 1324,
+      "y": 2,
+      "width": 329,
+      "height": 295,
+      "anchor": {
+        "x": 160.29,
+        "y": 123.62
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-complete-r1": {
+      "page": "houses-0",
+      "x": 1657,
+      "y": 2,
+      "width": 319,
+      "height": 291,
+      "anchor": {
+        "x": 155.26,
+        "y": 119.88
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-complete-r3": {
+      "page": "houses-0",
+      "x": 2,
+      "y": 324,
+      "width": 319,
+      "height": 291,
+      "anchor": {
+        "x": 163.47,
+        "y": 121.97999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-complete-r2": {
+      "page": "houses-0",
+      "x": 325,
+      "y": 324,
+      "width": 318,
+      "height": 291,
+      "anchor": {
+        "x": 159.97,
+        "y": 120.13
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-roof-r0": {
+      "page": "houses-0",
+      "x": 647,
+      "y": 324,
+      "width": 319,
+      "height": 288,
+      "anchor": {
+        "x": 158.81,
+        "y": 117.86000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-roof-r0": {
+      "page": "houses-0",
+      "x": 970,
+      "y": 324,
+      "width": 329,
+      "height": 287,
+      "anchor": {
+        "x": 163.98,
+        "y": 117.07
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-roof-r1": {
+      "page": "houses-0",
+      "x": 1303,
+      "y": 324,
+      "width": 319,
+      "height": 287,
+      "anchor": {
+        "x": 155.54,
+        "y": 116.00999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-roof-r1": {
+      "page": "houses-0",
+      "x": 1626,
+      "y": 324,
+      "width": 328,
+      "height": 286,
+      "anchor": {
+        "x": 159.57,
+        "y": 114.75
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-roof-r2": {
+      "page": "houses-0",
+      "x": 2,
+      "y": 619,
+      "width": 319,
+      "height": 283,
+      "anchor": {
+        "x": 160.25,
+        "y": 111.87
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-roof-r3": {
+      "page": "houses-0",
+      "x": 325,
+      "y": 619,
+      "width": 319,
+      "height": 283,
+      "anchor": {
+        "x": 163.52,
+        "y": 113.72999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-roof-r3": {
+      "page": "houses-0",
+      "x": 648,
+      "y": 619,
+      "width": 329,
+      "height": 282,
+      "anchor": {
+        "x": 168.62,
+        "y": 112.87
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-roof-r2": {
+      "page": "houses-0",
+      "x": 981,
+      "y": 619,
+      "width": 328,
+      "height": 281,
+      "anchor": {
+        "x": 164.22,
+        "y": 110.55000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-walls-r3": {
+      "page": "houses-0",
+      "x": 1313,
+      "y": 619,
+      "width": 303,
+      "height": 278,
+      "anchor": {
+        "x": 153.59,
+        "y": 108.32
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-walls-r0": {
+      "page": "houses-0",
+      "x": 1620,
+      "y": 619,
+      "width": 302,
+      "height": 278,
+      "anchor": {
+        "x": 147.99,
+        "y": 107.84
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-walls-r1": {
+      "page": "houses-0",
+      "x": 2,
+      "y": 906,
+      "width": 302,
+      "height": 277,
+      "anchor": {
+        "x": 148.95,
+        "y": 105.53999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-walls-r2": {
+      "page": "houses-0",
+      "x": 308,
+      "y": 906,
+      "width": 302,
+      "height": 277,
+      "anchor": {
+        "x": 153.55,
+        "y": 106.02000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-walls-r0": {
+      "page": "houses-0",
+      "x": 614,
+      "y": 906,
+      "width": 298,
+      "height": 275,
+      "anchor": {
+        "x": 146.05,
+        "y": 104.85
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-walls-r3": {
+      "page": "houses-0",
+      "x": 916,
+      "y": 906,
+      "width": 298,
+      "height": 275,
+      "anchor": {
+        "x": 151.27,
+        "y": 105.33000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-walls-r1": {
+      "page": "houses-0",
+      "x": 1218,
+      "y": 906,
+      "width": 298,
+      "height": 274,
+      "anchor": {
+        "x": 147.01,
+        "y": 102.74000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-walls-r2": {
+      "page": "houses-0",
+      "x": 1520,
+      "y": 906,
+      "width": 297,
+      "height": 274,
+      "anchor": {
+        "x": 151.23,
+        "y": 103.22
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-complete-r0": {
+      "page": "houses-0",
+      "x": 2,
+      "y": 1187,
+      "width": 330,
+      "height": 269,
+      "anchor": {
+        "x": 164.45,
+        "y": 98.78999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-complete-r0": {
+      "page": "houses-0",
+      "x": 336,
+      "y": 1187,
+      "width": 344,
+      "height": 265,
+      "anchor": {
+        "x": 171.02,
+        "y": 95.44999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-frame-r3": {
+      "page": "houses-0",
+      "x": 684,
+      "y": 1187,
+      "width": 297,
+      "height": 265,
+      "anchor": {
+        "x": 150.02,
+        "y": 93.85
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-frame-r0": {
+      "page": "houses-0",
+      "x": 985,
+      "y": 1187,
+      "width": 303,
+      "height": 262,
+      "anchor": {
+        "x": 152.02,
+        "y": 92.37
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-frame-r2": {
+      "page": "houses-0",
+      "x": 1292,
+      "y": 1187,
+      "width": 303,
+      "height": 262,
+      "anchor": {
+        "x": 150.98,
+        "y": 90.85
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-frame-r1": {
+      "page": "houses-0",
+      "x": 1599,
+      "y": 1187,
+      "width": 297,
+      "height": 262,
+      "anchor": {
+        "x": 146.98,
+        "y": 90.37
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-complete-r1": {
+      "page": "houses-0",
+      "x": 2,
+      "y": 1460,
+      "width": 330,
+      "height": 258,
+      "anchor": {
+        "x": 160.78,
+        "y": 86.41999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-complete-r2": {
+      "page": "houses-0",
+      "x": 336,
+      "y": 1460,
+      "width": 330,
+      "height": 258,
+      "anchor": {
+        "x": 165.51,
+        "y": 86.59
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-complete-r3": {
+      "page": "houses-0",
+      "x": 670,
+      "y": 1460,
+      "width": 330,
+      "height": 258,
+      "anchor": {
+        "x": 169.18,
+        "y": 88.96000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-complete-r3": {
+      "page": "houses-0",
+      "x": 1004,
+      "y": 1460,
+      "width": 344,
+      "height": 257,
+      "anchor": {
+        "x": 175.31,
+        "y": 87.19
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-complete-r1": {
+      "page": "houses-0",
+      "x": 1352,
+      "y": 1460,
+      "width": 344,
+      "height": 256,
+      "anchor": {
+        "x": 168.51,
+        "y": 84.30000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-complete-r2": {
+      "page": "houses-0",
+      "x": 1700,
+      "y": 1460,
+      "width": 343,
+      "height": 256,
+      "anchor": {
+        "x": 172.81,
+        "y": 85.05000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-roof-r0": {
+      "page": "houses-0",
+      "x": 2,
+      "y": 1722,
+      "width": 330,
+      "height": 254,
+      "anchor": {
+        "x": 164.56,
+        "y": 83.72999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-roof-r1": {
+      "page": "houses-0",
+      "x": 336,
+      "y": 1722,
+      "width": 330,
+      "height": 253,
+      "anchor": {
+        "x": 161.12,
+        "y": 81.36000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-frame-r3": {
+      "page": "houses-0",
+      "x": 670,
+      "y": 1722,
+      "width": 296,
+      "height": 252,
+      "anchor": {
+        "x": 149.11,
+        "y": 80.56
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-frame-r0": {
+      "page": "houses-0",
+      "x": 970,
+      "y": 1722,
+      "width": 303,
+      "height": 250,
+      "anchor": {
+        "x": 152.11,
+        "y": 80.08
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-roof-r3": {
+      "page": "houses-0",
+      "x": 1277,
+      "y": 1722,
+      "width": 330,
+      "height": 249,
+      "anchor": {
+        "x": 169.29,
+        "y": 79.50999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-frame-r1": {
+      "page": "houses-0",
+      "x": 1611,
+      "y": 1722,
+      "width": 297,
+      "height": 249,
+      "anchor": {
+        "x": 147.07,
+        "y": 77.08
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-roof-r2": {
+      "page": "houses-1",
+      "x": 2,
+      "y": 2,
+      "width": 330,
+      "height": 248,
+      "anchor": {
+        "x": 165.85,
+        "y": 77.13999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-frame-r2": {
+      "page": "houses-1",
+      "x": 336,
+      "y": 2,
+      "width": 303,
+      "height": 248,
+      "anchor": {
+        "x": 150.07,
+        "y": 77.56
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-roof-r0": {
+      "page": "houses-1",
+      "x": 643,
+      "y": 2,
+      "width": 345,
+      "height": 244,
+      "anchor": {
+        "x": 171.13,
+        "y": 74.38
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-roof-r1": {
+      "page": "houses-1",
+      "x": 992,
+      "y": 2,
+      "width": 345,
+      "height": 244,
+      "anchor": {
+        "x": 168.85,
+        "y": 72.24000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-roof-r3": {
+      "page": "houses-1",
+      "x": 1341,
+      "y": 2,
+      "width": 344,
+      "height": 243,
+      "anchor": {
+        "x": 175.42,
+        "y": 73.75
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-roof-r2": {
+      "page": "houses-1",
+      "x": 1689,
+      "y": 2,
+      "width": 344,
+      "height": 242,
+      "anchor": {
+        "x": 173.15,
+        "y": 71.6
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-walls-r0": {
+      "page": "houses-1",
+      "x": 2,
+      "y": 254,
+      "width": 303,
+      "height": 241,
+      "anchor": {
+        "x": 148.87,
+        "y": 71.08
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-walls-r1": {
+      "page": "houses-1",
+      "x": 309,
+      "y": 254,
+      "width": 303,
+      "height": 240,
+      "anchor": {
+        "x": 149.83,
+        "y": 68.6
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-walls-r3": {
+      "page": "houses-1",
+      "x": 616,
+      "y": 254,
+      "width": 303,
+      "height": 240,
+      "anchor": {
+        "x": 153.84,
+        "y": 70.56
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-walls-r2": {
+      "page": "houses-1",
+      "x": 923,
+      "y": 254,
+      "width": 303,
+      "height": 239,
+      "anchor": {
+        "x": 154.8,
+        "y": 68.08000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-walls-r0": {
+      "page": "houses-1",
+      "x": 1230,
+      "y": 254,
+      "width": 311,
+      "height": 237,
+      "anchor": {
+        "x": 152.87,
+        "y": 66.6
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-walls-r3": {
+      "page": "houses-1",
+      "x": 1545,
+      "y": 254,
+      "width": 311,
+      "height": 237,
+      "anchor": {
+        "x": 157.78,
+        "y": 67.08
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-walls-r1": {
+      "page": "houses-1",
+      "x": 2,
+      "y": 499,
+      "width": 311,
+      "height": 236,
+      "anchor": {
+        "x": 153.83,
+        "y": 64.15
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-walls-r2": {
+      "page": "houses-1",
+      "x": 317,
+      "y": 499,
+      "width": 311,
+      "height": 236,
+      "anchor": {
+        "x": 158.74,
+        "y": 64.63
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-frame-r3": {
+      "page": "houses-1",
+      "x": 632,
+      "y": 499,
+      "width": 298,
+      "height": 225,
+      "anchor": {
+        "x": 151.06,
+        "y": 53.53
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-frame-r0": {
+      "page": "houses-1",
+      "x": 934,
+      "y": 499,
+      "width": 304,
+      "height": 223,
+      "anchor": {
+        "x": 152.06,
+        "y": 53.05
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-frame-r1": {
+      "page": "houses-1",
+      "x": 1242,
+      "y": 499,
+      "width": 298,
+      "height": 223,
+      "anchor": {
+        "x": 147.02,
+        "y": 51.05
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-frame-r2": {
+      "page": "houses-1",
+      "x": 1544,
+      "y": 499,
+      "width": 304,
+      "height": 222,
+      "anchor": {
+        "x": 152.02,
+        "y": 51.53
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-complete-r1-shadow": {
+      "page": "houses-1",
+      "x": 2,
+      "y": 739,
+      "width": 499,
+      "height": 219,
+      "anchor": {
+        "x": 150.29,
+        "y": 5.6200000000000045
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-complete-r2-shadow": {
+      "page": "houses-1",
+      "x": 505,
+      "y": 739,
+      "width": 498,
+      "height": 218,
+      "anchor": {
+        "x": 153.94,
+        "y": 5.800000000000011
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-complete-r0-shadow": {
+      "page": "houses-1",
+      "x": 1007,
+      "y": 739,
+      "width": 500,
+      "height": 217,
+      "anchor": {
+        "x": 149.93,
+        "y": 5.939999999999998
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-complete-r1-shadow": {
+      "page": "houses-1",
+      "x": 1511,
+      "y": 739,
+      "width": 491,
+      "height": 216,
+      "anchor": {
+        "x": 150.26,
+        "y": 5.8799999999999955
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-complete-r3-shadow": {
+      "page": "houses-1",
+      "x": 2,
+      "y": 962,
+      "width": 497,
+      "height": 215,
+      "anchor": {
+        "x": 152.58,
+        "y": 5.1200000000000045
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-complete-r2-shadow": {
+      "page": "houses-1",
+      "x": 503,
+      "y": 962,
+      "width": 490,
+      "height": 215,
+      "anchor": {
+        "x": 153.97,
+        "y": 5.1299999999999955
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-roof-r1-shadow": {
+      "page": "houses-1",
+      "x": 997,
+      "y": 962,
+      "width": 475,
+      "height": 215,
+      "anchor": {
+        "x": 150.57,
+        "y": 5.75
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-complete-r1-shadow": {
+      "page": "houses-1",
+      "x": 1476,
+      "y": 962,
+      "width": 463,
+      "height": 215,
+      "anchor": {
+        "x": 150.51,
+        "y": 5.300000000000011
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-complete-r2-shadow": {
+      "page": "houses-1",
+      "x": 2,
+      "y": 1181,
+      "width": 461,
+      "height": 215,
+      "anchor": {
+        "x": 153.81,
+        "y": 5.050000000000011
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-complete-r0-shadow": {
+      "page": "houses-1",
+      "x": 467,
+      "y": 1181,
+      "width": 491,
+      "height": 214,
+      "anchor": {
+        "x": 149.76,
+        "y": 5.72999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-roof-r2-shadow": {
+      "page": "houses-1",
+      "x": 962,
+      "y": 1181,
+      "width": 473,
+      "height": 214,
+      "anchor": {
+        "x": 154.22,
+        "y": 5.550000000000011
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-complete-r3-shadow": {
+      "page": "houses-1",
+      "x": 1439,
+      "y": 1181,
+      "width": 489,
+      "height": 213,
+      "anchor": {
+        "x": 152.47,
+        "y": 5.97999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-roof-r2-shadow": {
+      "page": "houses-1",
+      "x": 2,
+      "y": 1400,
+      "width": 472,
+      "height": 213,
+      "anchor": {
+        "x": 154.25,
+        "y": 5.8700000000000045
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-complete-r0-shadow": {
+      "page": "houses-1",
+      "x": 478,
+      "y": 1400,
+      "width": 462,
+      "height": 213,
+      "anchor": {
+        "x": 149.02,
+        "y": 5.449999999999989
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-roof-r0-shadow": {
+      "page": "houses-1",
+      "x": 944,
+      "y": 1400,
+      "width": 475,
+      "height": 212,
+      "anchor": {
+        "x": 149.98,
+        "y": 5.069999999999993
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-roof-r3-shadow": {
+      "page": "houses-1",
+      "x": 1423,
+      "y": 1400,
+      "width": 473,
+      "height": 212,
+      "anchor": {
+        "x": 152.62,
+        "y": 5.8700000000000045
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-roof-r1-shadow": {
+      "page": "houses-1",
+      "x": 2,
+      "y": 1617,
+      "width": 473,
+      "height": 212,
+      "anchor": {
+        "x": 150.54,
+        "y": 5.009999999999991
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-complete-r3-shadow": {
+      "page": "houses-1",
+      "x": 479,
+      "y": 1617,
+      "width": 462,
+      "height": 212,
+      "anchor": {
+        "x": 153.31,
+        "y": 5.189999999999998
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-complete-r1-shadow": {
+      "page": "houses-1",
+      "x": 945,
+      "y": 1617,
+      "width": 459,
+      "height": 212,
+      "anchor": {
+        "x": 150.78,
+        "y": 5.4199999999999875
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-complete-r2-shadow": {
+      "page": "houses-1",
+      "x": 1408,
+      "y": 1617,
+      "width": 457,
+      "height": 212,
+      "anchor": {
+        "x": 153.51,
+        "y": 5.590000000000003
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-roof-r0-shadow": {
+      "page": "houses-1",
+      "x": 2,
+      "y": 1833,
+      "width": 473,
+      "height": 211,
+      "anchor": {
+        "x": 149.81,
+        "y": 5.860000000000014
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-roof-r1-shadow": {
+      "page": "houses-1",
+      "x": 479,
+      "y": 1833,
+      "width": 437,
+      "height": 211,
+      "anchor": {
+        "x": 150.85,
+        "y": 5.240000000000009
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-roof-r2-shadow": {
+      "page": "houses-1",
+      "x": 920,
+      "y": 1833,
+      "width": 436,
+      "height": 211,
+      "anchor": {
+        "x": 154.15,
+        "y": 5.599999999999994
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-roof-r3-shadow": {
+      "page": "houses-1",
+      "x": 1360,
+      "y": 1833,
+      "width": 471,
+      "height": 210,
+      "anchor": {
+        "x": 152.52,
+        "y": 5.72999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-complete-r0-shadow": {
+      "page": "houses-2",
+      "x": 2,
+      "y": 2,
+      "width": 459,
+      "height": 210,
+      "anchor": {
+        "x": 149.45,
+        "y": 5.789999999999992
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-complete-r3-shadow": {
+      "page": "houses-2",
+      "x": 465,
+      "y": 2,
+      "width": 458,
+      "height": 210,
+      "anchor": {
+        "x": 153.18,
+        "y": 5.960000000000008
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-roof-r1-shadow": {
+      "page": "houses-2",
+      "x": 927,
+      "y": 2,
+      "width": 438,
+      "height": 209,
+      "anchor": {
+        "x": 150.12,
+        "y": 5.360000000000014
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-roof-r0-shadow": {
+      "page": "houses-2",
+      "x": 1369,
+      "y": 2,
+      "width": 437,
+      "height": 209,
+      "anchor": {
+        "x": 149.13,
+        "y": 5.3799999999999955
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-roof-r3-shadow": {
+      "page": "houses-2",
+      "x": 2,
+      "y": 216,
+      "width": 435,
+      "height": 209,
+      "anchor": {
+        "x": 152.42,
+        "y": 5.75
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-frame-r3": {
+      "page": "houses-2",
+      "x": 441,
+      "y": 216,
+      "width": 298,
+      "height": 209,
+      "anchor": {
+        "x": 150.93,
+        "y": 38.28
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-walls-r1-shadow": {
+      "page": "houses-2",
+      "x": 743,
+      "y": 216,
+      "width": 474,
+      "height": 208,
+      "anchor": {
+        "x": 150.95,
+        "y": 5.539999999999992
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-roof-r2-shadow": {
+      "page": "houses-2",
+      "x": 1221,
+      "y": 216,
+      "width": 437,
+      "height": 208,
+      "anchor": {
+        "x": 153.85,
+        "y": 5.139999999999986
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-frame-r0": {
+      "page": "houses-2",
+      "x": 1662,
+      "y": 216,
+      "width": 305,
+      "height": 208,
+      "anchor": {
+        "x": 152.93,
+        "y": 37.8
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-walls-r2-shadow": {
+      "page": "houses-2",
+      "x": 2,
+      "y": 429,
+      "width": 472,
+      "height": 207,
+      "anchor": {
+        "x": 153.55,
+        "y": 5.02000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-walls-r1-shadow": {
+      "page": "houses-2",
+      "x": 478,
+      "y": 429,
+      "width": 470,
+      "height": 207,
+      "anchor": {
+        "x": 150.01,
+        "y": 5.740000000000009
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-roof-r0-shadow": {
+      "page": "houses-2",
+      "x": 952,
+      "y": 429,
+      "width": 438,
+      "height": 207,
+      "anchor": {
+        "x": 149.56,
+        "y": 5.72999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-frame-r2": {
+      "page": "houses-2",
+      "x": 1394,
+      "y": 429,
+      "width": 304,
+      "height": 207,
+      "anchor": {
+        "x": 151.89,
+        "y": 36.28
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-frame-r1": {
+      "page": "houses-2",
+      "x": 1702,
+      "y": 429,
+      "width": 298,
+      "height": 207,
+      "anchor": {
+        "x": 146.89,
+        "y": 35.8
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-walls-r0-shadow": {
+      "page": "houses-2",
+      "x": 2,
+      "y": 640,
+      "width": 474,
+      "height": 206,
+      "anchor": {
+        "x": 149.99,
+        "y": 5.840000000000003
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-walls-r2-shadow": {
+      "page": "houses-2",
+      "x": 480,
+      "y": 640,
+      "width": 469,
+      "height": 206,
+      "anchor": {
+        "x": 154.23,
+        "y": 5.219999999999999
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-roof-r3-shadow": {
+      "page": "houses-2",
+      "x": 953,
+      "y": 640,
+      "width": 437,
+      "height": 206,
+      "anchor": {
+        "x": 153.29,
+        "y": 5.509999999999991
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-walls-r3-shadow": {
+      "page": "houses-2",
+      "x": 1394,
+      "y": 640,
+      "width": 472,
+      "height": 205,
+      "anchor": {
+        "x": 152.59,
+        "y": 5.319999999999993
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-walls-r0-shadow": {
+      "page": "houses-2",
+      "x": 2,
+      "y": 850,
+      "width": 470,
+      "height": 205,
+      "anchor": {
+        "x": 149.05,
+        "y": 5.849999999999994
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-walls-r3-shadow": {
+      "page": "houses-2",
+      "x": 476,
+      "y": 850,
+      "width": 469,
+      "height": 204,
+      "anchor": {
+        "x": 153.27,
+        "y": 5.3300000000000125
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-frame-r1-shadow": {
+      "page": "houses-2",
+      "x": 949,
+      "y": 850,
+      "width": 428,
+      "height": 202,
+      "anchor": {
+        "x": 149.98,
+        "y": 5.3700000000000045
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-frame-r2-shadow": {
+      "page": "houses-2",
+      "x": 1381,
+      "y": 850,
+      "width": 427,
+      "height": 202,
+      "anchor": {
+        "x": 153.98,
+        "y": 5.849999999999994
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-walls-r1-shadow": {
+      "page": "houses-2",
+      "x": 2,
+      "y": 1059,
+      "width": 433,
+      "height": 201,
+      "anchor": {
+        "x": 150.83,
+        "y": 5.599999999999994
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-frame-r0-shadow": {
+      "page": "houses-2",
+      "x": 439,
+      "y": 1059,
+      "width": 433,
+      "height": 200,
+      "anchor": {
+        "x": 154.02,
+        "y": 5.3700000000000045
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-walls-r2-shadow": {
+      "page": "houses-2",
+      "x": 876,
+      "y": 1059,
+      "width": 431,
+      "height": 200,
+      "anchor": {
+        "x": 153.8,
+        "y": 5.0800000000000125
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-walls-r1-shadow": {
+      "page": "houses-2",
+      "x": 1311,
+      "y": 1059,
+      "width": 429,
+      "height": 200,
+      "anchor": {
+        "x": 150.83,
+        "y": 5.150000000000006
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-walls-r2-shadow": {
+      "page": "houses-2",
+      "x": 2,
+      "y": 1264,
+      "width": 427,
+      "height": 200,
+      "anchor": {
+        "x": 153.74,
+        "y": 5.6299999999999955
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-imperial-frame-r3-shadow": {
+      "page": "houses-2",
+      "x": 433,
+      "y": 1264,
+      "width": 427,
+      "height": 200,
+      "anchor": {
+        "x": 153.02,
+        "y": 5.849999999999994
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-frame-r1-shadow": {
+      "page": "houses-2",
+      "x": 864,
+      "y": 1264,
+      "width": 414,
+      "height": 200,
+      "anchor": {
+        "x": 150.07,
+        "y": 5.079999999999998
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-frame-r2-shadow": {
+      "page": "houses-2",
+      "x": 1282,
+      "y": 1264,
+      "width": 413,
+      "height": 200,
+      "anchor": {
+        "x": 154.07,
+        "y": 5.560000000000002
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-walls-r0-shadow": {
+      "page": "houses-2",
+      "x": 2,
+      "y": 1468,
+      "width": 433,
+      "height": 198,
+      "anchor": {
+        "x": 149.87,
+        "y": 5.079999999999998
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-walls-r3-shadow": {
+      "page": "houses-2",
+      "x": 439,
+      "y": 1468,
+      "width": 431,
+      "height": 198,
+      "anchor": {
+        "x": 152.84,
+        "y": 5.560000000000002
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-walls-r0-shadow": {
+      "page": "houses-2",
+      "x": 874,
+      "y": 1468,
+      "width": 429,
+      "height": 198,
+      "anchor": {
+        "x": 149.87,
+        "y": 5.599999999999994
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-walls-r3-shadow": {
+      "page": "houses-2",
+      "x": 1307,
+      "y": 1468,
+      "width": 427,
+      "height": 197,
+      "anchor": {
+        "x": 152.78,
+        "y": 5.079999999999998
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-frame-r0-shadow": {
+      "page": "houses-2",
+      "x": 2,
+      "y": 1670,
+      "width": 419,
+      "height": 197,
+      "anchor": {
+        "x": 154.11,
+        "y": 5.079999999999998
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-castle-frame-r3-shadow": {
+      "page": "houses-2",
+      "x": 425,
+      "y": 1670,
+      "width": 413,
+      "height": 197,
+      "anchor": {
+        "x": 153.11,
+        "y": 5.560000000000002
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-frame-r1-shadow": {
+      "page": "houses-2",
+      "x": 842,
+      "y": 1670,
+      "width": 386,
+      "height": 196,
+      "anchor": {
+        "x": 150.02,
+        "y": 5.049999999999997
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-frame-r2-shadow": {
+      "page": "houses-2",
+      "x": 1232,
+      "y": 1670,
+      "width": 385,
+      "height": 196,
+      "anchor": {
+        "x": 154.02,
+        "y": 5.530000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-frame-r0-shadow": {
+      "page": "houses-2",
+      "x": 1621,
+      "y": 1670,
+      "width": 391,
+      "height": 194,
+      "anchor": {
+        "x": 154.06,
+        "y": 5.049999999999997
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-feudal-frame-r3-shadow": {
+      "page": "houses-3",
+      "x": 2,
+      "y": 2,
+      "width": 385,
+      "height": 194,
+      "anchor": {
+        "x": 153.06,
+        "y": 5.530000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-frame-r1-shadow": {
+      "page": "houses-3",
+      "x": 391,
+      "y": 2,
+      "width": 370,
+      "height": 194,
+      "anchor": {
+        "x": 150.89,
+        "y": 5.799999999999997
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-frame-r2-shadow": {
+      "page": "houses-3",
+      "x": 765,
+      "y": 2,
+      "width": 368,
+      "height": 193,
+      "anchor": {
+        "x": 153.89,
+        "y": 5.280000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-frame-r0-shadow": {
+      "page": "houses-3",
+      "x": 1137,
+      "y": 2,
+      "width": 374,
+      "height": 191,
+      "anchor": {
+        "x": 153.93,
+        "y": 5.799999999999997
+      },
+      "scale": 0.6666666666666666
+    },
+    "house-early-frame-r3-shadow": {
+      "page": "houses-3",
+      "x": 1515,
+      "y": 2,
+      "width": 368,
+      "height": 190,
+      "anchor": {
+        "x": 152.93,
+        "y": 5.280000000000001
+      },
+      "scale": 0.6666666666666666
+    },
+    "woodcutter-chop-d5-f02": {
+      "page": "citizens-4",
+      "x": 2,
+      "y": 2,
+      "width": 31,
+      "height": 111,
+      "anchor": {
+        "x": 18.5,
+        "y": 107.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d6-f02": {
+      "page": "citizens-4",
+      "x": 37,
+      "y": 2,
+      "width": 31,
+      "height": 111,
+      "anchor": {
+        "x": 22.5,
+        "y": 105.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d6-f03": {
+      "page": "citizens-4",
+      "x": 72,
+      "y": 2,
+      "width": 32,
+      "height": 110,
+      "anchor": {
+        "x": 23.5,
+        "y": 104.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d5-f03": {
+      "page": "citizens-4",
+      "x": 108,
+      "y": 2,
+      "width": 31,
+      "height": 110,
+      "anchor": {
+        "x": 18.5,
+        "y": 106.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d4-f02": {
+      "page": "citizens-4",
+      "x": 143,
+      "y": 2,
+      "width": 37,
+      "height": 107,
+      "anchor": {
+        "x": 18.5,
+        "y": 105.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d4-f03": {
+      "page": "citizens-4",
+      "x": 184,
+      "y": 2,
+      "width": 37,
+      "height": 107,
+      "anchor": {
+        "x": 18.5,
+        "y": 105.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d7-f02": {
+      "page": "citizens-4",
+      "x": 225,
+      "y": 2,
+      "width": 34,
+      "height": 107,
+      "anchor": {
+        "x": 21.5,
+        "y": 100.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d7-f03": {
+      "page": "citizens-4",
+      "x": 263,
+      "y": 2,
+      "width": 36,
+      "height": 103,
+      "anchor": {
+        "x": 23.5,
+        "y": 97.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d3-f02": {
+      "page": "citizens-4",
+      "x": 303,
+      "y": 2,
+      "width": 34,
+      "height": 103,
+      "anchor": {
+        "x": 12.5,
+        "y": 99.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d3-f03": {
+      "page": "citizens-4",
+      "x": 341,
+      "y": 2,
+      "width": 36,
+      "height": 102,
+      "anchor": {
+        "x": 12.5,
+        "y": 98.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d5-f01": {
+      "page": "citizens-4",
+      "x": 381,
+      "y": 2,
+      "width": 32,
+      "height": 102,
+      "anchor": {
+        "x": 19.5,
+        "y": 98.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d6-f01": {
+      "page": "citizens-4",
+      "x": 417,
+      "y": 2,
+      "width": 34,
+      "height": 101,
+      "anchor": {
+        "x": 25.5,
+        "y": 95.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d0-f02": {
+      "page": "citizens-4",
+      "x": 455,
+      "y": 2,
+      "width": 37,
+      "height": 100,
+      "anchor": {
+        "x": 18.5,
+        "y": 95.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d4-f01": {
+      "page": "citizens-4",
+      "x": 496,
+      "y": 2,
+      "width": 37,
+      "height": 98,
+      "anchor": {
+        "x": 18.5,
+        "y": 96.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d1-f02": {
+      "page": "citizens-4",
+      "x": 537,
+      "y": 2,
+      "width": 31,
+      "height": 98,
+      "anchor": {
+        "x": 12.5,
+        "y": 91.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d2-f02": {
+      "page": "citizens-4",
+      "x": 572,
+      "y": 2,
+      "width": 31,
+      "height": 98,
+      "anchor": {
+        "x": 8.5,
+        "y": 92.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d2-f03": {
+      "page": "citizens-4",
+      "x": 607,
+      "y": 2,
+      "width": 32,
+      "height": 96,
+      "anchor": {
+        "x": 8.5,
+        "y": 90.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d0-f03": {
+      "page": "citizens-4",
+      "x": 643,
+      "y": 2,
+      "width": 37,
+      "height": 95,
+      "anchor": {
+        "x": 18.5,
+        "y": 90.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d7-f01": {
+      "page": "citizens-4",
+      "x": 684,
+      "y": 2,
+      "width": 38,
+      "height": 94,
+      "anchor": {
+        "x": 25.5,
+        "y": 87.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d3-f01": {
+      "page": "citizens-4",
+      "x": 726,
+      "y": 2,
+      "width": 37,
+      "height": 94,
+      "anchor": {
+        "x": 12.5,
+        "y": 90.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d1-f03": {
+      "page": "citizens-4",
+      "x": 767,
+      "y": 2,
+      "width": 31,
+      "height": 93,
+      "anchor": {
+        "x": 12.5,
+        "y": 86.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d5-f04": {
+      "page": "citizens-4",
+      "x": 802,
+      "y": 2,
+      "width": 36,
+      "height": 91,
+      "anchor": {
+        "x": 25.5,
+        "y": 86.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d4-f04": {
+      "page": "citizens-4",
+      "x": 842,
+      "y": 2,
+      "width": 38,
+      "height": 90,
+      "anchor": {
+        "x": 17.5,
+        "y": 87.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d5-f00": {
+      "page": "citizens-4",
+      "x": 884,
+      "y": 2,
+      "width": 33,
+      "height": 89,
+      "anchor": {
+        "x": 21.5,
+        "y": 85.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d5-f09": {
+      "page": "citizens-4",
+      "x": 921,
+      "y": 2,
+      "width": 33,
+      "height": 89,
+      "anchor": {
+        "x": 21.5,
+        "y": 85.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d2-f01": {
+      "page": "citizens-4",
+      "x": 958,
+      "y": 2,
+      "width": 34,
+      "height": 87,
+      "anchor": {
+        "x": 8.5,
+        "y": 81.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d5-f08": {
+      "page": "citizens-4",
+      "x": 996,
+      "y": 2,
+      "width": 34,
+      "height": 86,
+      "anchor": {
+        "x": 22.5,
+        "y": 82.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d4-f00": {
+      "page": "citizens-4",
+      "x": 1034,
+      "y": 2,
+      "width": 38,
+      "height": 85,
+      "anchor": {
+        "x": 18.5,
+        "y": 83.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d4-f09": {
+      "page": "citizens-4",
+      "x": 1076,
+      "y": 2,
+      "width": 38,
+      "height": 85,
+      "anchor": {
+        "x": 18.5,
+        "y": 83.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d6-f09": {
+      "page": "citizens-4",
+      "x": 1118,
+      "y": 2,
+      "width": 43,
+      "height": 84,
+      "anchor": {
+        "x": 33.5,
+        "y": 78.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d6-f00": {
+      "page": "citizens-4",
+      "x": 1165,
+      "y": 2,
+      "width": 42,
+      "height": 84,
+      "anchor": {
+        "x": 32.5,
+        "y": 78.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d0-f01": {
+      "page": "citizens-4",
+      "x": 1211,
+      "y": 2,
+      "width": 37,
+      "height": 84,
+      "anchor": {
+        "x": 18.5,
+        "y": 79.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d0-f06": {
+      "page": "citizens-4",
+      "x": 1252,
+      "y": 2,
+      "width": 38,
+      "height": 83,
+      "anchor": {
+        "x": 20.5,
+        "y": 58.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d4-f08": {
+      "page": "citizens-4",
+      "x": 1294,
+      "y": 2,
+      "width": 38,
+      "height": 83,
+      "anchor": {
+        "x": 18.5,
+        "y": 81.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d1-f01": {
+      "page": "citizens-4",
+      "x": 1336,
+      "y": 2,
+      "width": 32,
+      "height": 83,
+      "anchor": {
+        "x": 12.5,
+        "y": 76.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d3-f04": {
+      "page": "citizens-4",
+      "x": 1372,
+      "y": 2,
+      "width": 56,
+      "height": 81,
+      "anchor": {
+        "x": 12.5,
+        "y": 79.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d6-f04": {
+      "page": "citizens-4",
+      "x": 1432,
+      "y": 2,
+      "width": 53,
+      "height": 81,
+      "anchor": {
+        "x": 44.5,
+        "y": 75.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d6-f08": {
+      "page": "citizens-4",
+      "x": 1489,
+      "y": 2,
+      "width": 45,
+      "height": 81,
+      "anchor": {
+        "x": 35.5,
+        "y": 75.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d4-f06": {
+      "page": "citizens-4",
+      "x": 1538,
+      "y": 2,
+      "width": 42,
+      "height": 81,
+      "anchor": {
+        "x": 16.5,
+        "y": 73.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d1-f06": {
+      "page": "citizens-4",
+      "x": 1584,
+      "y": 2,
+      "width": 59,
+      "height": 80,
+      "anchor": {
+        "x": 11.5,
+        "y": 59.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d3-f00": {
+      "page": "citizens-4",
+      "x": 1647,
+      "y": 2,
+      "width": 44,
+      "height": 80,
+      "anchor": {
+        "x": 11.5,
+        "y": 76.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d5-f06": {
+      "page": "citizens-4",
+      "x": 1695,
+      "y": 2,
+      "width": 40,
+      "height": 80,
+      "anchor": {
+        "x": 21.5,
+        "y": 76.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d3-f09": {
+      "page": "citizens-4",
+      "x": 1739,
+      "y": 2,
+      "width": 44,
+      "height": 79,
+      "anchor": {
+        "x": 11.5,
+        "y": 75.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d4-f05": {
+      "page": "citizens-4",
+      "x": 1787,
+      "y": 2,
+      "width": 43,
+      "height": 79,
+      "anchor": {
+        "x": 16.5,
+        "y": 73.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d5-f01": {
+      "page": "citizens-4",
+      "x": 1834,
+      "y": 2,
+      "width": 32,
+      "height": 79,
+      "anchor": {
+        "x": 18.5,
+        "y": 72.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d7-f06": {
+      "page": "citizens-4",
+      "x": 1870,
+      "y": 2,
+      "width": 61,
+      "height": 78,
+      "anchor": {
+        "x": 45.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d7-f07": {
+      "page": "citizens-4",
+      "x": 1935,
+      "y": 2,
+      "width": 58,
+      "height": 78,
+      "anchor": {
+        "x": 43.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d1-f02": {
+      "page": "citizens-4",
+      "x": 1997,
+      "y": 2,
+      "width": 39,
+      "height": 78,
+      "anchor": {
+        "x": 12.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d1-f03": {
+      "page": "citizens-4",
+      "x": 2,
+      "y": 117,
+      "width": 38,
+      "height": 78,
+      "anchor": {
+        "x": 11.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d7-f06": {
+      "page": "citizens-4",
+      "x": 44,
+      "y": 117,
+      "width": 36,
+      "height": 78,
+      "anchor": {
+        "x": 23.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d1-f02": {
+      "page": "citizens-4",
+      "x": 84,
+      "y": 117,
+      "width": 36,
+      "height": 78,
+      "anchor": {
+        "x": 15.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d5-f02": {
+      "page": "citizens-4",
+      "x": 124,
+      "y": 117,
+      "width": 36,
+      "height": 78,
+      "anchor": {
+        "x": 20.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d7-f07": {
+      "page": "citizens-4",
+      "x": 164,
+      "y": 117,
+      "width": 35,
+      "height": 78,
+      "anchor": {
+        "x": 23.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d5-f05": {
+      "page": "citizens-4",
+      "x": 203,
+      "y": 117,
+      "width": 34,
+      "height": 78,
+      "anchor": {
+        "x": 18.5,
+        "y": 76.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d5-f07": {
+      "page": "citizens-4",
+      "x": 241,
+      "y": 117,
+      "width": 34,
+      "height": 78,
+      "anchor": {
+        "x": 18.5,
+        "y": 76.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d1-f03": {
+      "page": "citizens-4",
+      "x": 279,
+      "y": 117,
+      "width": 32,
+      "height": 78,
+      "anchor": {
+        "x": 13.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d5-f00": {
+      "page": "citizens-4",
+      "x": 315,
+      "y": 117,
+      "width": 26,
+      "height": 78,
+      "anchor": {
+        "x": 14.5,
+        "y": 74.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d3-f08": {
+      "page": "citizens-4",
+      "x": 345,
+      "y": 117,
+      "width": 47,
+      "height": 77,
+      "anchor": {
+        "x": 11.5,
+        "y": 73.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d4-f02": {
+      "page": "citizens-4",
+      "x": 396,
+      "y": 117,
+      "width": 43,
+      "height": 77,
+      "anchor": {
+        "x": 16.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d0-f02": {
+      "page": "citizens-4",
+      "x": 443,
+      "y": 117,
+      "width": 42,
+      "height": 77,
+      "anchor": {
+        "x": 25.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d0-f06": {
+      "page": "citizens-4",
+      "x": 489,
+      "y": 117,
+      "width": 42,
+      "height": 77,
+      "anchor": {
+        "x": 25.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d0-f02": {
+      "page": "citizens-4",
+      "x": 535,
+      "y": 117,
+      "width": 35,
+      "height": 77,
+      "anchor": {
+        "x": 16.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d0-f06": {
+      "page": "citizens-4",
+      "x": 574,
+      "y": 117,
+      "width": 35,
+      "height": 77,
+      "anchor": {
+        "x": 16.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d4-f02": {
+      "page": "citizens-4",
+      "x": 613,
+      "y": 117,
+      "width": 35,
+      "height": 77,
+      "anchor": {
+        "x": 18.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d4-f06": {
+      "page": "citizens-4",
+      "x": 652,
+      "y": 117,
+      "width": 35,
+      "height": 77,
+      "anchor": {
+        "x": 18.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d5-f00": {
+      "page": "citizens-4",
+      "x": 691,
+      "y": 117,
+      "width": 26,
+      "height": 77,
+      "anchor": {
+        "x": 14.5,
+        "y": 73.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d5-f01": {
+      "page": "citizens-4",
+      "x": 721,
+      "y": 117,
+      "width": 26,
+      "height": 77,
+      "anchor": {
+        "x": 14.5,
+        "y": 73.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d5-f02": {
+      "page": "citizens-4",
+      "x": 751,
+      "y": 117,
+      "width": 26,
+      "height": 77,
+      "anchor": {
+        "x": 14.5,
+        "y": 73.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d3-f06": {
+      "page": "citizens-4",
+      "x": 781,
+      "y": 117,
+      "width": 61,
+      "height": 76,
+      "anchor": {
+        "x": 15.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d3-f05": {
+      "page": "citizens-4",
+      "x": 846,
+      "y": 117,
+      "width": 58,
+      "height": 76,
+      "anchor": {
+        "x": 14.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d4-f01": {
+      "page": "citizens-4",
+      "x": 908,
+      "y": 117,
+      "width": 43,
+      "height": 76,
+      "anchor": {
+        "x": 16.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d0-f03": {
+      "page": "citizens-4",
+      "x": 955,
+      "y": 117,
+      "width": 42,
+      "height": 76,
+      "anchor": {
+        "x": 25.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d0-f07": {
+      "page": "citizens-4",
+      "x": 1001,
+      "y": 117,
+      "width": 42,
+      "height": 76,
+      "anchor": {
+        "x": 25.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d5-f01": {
+      "page": "citizens-4",
+      "x": 1047,
+      "y": 117,
+      "width": 38,
+      "height": 76,
+      "anchor": {
+        "x": 26.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d5-f02": {
+      "page": "citizens-4",
+      "x": 1089,
+      "y": 117,
+      "width": 38,
+      "height": 76,
+      "anchor": {
+        "x": 25.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d3-f06": {
+      "page": "citizens-4",
+      "x": 1131,
+      "y": 117,
+      "width": 36,
+      "height": 76,
+      "anchor": {
+        "x": 12.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d0-f03": {
+      "page": "citizens-4",
+      "x": 1171,
+      "y": 117,
+      "width": 35,
+      "height": 76,
+      "anchor": {
+        "x": 16.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d0-f07": {
+      "page": "citizens-4",
+      "x": 1210,
+      "y": 117,
+      "width": 35,
+      "height": 76,
+      "anchor": {
+        "x": 16.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d3-f05": {
+      "page": "citizens-4",
+      "x": 1249,
+      "y": 117,
+      "width": 35,
+      "height": 76,
+      "anchor": {
+        "x": 11.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d4-f01": {
+      "page": "citizens-4",
+      "x": 1288,
+      "y": 117,
+      "width": 35,
+      "height": 76,
+      "anchor": {
+        "x": 18.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d4-f05": {
+      "page": "citizens-4",
+      "x": 1327,
+      "y": 117,
+      "width": 35,
+      "height": 76,
+      "anchor": {
+        "x": 18.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d5-f03": {
+      "page": "citizens-4",
+      "x": 1366,
+      "y": 117,
+      "width": 26,
+      "height": 76,
+      "anchor": {
+        "x": 14.5,
+        "y": 72.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d5-f04": {
+      "page": "citizens-4",
+      "x": 1396,
+      "y": 117,
+      "width": 26,
+      "height": 76,
+      "anchor": {
+        "x": 14.5,
+        "y": 74.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d2-f04": {
+      "page": "citizens-4",
+      "x": 1426,
+      "y": 117,
+      "width": 53,
+      "height": 75,
+      "anchor": {
+        "x": 8.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d7-f00": {
+      "page": "citizens-4",
+      "x": 1483,
+      "y": 117,
+      "width": 51,
+      "height": 75,
+      "anchor": {
+        "x": 39.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d6-f07": {
+      "page": "citizens-4",
+      "x": 1538,
+      "y": 117,
+      "width": 50,
+      "height": 75,
+      "anchor": {
+        "x": 37.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d4-f07": {
+      "page": "citizens-4",
+      "x": 1592,
+      "y": 117,
+      "width": 43,
+      "height": 75,
+      "anchor": {
+        "x": 16.5,
+        "y": 73.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d2-f04": {
+      "page": "citizens-4",
+      "x": 1639,
+      "y": 117,
+      "width": 41,
+      "height": 75,
+      "anchor": {
+        "x": 9.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d6-f00": {
+      "page": "citizens-4",
+      "x": 1684,
+      "y": 117,
+      "width": 41,
+      "height": 75,
+      "anchor": {
+        "x": 31.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d5-f07": {
+      "page": "citizens-4",
+      "x": 1729,
+      "y": 117,
+      "width": 40,
+      "height": 75,
+      "anchor": {
+        "x": 29.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d2-f03": {
+      "page": "citizens-4",
+      "x": 1773,
+      "y": 117,
+      "width": 38,
+      "height": 75,
+      "anchor": {
+        "x": 12.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d0-f05": {
+      "page": "citizens-4",
+      "x": 1815,
+      "y": 117,
+      "width": 37,
+      "height": 75,
+      "anchor": {
+        "x": 20.5,
+        "y": 57.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d7-f00": {
+      "page": "citizens-4",
+      "x": 1856,
+      "y": 117,
+      "width": 35,
+      "height": 75,
+      "anchor": {
+        "x": 23.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d2-f03": {
+      "page": "citizens-4",
+      "x": 1895,
+      "y": 117,
+      "width": 34,
+      "height": 75,
+      "anchor": {
+        "x": 12.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d6-f07": {
+      "page": "citizens-4",
+      "x": 1933,
+      "y": 117,
+      "width": 34,
+      "height": 75,
+      "anchor": {
+        "x": 21.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d5-f03": {
+      "page": "citizens-4",
+      "x": 1971,
+      "y": 117,
+      "width": 32,
+      "height": 75,
+      "anchor": {
+        "x": 18.5,
+        "y": 72.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d2-f04": {
+      "page": "citizens-4",
+      "x": 2007,
+      "y": 117,
+      "width": 31,
+      "height": 75,
+      "anchor": {
+        "x": 9.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d6-f00": {
+      "page": "citizens-4",
+      "x": 2,
+      "y": 199,
+      "width": 31,
+      "height": 75,
+      "anchor": {
+        "x": 21.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d7-f05": {
+      "page": "citizens-4",
+      "x": 37,
+      "y": 199,
+      "width": 58,
+      "height": 74,
+      "anchor": {
+        "x": 43.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d6-f06": {
+      "page": "citizens-4",
+      "x": 99,
+      "y": 199,
+      "width": 56,
+      "height": 74,
+      "anchor": {
+        "x": 39.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d7-f00": {
+      "page": "citizens-4",
+      "x": 159,
+      "y": 199,
+      "width": 51,
+      "height": 74,
+      "anchor": {
+        "x": 39.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d7-f01": {
+      "page": "citizens-4",
+      "x": 214,
+      "y": 199,
+      "width": 51,
+      "height": 74,
+      "anchor": {
+        "x": 39.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d7-f02": {
+      "page": "citizens-4",
+      "x": 269,
+      "y": 199,
+      "width": 51,
+      "height": 74,
+      "anchor": {
+        "x": 39.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d3-f04": {
+      "page": "citizens-4",
+      "x": 324,
+      "y": 199,
+      "width": 51,
+      "height": 74,
+      "anchor": {
+        "x": 11.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d2-f05": {
+      "page": "citizens-4",
+      "x": 379,
+      "y": 199,
+      "width": 50,
+      "height": 74,
+      "anchor": {
+        "x": 12.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d7-f00": {
+      "page": "citizens-4",
+      "x": 433,
+      "y": 199,
+      "width": 44,
+      "height": 74,
+      "anchor": {
+        "x": 32.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d7-f09": {
+      "page": "citizens-4",
+      "x": 481,
+      "y": 199,
+      "width": 44,
+      "height": 74,
+      "anchor": {
+        "x": 32.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d2-f09": {
+      "page": "citizens-4",
+      "x": 529,
+      "y": 199,
+      "width": 43,
+      "height": 74,
+      "anchor": {
+        "x": 9.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d2-f00": {
+      "page": "citizens-4",
+      "x": 576,
+      "y": 199,
+      "width": 42,
+      "height": 74,
+      "anchor": {
+        "x": 9.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d2-f00": {
+      "page": "citizens-4",
+      "x": 622,
+      "y": 199,
+      "width": 41,
+      "height": 74,
+      "anchor": {
+        "x": 9.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d2-f01": {
+      "page": "citizens-4",
+      "x": 667,
+      "y": 199,
+      "width": 41,
+      "height": 74,
+      "anchor": {
+        "x": 9.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d2-f02": {
+      "page": "citizens-4",
+      "x": 712,
+      "y": 199,
+      "width": 41,
+      "height": 74,
+      "anchor": {
+        "x": 9.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d6-f00": {
+      "page": "citizens-4",
+      "x": 757,
+      "y": 199,
+      "width": 41,
+      "height": 74,
+      "anchor": {
+        "x": 31.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d6-f01": {
+      "page": "citizens-4",
+      "x": 802,
+      "y": 199,
+      "width": 41,
+      "height": 74,
+      "anchor": {
+        "x": 31.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d6-f02": {
+      "page": "citizens-4",
+      "x": 847,
+      "y": 199,
+      "width": 41,
+      "height": 74,
+      "anchor": {
+        "x": 31.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d4-f07": {
+      "page": "citizens-4",
+      "x": 892,
+      "y": 199,
+      "width": 39,
+      "height": 74,
+      "anchor": {
+        "x": 18.5,
+        "y": 71.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d2-f02": {
+      "page": "citizens-4",
+      "x": 935,
+      "y": 199,
+      "width": 39,
+      "height": 74,
+      "anchor": {
+        "x": 16.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d1-f01": {
+      "page": "citizens-4",
+      "x": 978,
+      "y": 199,
+      "width": 38,
+      "height": 74,
+      "anchor": {
+        "x": 11.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d1-f04": {
+      "page": "citizens-4",
+      "x": 1020,
+      "y": 199,
+      "width": 38,
+      "height": 74,
+      "anchor": {
+        "x": 11.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d2-f02": {
+      "page": "citizens-4",
+      "x": 1062,
+      "y": 199,
+      "width": 38,
+      "height": 74,
+      "anchor": {
+        "x": 16.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d6-f06": {
+      "page": "citizens-4",
+      "x": 1104,
+      "y": 199,
+      "width": 38,
+      "height": 74,
+      "anchor": {
+        "x": 21.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d6-f01": {
+      "page": "citizens-4",
+      "x": 1146,
+      "y": 199,
+      "width": 38,
+      "height": 74,
+      "anchor": {
+        "x": 25.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d5-f00": {
+      "page": "citizens-4",
+      "x": 1188,
+      "y": 199,
+      "width": 37,
+      "height": 74,
+      "anchor": {
+        "x": 25.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d3-f04": {
+      "page": "citizens-4",
+      "x": 1229,
+      "y": 199,
+      "width": 35,
+      "height": 74,
+      "anchor": {
+        "x": 11.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d7-f05": {
+      "page": "citizens-4",
+      "x": 1268,
+      "y": 199,
+      "width": 35,
+      "height": 74,
+      "anchor": {
+        "x": 23.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d2-f05": {
+      "page": "citizens-4",
+      "x": 1307,
+      "y": 199,
+      "width": 34,
+      "height": 74,
+      "anchor": {
+        "x": 12.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d6-f01": {
+      "page": "citizens-4",
+      "x": 1345,
+      "y": 199,
+      "width": 34,
+      "height": 74,
+      "anchor": {
+        "x": 21.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d1-f09": {
+      "page": "citizens-4",
+      "x": 1383,
+      "y": 199,
+      "width": 33,
+      "height": 74,
+      "anchor": {
+        "x": 11.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d1-f01": {
+      "page": "citizens-4",
+      "x": 1420,
+      "y": 199,
+      "width": 32,
+      "height": 74,
+      "anchor": {
+        "x": 13.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d1-f04": {
+      "page": "citizens-4",
+      "x": 1456,
+      "y": 199,
+      "width": 26,
+      "height": 74,
+      "anchor": {
+        "x": 11.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d1-f05": {
+      "page": "citizens-4",
+      "x": 1486,
+      "y": 199,
+      "width": 57,
+      "height": 73,
+      "anchor": {
+        "x": 10.5,
+        "y": 59.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d2-f06": {
+      "page": "citizens-4",
+      "x": 1547,
+      "y": 199,
+      "width": 56,
+      "height": 73,
+      "anchor": {
+        "x": 16.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d3-f02": {
+      "page": "citizens-4",
+      "x": 1607,
+      "y": 199,
+      "width": 52,
+      "height": 73,
+      "anchor": {
+        "x": 18.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d3-f00": {
+      "page": "citizens-4",
+      "x": 1663,
+      "y": 199,
+      "width": 51,
+      "height": 73,
+      "anchor": {
+        "x": 11.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d3-f01": {
+      "page": "citizens-4",
+      "x": 1718,
+      "y": 199,
+      "width": 51,
+      "height": 73,
+      "anchor": {
+        "x": 11.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d3-f02": {
+      "page": "citizens-4",
+      "x": 1773,
+      "y": 199,
+      "width": 51,
+      "height": 73,
+      "anchor": {
+        "x": 11.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d7-f03": {
+      "page": "citizens-4",
+      "x": 1828,
+      "y": 199,
+      "width": 51,
+      "height": 73,
+      "anchor": {
+        "x": 39.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d2-f08": {
+      "page": "citizens-4",
+      "x": 1883,
+      "y": 199,
+      "width": 45,
+      "height": 73,
+      "anchor": {
+        "x": 9.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d5-f06": {
+      "page": "citizens-4",
+      "x": 1932,
+      "y": 199,
+      "width": 44,
+      "height": 73,
+      "anchor": {
+        "x": 25.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d3-f02": {
+      "page": "citizens-4",
+      "x": 1980,
+      "y": 199,
+      "width": 42,
+      "height": 73,
+      "anchor": {
+        "x": 18.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d2-f03": {
+      "page": "citizens-4",
+      "x": 2,
+      "y": 278,
+      "width": 41,
+      "height": 73,
+      "anchor": {
+        "x": 9.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d6-f03": {
+      "page": "citizens-4",
+      "x": 47,
+      "y": 278,
+      "width": 41,
+      "height": 73,
+      "anchor": {
+        "x": 31.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d6-f02": {
+      "page": "citizens-4",
+      "x": 92,
+      "y": 278,
+      "width": 39,
+      "height": 73,
+      "anchor": {
+        "x": 22.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d2-f06": {
+      "page": "citizens-4",
+      "x": 135,
+      "y": 278,
+      "width": 38,
+      "height": 73,
+      "anchor": {
+        "x": 16.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d6-f02": {
+      "page": "citizens-4",
+      "x": 177,
+      "y": 278,
+      "width": 38,
+      "height": 73,
+      "anchor": {
+        "x": 21.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d1-f08": {
+      "page": "citizens-4",
+      "x": 219,
+      "y": 278,
+      "width": 34,
+      "height": 73,
+      "anchor": {
+        "x": 11.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d1-f00": {
+      "page": "citizens-4",
+      "x": 257,
+      "y": 278,
+      "width": 33,
+      "height": 73,
+      "anchor": {
+        "x": 11.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d1-f00": {
+      "page": "citizens-4",
+      "x": 294,
+      "y": 278,
+      "width": 26,
+      "height": 73,
+      "anchor": {
+        "x": 11.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d1-f01": {
+      "page": "citizens-4",
+      "x": 324,
+      "y": 278,
+      "width": 26,
+      "height": 73,
+      "anchor": {
+        "x": 11.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d1-f02": {
+      "page": "citizens-4",
+      "x": 354,
+      "y": 278,
+      "width": 26,
+      "height": 73,
+      "anchor": {
+        "x": 11.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d5-f06": {
+      "page": "citizens-4",
+      "x": 384,
+      "y": 278,
+      "width": 59,
+      "height": 72,
+      "anchor": {
+        "x": 47.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d3-f07": {
+      "page": "citizens-4",
+      "x": 447,
+      "y": 278,
+      "width": 58,
+      "height": 72,
+      "anchor": {
+        "x": 14.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d5-f05": {
+      "page": "citizens-4",
+      "x": 509,
+      "y": 278,
+      "width": 57,
+      "height": 72,
+      "anchor": {
+        "x": 46.5,
+        "y": 65.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d7-f02": {
+      "page": "citizens-4",
+      "x": 570,
+      "y": 278,
+      "width": 52,
+      "height": 72,
+      "anchor": {
+        "x": 33.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d3-f03": {
+      "page": "citizens-4",
+      "x": 626,
+      "y": 278,
+      "width": 51,
+      "height": 72,
+      "anchor": {
+        "x": 11.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d3-f00": {
+      "page": "citizens-4",
+      "x": 681,
+      "y": 278,
+      "width": 51,
+      "height": 72,
+      "anchor": {
+        "x": 11.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d3-f01": {
+      "page": "citizens-4",
+      "x": 736,
+      "y": 278,
+      "width": 51,
+      "height": 72,
+      "anchor": {
+        "x": 15.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d3-f03": {
+      "page": "citizens-4",
+      "x": 791,
+      "y": 278,
+      "width": 51,
+      "height": 72,
+      "anchor": {
+        "x": 15.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d7-f08": {
+      "page": "citizens-4",
+      "x": 846,
+      "y": 278,
+      "width": 47,
+      "height": 72,
+      "anchor": {
+        "x": 35.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d1-f06": {
+      "page": "citizens-4",
+      "x": 897,
+      "y": 278,
+      "width": 45,
+      "height": 72,
+      "anchor": {
+        "x": 18.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d4-f03": {
+      "page": "citizens-4",
+      "x": 946,
+      "y": 278,
+      "width": 43,
+      "height": 72,
+      "anchor": {
+        "x": 16.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d1-f07": {
+      "page": "citizens-4",
+      "x": 993,
+      "y": 278,
+      "width": 42,
+      "height": 72,
+      "anchor": {
+        "x": 15.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d5-f05": {
+      "page": "citizens-4",
+      "x": 1039,
+      "y": 278,
+      "width": 42,
+      "height": 72,
+      "anchor": {
+        "x": 26.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d5-f07": {
+      "page": "citizens-4",
+      "x": 1085,
+      "y": 278,
+      "width": 42,
+      "height": 72,
+      "anchor": {
+        "x": 26.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d7-f02": {
+      "page": "citizens-4",
+      "x": 1131,
+      "y": 278,
+      "width": 42,
+      "height": 72,
+      "anchor": {
+        "x": 23.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d0-f01": {
+      "page": "citizens-4",
+      "x": 1177,
+      "y": 278,
+      "width": 42,
+      "height": 72,
+      "anchor": {
+        "x": 25.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d4-f01": {
+      "page": "citizens-4",
+      "x": 1223,
+      "y": 278,
+      "width": 42,
+      "height": 72,
+      "anchor": {
+        "x": 16.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d0-f00": {
+      "page": "citizens-4",
+      "x": 1269,
+      "y": 278,
+      "width": 42,
+      "height": 72,
+      "anchor": {
+        "x": 25.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d0-f01": {
+      "page": "citizens-4",
+      "x": 1315,
+      "y": 278,
+      "width": 42,
+      "height": 72,
+      "anchor": {
+        "x": 25.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d0-f04": {
+      "page": "citizens-4",
+      "x": 1361,
+      "y": 278,
+      "width": 42,
+      "height": 72,
+      "anchor": {
+        "x": 25.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d0-f05": {
+      "page": "citizens-4",
+      "x": 1407,
+      "y": 278,
+      "width": 42,
+      "height": 72,
+      "anchor": {
+        "x": 25.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d4-f00": {
+      "page": "citizens-4",
+      "x": 1453,
+      "y": 278,
+      "width": 42,
+      "height": 72,
+      "anchor": {
+        "x": 16.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d4-f04": {
+      "page": "citizens-4",
+      "x": 1499,
+      "y": 278,
+      "width": 42,
+      "height": 72,
+      "anchor": {
+        "x": 16.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d1-f06": {
+      "page": "citizens-4",
+      "x": 1545,
+      "y": 278,
+      "width": 40,
+      "height": 72,
+      "anchor": {
+        "x": 18.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d3-f01": {
+      "page": "citizens-4",
+      "x": 1589,
+      "y": 278,
+      "width": 39,
+      "height": 72,
+      "anchor": {
+        "x": 15.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d3-f03": {
+      "page": "citizens-4",
+      "x": 1632,
+      "y": 278,
+      "width": 39,
+      "height": 72,
+      "anchor": {
+        "x": 15.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d5-f03": {
+      "page": "citizens-4",
+      "x": 1675,
+      "y": 278,
+      "width": 38,
+      "height": 72,
+      "anchor": {
+        "x": 26.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d4-f06": {
+      "page": "citizens-4",
+      "x": 1717,
+      "y": 278,
+      "width": 38,
+      "height": 72,
+      "anchor": {
+        "x": 17.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d5-f04": {
+      "page": "citizens-4",
+      "x": 1759,
+      "y": 278,
+      "width": 37,
+      "height": 72,
+      "anchor": {
+        "x": 25.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d4-f05": {
+      "page": "citizens-4",
+      "x": 1800,
+      "y": 278,
+      "width": 37,
+      "height": 72,
+      "anchor": {
+        "x": 16.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d0-f00": {
+      "page": "citizens-4",
+      "x": 1841,
+      "y": 278,
+      "width": 35,
+      "height": 72,
+      "anchor": {
+        "x": 16.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d0-f01": {
+      "page": "citizens-4",
+      "x": 1880,
+      "y": 278,
+      "width": 35,
+      "height": 72,
+      "anchor": {
+        "x": 16.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d0-f04": {
+      "page": "citizens-4",
+      "x": 1919,
+      "y": 278,
+      "width": 35,
+      "height": 72,
+      "anchor": {
+        "x": 16.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d0-f05": {
+      "page": "citizens-4",
+      "x": 1958,
+      "y": 278,
+      "width": 35,
+      "height": 72,
+      "anchor": {
+        "x": 16.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d3-f00": {
+      "page": "citizens-4",
+      "x": 1997,
+      "y": 278,
+      "width": 35,
+      "height": 72,
+      "anchor": {
+        "x": 11.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d3-f07": {
+      "page": "citizens-4",
+      "x": 2,
+      "y": 355,
+      "width": 35,
+      "height": 72,
+      "anchor": {
+        "x": 11.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d4-f00": {
+      "page": "citizens-4",
+      "x": 41,
+      "y": 355,
+      "width": 35,
+      "height": 72,
+      "anchor": {
+        "x": 18.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d4-f03": {
+      "page": "citizens-4",
+      "x": 80,
+      "y": 355,
+      "width": 35,
+      "height": 72,
+      "anchor": {
+        "x": 18.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d4-f04": {
+      "page": "citizens-4",
+      "x": 119,
+      "y": 355,
+      "width": 35,
+      "height": 72,
+      "anchor": {
+        "x": 18.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d4-f07": {
+      "page": "citizens-4",
+      "x": 158,
+      "y": 355,
+      "width": 35,
+      "height": 72,
+      "anchor": {
+        "x": 18.5,
+        "y": 70.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d1-f07": {
+      "page": "citizens-4",
+      "x": 197,
+      "y": 355,
+      "width": 34,
+      "height": 72,
+      "anchor": {
+        "x": 15.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d1-f03": {
+      "page": "citizens-4",
+      "x": 235,
+      "y": 355,
+      "width": 26,
+      "height": 72,
+      "anchor": {
+        "x": 11.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d2-f07": {
+      "page": "citizens-4",
+      "x": 265,
+      "y": 355,
+      "width": 59,
+      "height": 71,
+      "anchor": {
+        "x": 9.5,
+        "y": 65.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d6-f07": {
+      "page": "citizens-4",
+      "x": 328,
+      "y": 355,
+      "width": 59,
+      "height": 71,
+      "anchor": {
+        "x": 49.5,
+        "y": 65.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d7-f03": {
+      "page": "citizens-4",
+      "x": 391,
+      "y": 355,
+      "width": 51,
+      "height": 71,
+      "anchor": {
+        "x": 35.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d6-f05": {
+      "page": "citizens-4",
+      "x": 446,
+      "y": 355,
+      "width": 50,
+      "height": 71,
+      "anchor": {
+        "x": 37.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d4-f03": {
+      "page": "citizens-4",
+      "x": 500,
+      "y": 355,
+      "width": 43,
+      "height": 71,
+      "anchor": {
+        "x": 16.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d0-f00": {
+      "page": "citizens-4",
+      "x": 547,
+      "y": 355,
+      "width": 42,
+      "height": 71,
+      "anchor": {
+        "x": 25.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d0-f02": {
+      "page": "citizens-4",
+      "x": 593,
+      "y": 355,
+      "width": 42,
+      "height": 71,
+      "anchor": {
+        "x": 25.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d0-f03": {
+      "page": "citizens-4",
+      "x": 639,
+      "y": 355,
+      "width": 42,
+      "height": 71,
+      "anchor": {
+        "x": 25.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d4-f00": {
+      "page": "citizens-4",
+      "x": 685,
+      "y": 355,
+      "width": 42,
+      "height": 71,
+      "anchor": {
+        "x": 16.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-idle-d4-f02": {
+      "page": "citizens-4",
+      "x": 731,
+      "y": 355,
+      "width": 42,
+      "height": 71,
+      "anchor": {
+        "x": 16.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d2-f00": {
+      "page": "citizens-4",
+      "x": 777,
+      "y": 355,
+      "width": 41,
+      "height": 71,
+      "anchor": {
+        "x": 9.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d6-f04": {
+      "page": "citizens-4",
+      "x": 822,
+      "y": 355,
+      "width": 41,
+      "height": 71,
+      "anchor": {
+        "x": 31.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d1-f07": {
+      "page": "citizens-4",
+      "x": 867,
+      "y": 355,
+      "width": 40,
+      "height": 71,
+      "anchor": {
+        "x": 10.5,
+        "y": 64.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d7-f03": {
+      "page": "citizens-4",
+      "x": 911,
+      "y": 355,
+      "width": 39,
+      "height": 71,
+      "anchor": {
+        "x": 23.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d0-f00": {
+      "page": "citizens-4",
+      "x": 954,
+      "y": 355,
+      "width": 38,
+      "height": 71,
+      "anchor": {
+        "x": 19.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d0-f09": {
+      "page": "citizens-4",
+      "x": 996,
+      "y": 355,
+      "width": 38,
+      "height": 71,
+      "anchor": {
+        "x": 19.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d2-f01": {
+      "page": "citizens-4",
+      "x": 1038,
+      "y": 355,
+      "width": 38,
+      "height": 71,
+      "anchor": {
+        "x": 12.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d1-f04": {
+      "page": "citizens-4",
+      "x": 1080,
+      "y": 355,
+      "width": 36,
+      "height": 71,
+      "anchor": {
+        "x": 10.5,
+        "y": 63.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d2-f01": {
+      "page": "citizens-4",
+      "x": 1120,
+      "y": 355,
+      "width": 34,
+      "height": 71,
+      "anchor": {
+        "x": 12.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d6-f05": {
+      "page": "citizens-4",
+      "x": 1158,
+      "y": 355,
+      "width": 34,
+      "height": 71,
+      "anchor": {
+        "x": 21.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d2-f00": {
+      "page": "citizens-4",
+      "x": 1196,
+      "y": 355,
+      "width": 31,
+      "height": 71,
+      "anchor": {
+        "x": 9.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d6-f04": {
+      "page": "citizens-4",
+      "x": 1231,
+      "y": 355,
+      "width": 31,
+      "height": 71,
+      "anchor": {
+        "x": 21.5,
+        "y": 69.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d3-f07": {
+      "page": "citizens-4",
+      "x": 1266,
+      "y": 355,
+      "width": 59,
+      "height": 70,
+      "anchor": {
+        "x": 11.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d7-f07": {
+      "page": "citizens-4",
+      "x": 1329,
+      "y": 355,
+      "width": 59,
+      "height": 70,
+      "anchor": {
+        "x": 47.5,
+        "y": 64.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d7-f01": {
+      "page": "citizens-4",
+      "x": 1392,
+      "y": 355,
+      "width": 51,
+      "height": 70,
+      "anchor": {
+        "x": 35.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d7-f04": {
+      "page": "citizens-4",
+      "x": 1447,
+      "y": 355,
+      "width": 51,
+      "height": 70,
+      "anchor": {
+        "x": 39.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d2-f07": {
+      "page": "citizens-4",
+      "x": 1502,
+      "y": 355,
+      "width": 50,
+      "height": 70,
+      "anchor": {
+        "x": 12.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d1-f05": {
+      "page": "citizens-4",
+      "x": 1556,
+      "y": 355,
+      "width": 42,
+      "height": 70,
+      "anchor": {
+        "x": 15.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d7-f01": {
+      "page": "citizens-4",
+      "x": 1602,
+      "y": 355,
+      "width": 39,
+      "height": 70,
+      "anchor": {
+        "x": 23.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d1-f00": {
+      "page": "citizens-4",
+      "x": 1645,
+      "y": 355,
+      "width": 38,
+      "height": 70,
+      "anchor": {
+        "x": 11.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d0-f08": {
+      "page": "citizens-4",
+      "x": 1687,
+      "y": 355,
+      "width": 38,
+      "height": 70,
+      "anchor": {
+        "x": 19.5,
+        "y": 65.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d6-f03": {
+      "page": "citizens-4",
+      "x": 1729,
+      "y": 355,
+      "width": 38,
+      "height": 70,
+      "anchor": {
+        "x": 25.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d7-f04": {
+      "page": "citizens-4",
+      "x": 1771,
+      "y": 355,
+      "width": 35,
+      "height": 70,
+      "anchor": {
+        "x": 23.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d2-f07": {
+      "page": "citizens-4",
+      "x": 1810,
+      "y": 355,
+      "width": 34,
+      "height": 70,
+      "anchor": {
+        "x": 12.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-carry-d6-f03": {
+      "page": "citizens-4",
+      "x": 1848,
+      "y": 355,
+      "width": 34,
+      "height": 70,
+      "anchor": {
+        "x": 21.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d1-f05": {
+      "page": "citizens-4",
+      "x": 1886,
+      "y": 355,
+      "width": 34,
+      "height": 70,
+      "anchor": {
+        "x": 15.5,
+        "y": 67.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-walk-d1-f00": {
+      "page": "citizens-4",
+      "x": 1924,
+      "y": 355,
+      "width": 26,
+      "height": 70,
+      "anchor": {
+        "x": 11.5,
+        "y": 68.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d2-f06": {
+      "page": "citizens-4",
+      "x": 1954,
+      "y": 355,
+      "width": 87,
+      "height": 69,
+      "anchor": {
+        "x": 10.5,
+        "y": 63.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d6-f06": {
+      "page": "citizens-4",
+      "x": 2,
+      "y": 431,
+      "width": 87,
+      "height": 69,
+      "anchor": {
+        "x": 76.5,
+        "y": 63.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d7-f06": {
+      "page": "citizens-4",
+      "x": 93,
+      "y": 431,
+      "width": 81,
+      "height": 69,
+      "anchor": {
+        "x": 67.5,
+        "y": 59.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d0-f07": {
+      "page": "citizens-4",
+      "x": 178,
+      "y": 431,
+      "width": 39,
+      "height": 69,
+      "anchor": {
+        "x": 20.5,
+        "y": 63.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d0-f04": {
+      "page": "citizens-4",
+      "x": 221,
+      "y": 431,
+      "width": 38,
+      "height": 69,
+      "anchor": {
+        "x": 20.5,
+        "y": 62.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d2-f05": {
+      "page": "citizens-4",
+      "x": 263,
+      "y": 431,
+      "width": 87,
+      "height": 68,
+      "anchor": {
+        "x": 11.5,
+        "y": 62.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d6-f05": {
+      "page": "citizens-4",
+      "x": 354,
+      "y": 431,
+      "width": 87,
+      "height": 68,
+      "anchor": {
+        "x": 75.5,
+        "y": 62.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d3-f06": {
+      "page": "citizens-4",
+      "x": 445,
+      "y": 431,
+      "width": 81,
+      "height": 68,
+      "anchor": {
+        "x": 13.5,
+        "y": 66.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d7-f04": {
+      "page": "citizens-4",
+      "x": 530,
+      "y": 431,
+      "width": 56,
+      "height": 68,
+      "anchor": {
+        "x": 43.5,
+        "y": 63.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d3-f05": {
+      "page": "citizens-4",
+      "x": 590,
+      "y": 431,
+      "width": 82,
+      "height": 67,
+      "anchor": {
+        "x": 14.5,
+        "y": 65.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-chop-d7-f05": {
+      "page": "citizens-4",
+      "x": 676,
+      "y": 431,
+      "width": 82,
+      "height": 63,
+      "anchor": {
+        "x": 67.5,
+        "y": 59.33000000000001
+      },
+      "scale": 0.5
+    },
+    "woodcutter-contact": {
+      "page": "citizens-4",
+      "x": 762,
+      "y": 431,
+      "width": 42,
+      "height": 20,
+      "anchor": {
+        "x": 13,
+        "y": 10
+      },
+      "scale": 0.5
+    }
+  },
+  "houses": {
+    "early:frame:0": {
+      "body": "house-early-frame-r0",
+      "shadow": "house-early-frame-r0-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "early:frame:1": {
+      "body": "house-early-frame-r1",
+      "shadow": "house-early-frame-r1-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "early:frame:2": {
+      "body": "house-early-frame-r2",
+      "shadow": "house-early-frame-r2-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "early:frame:3": {
+      "body": "house-early-frame-r3",
+      "shadow": "house-early-frame-r3-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "early:walls:0": {
+      "body": "house-early-walls-r0",
+      "shadow": "house-early-walls-r0-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 23.424,
+            "y": 4.701
+          },
+          {
+            "x": -67.456,
+            "y": 50.141
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "early:walls:1": {
+      "body": "house-early-walls-r1",
+      "shadow": "house-early-walls-r1-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 70.784,
+            "y": 51.805
+          },
+          {
+            "x": -20.096,
+            "y": 6.365
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "early:walls:2": {
+      "body": "house-early-walls-r2",
+      "shadow": "house-early-walls-r2-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -23.424,
+            "y": 75.485
+          },
+          {
+            "x": 67.456,
+            "y": 30.045
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "early:walls:3": {
+      "body": "house-early-walls-r3",
+      "shadow": "house-early-walls-r3-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -70.784,
+            "y": 28.381
+          },
+          {
+            "x": 20.096,
+            "y": 73.821
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "early:roof:0": {
+      "body": "house-early-roof-r0",
+      "shadow": "house-early-roof-r0-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 23.424,
+            "y": 4.701
+          },
+          {
+            "x": -67.456,
+            "y": 50.141
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "early:roof:1": {
+      "body": "house-early-roof-r1",
+      "shadow": "house-early-roof-r1-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 70.784,
+            "y": 51.805
+          },
+          {
+            "x": -20.096,
+            "y": 6.365
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "early:roof:2": {
+      "body": "house-early-roof-r2",
+      "shadow": "house-early-roof-r2-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -23.424,
+            "y": 75.485
+          },
+          {
+            "x": 67.456,
+            "y": 30.045
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "early:roof:3": {
+      "body": "house-early-roof-r3",
+      "shadow": "house-early-roof-r3-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -70.784,
+            "y": 28.381
+          },
+          {
+            "x": 20.096,
+            "y": 73.821
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "early:complete:0": {
+      "body": "house-early-complete-r0",
+      "shadow": "house-early-complete-r0-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 23.424,
+            "y": 4.701
+          },
+          {
+            "x": -67.456,
+            "y": 50.141
+          }
+        ],
+        "chimneys": [
+          {
+            "x": -19.84,
+            "y": -55.053
+          }
+        ]
+      }
+    },
+    "early:complete:1": {
+      "body": "house-early-complete-r1",
+      "shadow": "house-early-complete-r1-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 70.784,
+            "y": 51.805
+          },
+          {
+            "x": -20.096,
+            "y": 6.365
+          }
+        ],
+        "chimneys": [
+          {
+            "x": 53.12,
+            "y": -38.413
+          }
+        ]
+      }
+    },
+    "early:complete:2": {
+      "body": "house-early-complete-r2",
+      "shadow": "house-early-complete-r2-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -23.424,
+            "y": 75.485
+          },
+          {
+            "x": 67.456,
+            "y": 30.045
+          }
+        ],
+        "chimneys": [
+          {
+            "x": 19.84,
+            "y": -1.933
+          }
+        ]
+      }
+    },
+    "early:complete:3": {
+      "body": "house-early-complete-r3",
+      "shadow": "house-early-complete-r3-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -70.784,
+            "y": 28.381
+          },
+          {
+            "x": 20.096,
+            "y": 73.821
+          }
+        ],
+        "chimneys": [
+          {
+            "x": -53.12,
+            "y": -18.573
+          }
+        ]
+      }
+    },
+    "feudal:frame:0": {
+      "body": "house-feudal-frame-r0",
+      "shadow": "house-feudal-frame-r0-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "feudal:frame:1": {
+      "body": "house-feudal-frame-r1",
+      "shadow": "house-feudal-frame-r1-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "feudal:frame:2": {
+      "body": "house-feudal-frame-r2",
+      "shadow": "house-feudal-frame-r2-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "feudal:frame:3": {
+      "body": "house-feudal-frame-r3",
+      "shadow": "house-feudal-frame-r3-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "feudal:walls:0": {
+      "body": "house-feudal-walls-r0",
+      "shadow": "house-feudal-walls-r0-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 23.424,
+            "y": 1.566
+          },
+          {
+            "x": -67.456,
+            "y": 47.006
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "feudal:walls:1": {
+      "body": "house-feudal-walls-r1",
+      "shadow": "house-feudal-walls-r1-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 70.784,
+            "y": 48.67
+          },
+          {
+            "x": -20.096,
+            "y": 3.23
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "feudal:walls:2": {
+      "body": "house-feudal-walls-r2",
+      "shadow": "house-feudal-walls-r2-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -23.424,
+            "y": 72.35
+          },
+          {
+            "x": 67.456,
+            "y": 26.91
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "feudal:walls:3": {
+      "body": "house-feudal-walls-r3",
+      "shadow": "house-feudal-walls-r3-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -70.784,
+            "y": 25.246
+          },
+          {
+            "x": 20.096,
+            "y": 70.686
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "feudal:roof:0": {
+      "body": "house-feudal-roof-r0",
+      "shadow": "house-feudal-roof-r0-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 23.424,
+            "y": 1.566
+          },
+          {
+            "x": -67.456,
+            "y": 47.006
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "feudal:roof:1": {
+      "body": "house-feudal-roof-r1",
+      "shadow": "house-feudal-roof-r1-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 70.784,
+            "y": 48.67
+          },
+          {
+            "x": -20.096,
+            "y": 3.23
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "feudal:roof:2": {
+      "body": "house-feudal-roof-r2",
+      "shadow": "house-feudal-roof-r2-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -23.424,
+            "y": 72.35
+          },
+          {
+            "x": 67.456,
+            "y": 26.91
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "feudal:roof:3": {
+      "body": "house-feudal-roof-r3",
+      "shadow": "house-feudal-roof-r3-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -70.784,
+            "y": 25.246
+          },
+          {
+            "x": 20.096,
+            "y": 70.686
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "feudal:complete:0": {
+      "body": "house-feudal-complete-r0",
+      "shadow": "house-feudal-complete-r0-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 23.424,
+            "y": 1.566
+          },
+          {
+            "x": -67.456,
+            "y": 47.006
+          }
+        ],
+        "chimneys": [
+          {
+            "x": -19.84,
+            "y": -57.404
+          }
+        ]
+      }
+    },
+    "feudal:complete:1": {
+      "body": "house-feudal-complete-r1",
+      "shadow": "house-feudal-complete-r1-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 70.784,
+            "y": 48.67
+          },
+          {
+            "x": -20.096,
+            "y": 3.23
+          }
+        ],
+        "chimneys": [
+          {
+            "x": 53.12,
+            "y": -40.764
+          }
+        ]
+      }
+    },
+    "feudal:complete:2": {
+      "body": "house-feudal-complete-r2",
+      "shadow": "house-feudal-complete-r2-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -23.424,
+            "y": 72.35
+          },
+          {
+            "x": 67.456,
+            "y": 26.91
+          }
+        ],
+        "chimneys": [
+          {
+            "x": 19.84,
+            "y": -4.284
+          }
+        ]
+      }
+    },
+    "feudal:complete:3": {
+      "body": "house-feudal-complete-r3",
+      "shadow": "house-feudal-complete-r3-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -70.784,
+            "y": 25.246
+          },
+          {
+            "x": 20.096,
+            "y": 70.686
+          }
+        ],
+        "chimneys": [
+          {
+            "x": -53.12,
+            "y": -20.924
+          }
+        ]
+      }
+    },
+    "castle:frame:0": {
+      "body": "house-castle-frame-r0",
+      "shadow": "house-castle-frame-r0-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "castle:frame:1": {
+      "body": "house-castle-frame-r1",
+      "shadow": "house-castle-frame-r1-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "castle:frame:2": {
+      "body": "house-castle-frame-r2",
+      "shadow": "house-castle-frame-r2-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "castle:frame:3": {
+      "body": "house-castle-frame-r3",
+      "shadow": "house-castle-frame-r3-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "castle:walls:0": {
+      "body": "house-castle-walls-r0",
+      "shadow": "house-castle-walls-r0-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 23.424,
+            "y": -0.394
+          },
+          {
+            "x": 25.344,
+            "y": -22.949
+          },
+          {
+            "x": 72.064,
+            "y": 0.411
+          },
+          {
+            "x": -67.456,
+            "y": 45.046
+          },
+          {
+            "x": -65.536,
+            "y": 22.491
+          },
+          {
+            "x": -18.816,
+            "y": 45.851
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "castle:walls:1": {
+      "body": "house-castle-walls-r1",
+      "shadow": "house-castle-walls-r1-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 70.784,
+            "y": 46.71
+          },
+          {
+            "x": 68.864,
+            "y": 24.155
+          },
+          {
+            "x": 22.144,
+            "y": 47.515
+          },
+          {
+            "x": -20.096,
+            "y": 1.27
+          },
+          {
+            "x": -22.016,
+            "y": -21.285
+          },
+          {
+            "x": -68.736,
+            "y": 2.075
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "castle:walls:2": {
+      "body": "house-castle-walls-r2",
+      "shadow": "house-castle-walls-r2-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -23.424,
+            "y": 70.39
+          },
+          {
+            "x": -25.344,
+            "y": 45.915
+          },
+          {
+            "x": -72.064,
+            "y": 22.555
+          },
+          {
+            "x": 67.456,
+            "y": 24.95
+          },
+          {
+            "x": 65.536,
+            "y": 0.475
+          },
+          {
+            "x": 18.816,
+            "y": -22.885
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "castle:walls:3": {
+      "body": "house-castle-walls-r3",
+      "shadow": "house-castle-walls-r3-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -70.784,
+            "y": 23.286
+          },
+          {
+            "x": -68.864,
+            "y": -1.189
+          },
+          {
+            "x": -22.144,
+            "y": -24.549
+          },
+          {
+            "x": 20.096,
+            "y": 68.726
+          },
+          {
+            "x": 22.016,
+            "y": 44.251
+          },
+          {
+            "x": 68.736,
+            "y": 20.891
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "castle:roof:0": {
+      "body": "house-castle-roof-r0",
+      "shadow": "house-castle-roof-r0-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 23.424,
+            "y": -0.394
+          },
+          {
+            "x": 25.344,
+            "y": -22.949
+          },
+          {
+            "x": 72.064,
+            "y": 0.411
+          },
+          {
+            "x": -67.456,
+            "y": 45.046
+          },
+          {
+            "x": -65.536,
+            "y": 22.491
+          },
+          {
+            "x": -18.816,
+            "y": 45.851
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "castle:roof:1": {
+      "body": "house-castle-roof-r1",
+      "shadow": "house-castle-roof-r1-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 70.784,
+            "y": 46.71
+          },
+          {
+            "x": 68.864,
+            "y": 24.155
+          },
+          {
+            "x": 22.144,
+            "y": 47.515
+          },
+          {
+            "x": -20.096,
+            "y": 1.27
+          },
+          {
+            "x": -22.016,
+            "y": -21.285
+          },
+          {
+            "x": -68.736,
+            "y": 2.075
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "castle:roof:2": {
+      "body": "house-castle-roof-r2",
+      "shadow": "house-castle-roof-r2-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -23.424,
+            "y": 70.39
+          },
+          {
+            "x": -25.344,
+            "y": 45.915
+          },
+          {
+            "x": -72.064,
+            "y": 22.555
+          },
+          {
+            "x": 67.456,
+            "y": 24.95
+          },
+          {
+            "x": 65.536,
+            "y": 0.475
+          },
+          {
+            "x": 18.816,
+            "y": -22.885
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "castle:roof:3": {
+      "body": "house-castle-roof-r3",
+      "shadow": "house-castle-roof-r3-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -70.784,
+            "y": 23.286
+          },
+          {
+            "x": -68.864,
+            "y": -1.189
+          },
+          {
+            "x": -22.144,
+            "y": -24.549
+          },
+          {
+            "x": 20.096,
+            "y": 68.726
+          },
+          {
+            "x": 22.016,
+            "y": 44.251
+          },
+          {
+            "x": 68.736,
+            "y": 20.891
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "castle:complete:0": {
+      "body": "house-castle-complete-r0",
+      "shadow": "house-castle-complete-r0-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 23.424,
+            "y": -0.394
+          },
+          {
+            "x": 25.344,
+            "y": -22.949
+          },
+          {
+            "x": 72.064,
+            "y": 0.411
+          },
+          {
+            "x": -67.456,
+            "y": 45.046
+          },
+          {
+            "x": -65.536,
+            "y": 22.491
+          },
+          {
+            "x": -18.816,
+            "y": 45.851
+          }
+        ],
+        "chimneys": [
+          {
+            "x": -19.84,
+            "y": -90.325
+          }
+        ]
+      }
+    },
+    "castle:complete:1": {
+      "body": "house-castle-complete-r1",
+      "shadow": "house-castle-complete-r1-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 70.784,
+            "y": 46.71
+          },
+          {
+            "x": 68.864,
+            "y": 24.155
+          },
+          {
+            "x": 22.144,
+            "y": 47.515
+          },
+          {
+            "x": -20.096,
+            "y": 1.27
+          },
+          {
+            "x": -22.016,
+            "y": -21.285
+          },
+          {
+            "x": -68.736,
+            "y": 2.075
+          }
+        ],
+        "chimneys": [
+          {
+            "x": 53.12,
+            "y": -73.685
+          }
+        ]
+      }
+    },
+    "castle:complete:2": {
+      "body": "house-castle-complete-r2",
+      "shadow": "house-castle-complete-r2-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -23.424,
+            "y": 70.39
+          },
+          {
+            "x": -25.344,
+            "y": 45.915
+          },
+          {
+            "x": -72.064,
+            "y": 22.555
+          },
+          {
+            "x": 67.456,
+            "y": 24.95
+          },
+          {
+            "x": 65.536,
+            "y": 0.475
+          },
+          {
+            "x": 18.816,
+            "y": -22.885
+          }
+        ],
+        "chimneys": [
+          {
+            "x": 19.84,
+            "y": -37.205
+          }
+        ]
+      }
+    },
+    "castle:complete:3": {
+      "body": "house-castle-complete-r3",
+      "shadow": "house-castle-complete-r3-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -70.784,
+            "y": 23.286
+          },
+          {
+            "x": -68.864,
+            "y": -1.189
+          },
+          {
+            "x": -22.144,
+            "y": -24.549
+          },
+          {
+            "x": 20.096,
+            "y": 68.726
+          },
+          {
+            "x": 22.016,
+            "y": 44.251
+          },
+          {
+            "x": 68.736,
+            "y": 20.891
+          }
+        ],
+        "chimneys": [
+          {
+            "x": -53.12,
+            "y": -53.845
+          }
+        ]
+      }
+    },
+    "imperial:frame:0": {
+      "body": "house-imperial-frame-r0",
+      "shadow": "house-imperial-frame-r0-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "imperial:frame:1": {
+      "body": "house-imperial-frame-r1",
+      "shadow": "house-imperial-frame-r1-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "imperial:frame:2": {
+      "body": "house-imperial-frame-r2",
+      "shadow": "house-imperial-frame-r2-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "imperial:frame:3": {
+      "body": "house-imperial-frame-r3",
+      "shadow": "house-imperial-frame-r3-shadow",
+      "lights": {
+        "windows": [],
+        "chimneys": []
+      }
+    },
+    "imperial:walls:0": {
+      "body": "house-imperial-walls-r0",
+      "shadow": "house-imperial-walls-r0-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 23.424,
+            "y": -1.962
+          },
+          {
+            "x": 25.344,
+            "y": -31.571
+          },
+          {
+            "x": 72.064,
+            "y": -8.211
+          },
+          {
+            "x": -67.456,
+            "y": 43.478
+          },
+          {
+            "x": -65.536,
+            "y": 13.869
+          },
+          {
+            "x": -18.816,
+            "y": 37.229
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "imperial:walls:1": {
+      "body": "house-imperial-walls-r1",
+      "shadow": "house-imperial-walls-r1-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 70.784,
+            "y": 45.142
+          },
+          {
+            "x": 68.864,
+            "y": 15.533
+          },
+          {
+            "x": 22.144,
+            "y": 38.893
+          },
+          {
+            "x": -20.096,
+            "y": -0.298
+          },
+          {
+            "x": -22.016,
+            "y": -29.907
+          },
+          {
+            "x": -68.736,
+            "y": -6.547
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "imperial:walls:2": {
+      "body": "house-imperial-walls-r2",
+      "shadow": "house-imperial-walls-r2-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -23.424,
+            "y": 68.822
+          },
+          {
+            "x": -25.344,
+            "y": 37.293
+          },
+          {
+            "x": -72.064,
+            "y": 13.933
+          },
+          {
+            "x": 67.456,
+            "y": 23.382
+          },
+          {
+            "x": 65.536,
+            "y": -8.147
+          },
+          {
+            "x": 18.816,
+            "y": -31.507
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "imperial:walls:3": {
+      "body": "house-imperial-walls-r3",
+      "shadow": "house-imperial-walls-r3-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -70.784,
+            "y": 21.718
+          },
+          {
+            "x": -68.864,
+            "y": -9.811
+          },
+          {
+            "x": -22.144,
+            "y": -33.171
+          },
+          {
+            "x": 20.096,
+            "y": 67.158
+          },
+          {
+            "x": 22.016,
+            "y": 35.629
+          },
+          {
+            "x": 68.736,
+            "y": 12.269
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "imperial:roof:0": {
+      "body": "house-imperial-roof-r0",
+      "shadow": "house-imperial-roof-r0-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 23.424,
+            "y": -1.962
+          },
+          {
+            "x": 25.344,
+            "y": -31.571
+          },
+          {
+            "x": 72.064,
+            "y": -8.211
+          },
+          {
+            "x": -67.456,
+            "y": 43.478
+          },
+          {
+            "x": -65.536,
+            "y": 13.869
+          },
+          {
+            "x": -18.816,
+            "y": 37.229
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "imperial:roof:1": {
+      "body": "house-imperial-roof-r1",
+      "shadow": "house-imperial-roof-r1-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 70.784,
+            "y": 45.142
+          },
+          {
+            "x": 68.864,
+            "y": 15.533
+          },
+          {
+            "x": 22.144,
+            "y": 38.893
+          },
+          {
+            "x": -20.096,
+            "y": -0.298
+          },
+          {
+            "x": -22.016,
+            "y": -29.907
+          },
+          {
+            "x": -68.736,
+            "y": -6.547
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "imperial:roof:2": {
+      "body": "house-imperial-roof-r2",
+      "shadow": "house-imperial-roof-r2-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -23.424,
+            "y": 68.822
+          },
+          {
+            "x": -25.344,
+            "y": 37.293
+          },
+          {
+            "x": -72.064,
+            "y": 13.933
+          },
+          {
+            "x": 67.456,
+            "y": 23.382
+          },
+          {
+            "x": 65.536,
+            "y": -8.147
+          },
+          {
+            "x": 18.816,
+            "y": -31.507
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "imperial:roof:3": {
+      "body": "house-imperial-roof-r3",
+      "shadow": "house-imperial-roof-r3-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -70.784,
+            "y": 21.718
+          },
+          {
+            "x": -68.864,
+            "y": -9.811
+          },
+          {
+            "x": -22.144,
+            "y": -33.171
+          },
+          {
+            "x": 20.096,
+            "y": 67.158
+          },
+          {
+            "x": 22.016,
+            "y": 35.629
+          },
+          {
+            "x": 68.736,
+            "y": 12.269
+          }
+        ],
+        "chimneys": []
+      }
+    },
+    "imperial:complete:0": {
+      "body": "house-imperial-complete-r0",
+      "shadow": "house-imperial-complete-r0-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 23.424,
+            "y": -1.962
+          },
+          {
+            "x": 25.344,
+            "y": -31.571
+          },
+          {
+            "x": 72.064,
+            "y": -8.211
+          },
+          {
+            "x": -67.456,
+            "y": 43.478
+          },
+          {
+            "x": -65.536,
+            "y": 13.869
+          },
+          {
+            "x": -18.816,
+            "y": 37.229
+          }
+        ],
+        "chimneys": [
+          {
+            "x": -19.84,
+            "y": -87.974
+          }
+        ]
+      }
+    },
+    "imperial:complete:1": {
+      "body": "house-imperial-complete-r1",
+      "shadow": "house-imperial-complete-r1-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": 70.784,
+            "y": 45.142
+          },
+          {
+            "x": 68.864,
+            "y": 15.533
+          },
+          {
+            "x": 22.144,
+            "y": 38.893
+          },
+          {
+            "x": -20.096,
+            "y": -0.298
+          },
+          {
+            "x": -22.016,
+            "y": -29.907
+          },
+          {
+            "x": -68.736,
+            "y": -6.547
+          }
+        ],
+        "chimneys": [
+          {
+            "x": 53.12,
+            "y": -71.334
+          }
+        ]
+      }
+    },
+    "imperial:complete:2": {
+      "body": "house-imperial-complete-r2",
+      "shadow": "house-imperial-complete-r2-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -23.424,
+            "y": 68.822
+          },
+          {
+            "x": -25.344,
+            "y": 37.293
+          },
+          {
+            "x": -72.064,
+            "y": 13.933
+          },
+          {
+            "x": 67.456,
+            "y": 23.382
+          },
+          {
+            "x": 65.536,
+            "y": -8.147
+          },
+          {
+            "x": 18.816,
+            "y": -31.507
+          }
+        ],
+        "chimneys": [
+          {
+            "x": 19.84,
+            "y": -34.854
+          }
+        ]
+      }
+    },
+    "imperial:complete:3": {
+      "body": "house-imperial-complete-r3",
+      "shadow": "house-imperial-complete-r3-shadow",
+      "lights": {
+        "windows": [
+          {
+            "x": -70.784,
+            "y": 21.718
+          },
+          {
+            "x": -68.864,
+            "y": -9.811
+          },
+          {
+            "x": -22.144,
+            "y": -33.171
+          },
+          {
+            "x": 20.096,
+            "y": 67.158
+          },
+          {
+            "x": 22.016,
+            "y": 35.629
+          },
+          {
+            "x": 68.736,
+            "y": 12.269
+          }
+        ],
+        "chimneys": [
+          {
+            "x": -53.12,
+            "y": -51.494
+          }
+        ]
+      }
+    }
+  },
+  "clips": {
+    "idle:0": [
+      "woodcutter-idle-d0-f00",
+      "woodcutter-idle-d0-f01",
+      "woodcutter-idle-d0-f02",
+      "woodcutter-idle-d0-f03"
+    ],
+    "idle:1": [
+      "woodcutter-idle-d1-f00",
+      "woodcutter-idle-d1-f01",
+      "woodcutter-idle-d1-f02",
+      "woodcutter-idle-d1-f03"
+    ],
+    "idle:2": [
+      "woodcutter-idle-d2-f00",
+      "woodcutter-idle-d2-f01",
+      "woodcutter-idle-d2-f02",
+      "woodcutter-idle-d2-f03"
+    ],
+    "idle:3": [
+      "woodcutter-idle-d3-f00",
+      "woodcutter-idle-d3-f01",
+      "woodcutter-idle-d3-f02",
+      "woodcutter-idle-d3-f03"
+    ],
+    "idle:4": [
+      "woodcutter-idle-d4-f00",
+      "woodcutter-idle-d4-f01",
+      "woodcutter-idle-d4-f02",
+      "woodcutter-idle-d4-f03"
+    ],
+    "idle:5": [
+      "woodcutter-idle-d5-f00",
+      "woodcutter-idle-d5-f01",
+      "woodcutter-idle-d5-f02",
+      "woodcutter-idle-d5-f03"
+    ],
+    "idle:6": [
+      "woodcutter-idle-d6-f00",
+      "woodcutter-idle-d6-f01",
+      "woodcutter-idle-d6-f02",
+      "woodcutter-idle-d6-f03"
+    ],
+    "idle:7": [
+      "woodcutter-idle-d7-f00",
+      "woodcutter-idle-d7-f01",
+      "woodcutter-idle-d7-f02",
+      "woodcutter-idle-d7-f03"
+    ],
+    "walk:0": [
+      "woodcutter-walk-d0-f00",
+      "woodcutter-walk-d0-f01",
+      "woodcutter-walk-d0-f02",
+      "woodcutter-walk-d0-f03",
+      "woodcutter-walk-d0-f04",
+      "woodcutter-walk-d0-f05",
+      "woodcutter-walk-d0-f06",
+      "woodcutter-walk-d0-f07"
+    ],
+    "walk:1": [
+      "woodcutter-walk-d1-f00",
+      "woodcutter-walk-d1-f01",
+      "woodcutter-walk-d1-f02",
+      "woodcutter-walk-d1-f03",
+      "woodcutter-walk-d1-f04",
+      "woodcutter-walk-d1-f05",
+      "woodcutter-walk-d1-f06",
+      "woodcutter-walk-d1-f07"
+    ],
+    "walk:2": [
+      "woodcutter-walk-d2-f00",
+      "woodcutter-walk-d2-f01",
+      "woodcutter-walk-d2-f02",
+      "woodcutter-walk-d2-f03",
+      "woodcutter-walk-d2-f04",
+      "woodcutter-walk-d2-f05",
+      "woodcutter-walk-d2-f06",
+      "woodcutter-walk-d2-f07"
+    ],
+    "walk:3": [
+      "woodcutter-walk-d3-f00",
+      "woodcutter-walk-d3-f01",
+      "woodcutter-walk-d3-f02",
+      "woodcutter-walk-d3-f03",
+      "woodcutter-walk-d3-f04",
+      "woodcutter-walk-d3-f05",
+      "woodcutter-walk-d3-f06",
+      "woodcutter-walk-d3-f07"
+    ],
+    "walk:4": [
+      "woodcutter-walk-d4-f00",
+      "woodcutter-walk-d4-f01",
+      "woodcutter-walk-d4-f02",
+      "woodcutter-walk-d4-f03",
+      "woodcutter-walk-d4-f04",
+      "woodcutter-walk-d4-f05",
+      "woodcutter-walk-d4-f06",
+      "woodcutter-walk-d4-f07"
+    ],
+    "walk:5": [
+      "woodcutter-walk-d5-f00",
+      "woodcutter-walk-d5-f01",
+      "woodcutter-walk-d5-f02",
+      "woodcutter-walk-d5-f03",
+      "woodcutter-walk-d5-f04",
+      "woodcutter-walk-d5-f05",
+      "woodcutter-walk-d5-f06",
+      "woodcutter-walk-d5-f07"
+    ],
+    "walk:6": [
+      "woodcutter-walk-d6-f00",
+      "woodcutter-walk-d6-f01",
+      "woodcutter-walk-d6-f02",
+      "woodcutter-walk-d6-f03",
+      "woodcutter-walk-d6-f04",
+      "woodcutter-walk-d6-f05",
+      "woodcutter-walk-d6-f06",
+      "woodcutter-walk-d6-f07"
+    ],
+    "walk:7": [
+      "woodcutter-walk-d7-f00",
+      "woodcutter-walk-d7-f01",
+      "woodcutter-walk-d7-f02",
+      "woodcutter-walk-d7-f03",
+      "woodcutter-walk-d7-f04",
+      "woodcutter-walk-d7-f05",
+      "woodcutter-walk-d7-f06",
+      "woodcutter-walk-d7-f07"
+    ],
+    "chop:0": [
+      "woodcutter-chop-d0-f00",
+      "woodcutter-chop-d0-f01",
+      "woodcutter-chop-d0-f02",
+      "woodcutter-chop-d0-f03",
+      "woodcutter-chop-d0-f04",
+      "woodcutter-chop-d0-f05",
+      "woodcutter-chop-d0-f06",
+      "woodcutter-chop-d0-f07",
+      "woodcutter-chop-d0-f08",
+      "woodcutter-chop-d0-f09"
+    ],
+    "chop:1": [
+      "woodcutter-chop-d1-f00",
+      "woodcutter-chop-d1-f01",
+      "woodcutter-chop-d1-f02",
+      "woodcutter-chop-d1-f03",
+      "woodcutter-chop-d1-f04",
+      "woodcutter-chop-d1-f05",
+      "woodcutter-chop-d1-f06",
+      "woodcutter-chop-d1-f07",
+      "woodcutter-chop-d1-f08",
+      "woodcutter-chop-d1-f09"
+    ],
+    "chop:2": [
+      "woodcutter-chop-d2-f00",
+      "woodcutter-chop-d2-f01",
+      "woodcutter-chop-d2-f02",
+      "woodcutter-chop-d2-f03",
+      "woodcutter-chop-d2-f04",
+      "woodcutter-chop-d2-f05",
+      "woodcutter-chop-d2-f06",
+      "woodcutter-chop-d2-f07",
+      "woodcutter-chop-d2-f08",
+      "woodcutter-chop-d2-f09"
+    ],
+    "chop:3": [
+      "woodcutter-chop-d3-f00",
+      "woodcutter-chop-d3-f01",
+      "woodcutter-chop-d3-f02",
+      "woodcutter-chop-d3-f03",
+      "woodcutter-chop-d3-f04",
+      "woodcutter-chop-d3-f05",
+      "woodcutter-chop-d3-f06",
+      "woodcutter-chop-d3-f07",
+      "woodcutter-chop-d3-f08",
+      "woodcutter-chop-d3-f09"
+    ],
+    "chop:4": [
+      "woodcutter-chop-d4-f00",
+      "woodcutter-chop-d4-f01",
+      "woodcutter-chop-d4-f02",
+      "woodcutter-chop-d4-f03",
+      "woodcutter-chop-d4-f04",
+      "woodcutter-chop-d4-f05",
+      "woodcutter-chop-d4-f06",
+      "woodcutter-chop-d4-f07",
+      "woodcutter-chop-d4-f08",
+      "woodcutter-chop-d4-f09"
+    ],
+    "chop:5": [
+      "woodcutter-chop-d5-f00",
+      "woodcutter-chop-d5-f01",
+      "woodcutter-chop-d5-f02",
+      "woodcutter-chop-d5-f03",
+      "woodcutter-chop-d5-f04",
+      "woodcutter-chop-d5-f05",
+      "woodcutter-chop-d5-f06",
+      "woodcutter-chop-d5-f07",
+      "woodcutter-chop-d5-f08",
+      "woodcutter-chop-d5-f09"
+    ],
+    "chop:6": [
+      "woodcutter-chop-d6-f00",
+      "woodcutter-chop-d6-f01",
+      "woodcutter-chop-d6-f02",
+      "woodcutter-chop-d6-f03",
+      "woodcutter-chop-d6-f04",
+      "woodcutter-chop-d6-f05",
+      "woodcutter-chop-d6-f06",
+      "woodcutter-chop-d6-f07",
+      "woodcutter-chop-d6-f08",
+      "woodcutter-chop-d6-f09"
+    ],
+    "chop:7": [
+      "woodcutter-chop-d7-f00",
+      "woodcutter-chop-d7-f01",
+      "woodcutter-chop-d7-f02",
+      "woodcutter-chop-d7-f03",
+      "woodcutter-chop-d7-f04",
+      "woodcutter-chop-d7-f05",
+      "woodcutter-chop-d7-f06",
+      "woodcutter-chop-d7-f07",
+      "woodcutter-chop-d7-f08",
+      "woodcutter-chop-d7-f09"
+    ],
+    "carry:0": [
+      "woodcutter-carry-d0-f00",
+      "woodcutter-carry-d0-f01",
+      "woodcutter-carry-d0-f02",
+      "woodcutter-carry-d0-f03",
+      "woodcutter-carry-d0-f04",
+      "woodcutter-carry-d0-f05",
+      "woodcutter-carry-d0-f06",
+      "woodcutter-carry-d0-f07"
+    ],
+    "carry:1": [
+      "woodcutter-carry-d1-f00",
+      "woodcutter-carry-d1-f01",
+      "woodcutter-carry-d1-f02",
+      "woodcutter-carry-d1-f03",
+      "woodcutter-carry-d1-f04",
+      "woodcutter-carry-d1-f05",
+      "woodcutter-carry-d1-f06",
+      "woodcutter-carry-d1-f07"
+    ],
+    "carry:2": [
+      "woodcutter-carry-d2-f00",
+      "woodcutter-carry-d2-f01",
+      "woodcutter-carry-d2-f02",
+      "woodcutter-carry-d2-f03",
+      "woodcutter-carry-d2-f04",
+      "woodcutter-carry-d2-f05",
+      "woodcutter-carry-d2-f06",
+      "woodcutter-carry-d2-f07"
+    ],
+    "carry:3": [
+      "woodcutter-carry-d3-f00",
+      "woodcutter-carry-d3-f01",
+      "woodcutter-carry-d3-f02",
+      "woodcutter-carry-d3-f03",
+      "woodcutter-carry-d3-f04",
+      "woodcutter-carry-d3-f05",
+      "woodcutter-carry-d3-f06",
+      "woodcutter-carry-d3-f07"
+    ],
+    "carry:4": [
+      "woodcutter-carry-d4-f00",
+      "woodcutter-carry-d4-f01",
+      "woodcutter-carry-d4-f02",
+      "woodcutter-carry-d4-f03",
+      "woodcutter-carry-d4-f04",
+      "woodcutter-carry-d4-f05",
+      "woodcutter-carry-d4-f06",
+      "woodcutter-carry-d4-f07"
+    ],
+    "carry:5": [
+      "woodcutter-carry-d5-f00",
+      "woodcutter-carry-d5-f01",
+      "woodcutter-carry-d5-f02",
+      "woodcutter-carry-d5-f03",
+      "woodcutter-carry-d5-f04",
+      "woodcutter-carry-d5-f05",
+      "woodcutter-carry-d5-f06",
+      "woodcutter-carry-d5-f07"
+    ],
+    "carry:6": [
+      "woodcutter-carry-d6-f00",
+      "woodcutter-carry-d6-f01",
+      "woodcutter-carry-d6-f02",
+      "woodcutter-carry-d6-f03",
+      "woodcutter-carry-d6-f04",
+      "woodcutter-carry-d6-f05",
+      "woodcutter-carry-d6-f06",
+      "woodcutter-carry-d6-f07"
+    ],
+    "carry:7": [
+      "woodcutter-carry-d7-f00",
+      "woodcutter-carry-d7-f01",
+      "woodcutter-carry-d7-f02",
+      "woodcutter-carry-d7-f03",
+      "woodcutter-carry-d7-f04",
+      "woodcutter-carry-d7-f05",
+      "woodcutter-carry-d7-f06",
+      "woodcutter-carry-d7-f07"
+    ]
+  },
+  "citizenShadow": "woodcutter-contact"
+}

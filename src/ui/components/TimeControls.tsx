@@ -9,6 +9,7 @@ export function TimeControls() {
   const speed = useGameStore((s) => s.snapshot?.speed ?? 1);
   const overloaded = useGameStore((s) => s.overloaded);
   const buildOpen = useGameStore((s) => s.buildOpen);
+  const pilot = useGameStore((s) => s.spritePilot);
 
   return (
     <div className="time-controls panel" role="toolbar" aria-label="Simulation speed">
@@ -43,6 +44,10 @@ export function TimeControls() {
         </button>
       ))}
       <SoundControls />
+      {pilot && <button type="button" className="btn" aria-label="Switch graphics for comparison" aria-pressed={pilot === 'baked'}
+        onClick={() => useGameStore.getState().setSpritePilot(pilot === 'baked' ? 'current' : 'baked')}>
+        Art · {pilot === 'baked' ? 'Blender' : 'Current'}
+      </button>}
       <button type="button" className="btn" onClick={() => useGameStore.getState().setGameMenu(true)} title="Menu: save, load, settings (Esc)" aria-label="Game menu">
         ☰
       </button>

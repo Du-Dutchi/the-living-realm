@@ -27,6 +27,39 @@ function isShore(sim: Simulation, a: Animal): boolean {
 }
 
 describe('wildlife', () => {
+  it('halves carrying capacity with whole herds and a cap of 150 wild animals', () => {
+    const sim = new Simulation({ seed: SEED });
+    const world = { ...sim.state.world, terrain: sim.state.world.terrain.slice().fill(Terrain.Grassland) };
+    expect(['deer', 'rabbit', 'sheep'].map((species) => herdTarget(world, species as Species))).toEqual([7, 6, 3]);
+    expect(WILDLIFE.MAX_ANIMALS).toBe(150);
+  });
+
+  it('retires surplus herds out of sight while keeping visible animals', () => {
+    const sim = new Simulation({ autoBuild: false, seed: SEED });
+    sim.runTicks(WILDLIFE.REGROW_INTERVAL_TICKS - 1);
+    const w = sim.state.wildlife;
+    const width = sim.state.world.width;
+    const visible = (x: number, y: number): boolean => sim.services.visibility.isVisible(Math.floor(y) * width + Math.floor(x));
+    const sample = w.animals.find((a) => a.species === 'deer' && !visible(a.x, a.y))!;
+    const site = sim.state.buildings[0]!.access!;
+    const addHerd = (x: number, y: number): number => {
+      const id = w.nextId++;
+      w.herds.push({ id, species: sample.species, hx: x, hy: y, movedTick: sim.clock.tick });
+      w.animals.push({ ...sample, id: w.nextId++, herd: id, x, y, prevX: x, prevY: y, tx: x, ty: y,
+        mode: 'graze', modeTicks: 100, hunterId: null, handlerId: null, penId: null, via: null });
+      return id;
+    };
+    const target = herdTarget(sim.state.world, sample.species);
+    while (w.herds.filter((h) => h.species === sample.species).length < target) addHerd(sample.x, sample.y);
+    const hidden = addHerd(sample.x, sample.y);
+    const seen = addHerd(site.x + 0.5, site.y + 0.5);
+    const hunted = w.hunted.deer;
+    sim.runTicks(1);
+    expect(w.animals.some((a) => a.herd === hidden)).toBe(false);
+    expect(w.animals.some((a) => a.herd === seen)).toBe(true);
+    expect(w.hunted.deer).toBe(hunted);
+  });
+
   it('a new world has its herds and flocks, clear of the founding hall', () => {
     const sim = new Simulation({ autoBuild: true, seed: SEED });
     const w = sim.state.wildlife;

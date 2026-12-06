@@ -1,6 +1,6 @@
 import { FACINGS, projectPoint, type V3 } from './rig';
 
-export const RED_CELL = { width: 136, height: 106, x: 68, y: 73 };
+export const RED_CELL = { width: 156, height: 126, x: 78, y: 91 };
 export const RED_FACINGS = FACINGS;
 export const RED_WALK_FRAMES = 8;
 export const RED_IDLE_FRAME = RED_WALK_FRAMES;
@@ -23,10 +23,32 @@ export function redOneFrame(distance: number, moving: boolean, age: number, stri
 type Pen = CanvasRenderingContext2D;
 type Screen = ReturnType<typeof projectPoint>;
 type Ramp = readonly [light: string, mid: string, dark: string];
-const SKIN: Ramp = ['#c17b6b', '#8c4147', '#442331'];
-const MUSCLE: Ramp = ['#d79576', '#a24e4a', '#552638'];
-const CHITIN: Ramp = ['#bd8670', '#724047', '#362330'];
-const BONE: Ramp = ['#ead0a3', '#ae8669', '#593840'];
+export const RED_ONE_VARIANTS = ['raker', 'spineback', 'brute'] as const;
+export type RedOneVariant = (typeof RED_ONE_VARIANTS)[number];
+
+export const RED_ONE_ART = {
+  raker: {
+    name: 'Raker', height: 0.76, width: 0.82, mass: 0.86, lean: 5.2,
+    skin: ['#be8b7b', '#914b45', '#512f35'], muscle: ['#da9f86', '#a15d51', '#653c43'],
+    chitin: ['#c79e8b', '#78574e', '#3a3032'], bone: ['#e1c9ae', '#a68878', '#564047'],
+    eye: ['#f7ecce', '#edc48d', '#e17a48'],
+  },
+  spineback: {
+    name: 'Spineback', height: 1, width: 1, mass: 1, lean: 0,
+    skin: ['#c17b6b', '#8c4147', '#442331'], muscle: ['#d79576', '#a24e4a', '#552638'],
+    chitin: ['#bd8670', '#724047', '#362330'], bone: ['#ead0a3', '#ae8669', '#593840'],
+    eye: ['#fff0aa', '#ffb45f', '#e56139'],
+  },
+  brute: {
+    name: 'Brute', height: 1.18, width: 1.28, mass: 1.21, lean: -1.4,
+    skin: ['#b27568', '#793842', '#3e202d'], muscle: ['#c98e78', '#813c47', '#4e2435'],
+    chitin: ['#9e6870', '#643c51', '#332131'], bone: ['#e6ccb0', '#9f8278', '#56404d'],
+    eye: ['#ffe3c4', '#ff8060', '#c44336'],
+  },
+} as const satisfies Record<RedOneVariant, {
+  name: string; height: number; width: number; mass: number; lean: number;
+  skin: Ramp; muscle: Ramp; chitin: Ramp; bone: Ramp; eye: Ramp;
+}>;
 const CLAW: Ramp = ['#c6a384', '#825c51', '#35242f'];
 const CREASE = '#34202c';
 const v = (s: number, f: number, z: number): V3 => ({ s, f, z });
@@ -137,13 +159,38 @@ function oval(ctx: Pen, c: Screen, rx: number, ry: number, ramp: Ramp): void {
   ctx.fill();
 }
 
-export function paintRedOne(ctx: Pen, facing: number, frame: number): void {
+/** An asymmetric blade with a bright cutting edge and a thicker inside curve. */
+function blade(ctx: Pen, root: Screen, bend: Screen, tip: Screen, bone: Ramp): void {
+  const angle = Math.atan2(bend.y - root.y, bend.x - root.x);
+  const nx = -Math.sin(angle);
+  const ny = Math.cos(angle);
+  const edge = ctx.createLinearGradient(bend.x - nx * 4, bend.y - ny * 4, bend.x + nx * 4, bend.y + ny * 4);
+  edge.addColorStop(0, bone[0]);
+  edge.addColorStop(0.42, bone[1]);
+  edge.addColorStop(1, bone[2]);
+  ctx.beginPath();
+  ctx.moveTo(root.x - nx * 2.2, root.y - ny * 2.2);
+  ctx.quadraticCurveTo(bend.x - nx * 4.2, bend.y - ny * 4.2, tip.x, tip.y);
+  ctx.quadraticCurveTo(bend.x + nx * 3.1, bend.y + ny * 3.1, root.x + nx * 2.2, root.y + ny * 2.2);
+  ctx.closePath();
+  ctx.fillStyle = edge;
+  ctx.fill();
+  ctx.strokeStyle = '#503237';
+  ctx.lineWidth = 0.48;
+  ctx.stroke();
+}
+
+export function paintRedOne(ctx: Pen, facing: number, frame: number, variant: RedOneVariant): void {
   const rig = pose(frame);
-  const P = (p: V3): Screen => projectPoint(p, facing);
+  const art = RED_ONE_ART[variant];
+  const { skin: SKIN, muscle: MUSCLE, chitin: CHITIN, bone: BONE } = art;
+  const raker = variant === 'raker';
+  const brute = variant === 'brute';
+  const P = (p: V3): Screen => projectPoint(v(p.s * art.width, p.f + art.lean * p.z / 60, p.z * art.height), facing);
   const parts: Array<{ depth: number; draw: () => void }> = [];
   const part = (p: V3, draw: () => void, bias = 0): void => { parts.push({ depth: P(p).depth + bias, draw }); };
   const limb = (a: V3, b: V3, w: number, e: number, ramp: Ramp, t = 0.5): void => {
-    part(mix(a, b, t), () => form(ctx, P(a), P(b), w, e, ramp));
+    part(mix(a, b, t), () => form(ctx, P(a), P(b), w * art.mass, e * art.mass, ramp));
   };
   const line = (a: V3, b: V3, c: V3, width: number, color: string): void => {
     const p = P(a), bend = P(b), q = P(c);
@@ -158,7 +205,7 @@ export function paintRedOne(ctx: Pen, facing: number, frame: number): void {
 
   ctx.save();
   ctx.translate(3.8, 1.4);
-  ctx.scale(1, 0.44);
+  ctx.scale(art.width, 0.44 * (0.75 + art.width * 0.25));
   const shadow = ctx.createRadialGradient(-2, 0, 0, 0, 0, 24);
   shadow.addColorStop(0, '#1c1119a0');
   shadow.addColorStop(0.53, '#1c111946');
@@ -170,6 +217,7 @@ export function paintRedOne(ctx: Pen, facing: number, frame: number): void {
   const { hips, chest, neck, head, reach } = rig;
   for (const leg of rig.limbs) {
     const { side, hip, knee, ankle, toes, shoulder, elbow, wrist, palm } = leg;
+    const heavy = brute && side === 1 ? 1.42 : 1;
     limb(hip, knee, 5.8, 3.3, MUSCLE);
     limb(knee, ankle, 3.5, 2.15, SKIN);
     limb(ankle, toes, 2.65, 2.0, CHITIN);
@@ -180,26 +228,48 @@ export function paintRedOne(ctx: Pen, facing: number, frame: number): void {
         form(ctx, P(a), P(tip), 0.63, 0.09, CLAW, true);
       }
     }, 0.3);
-    limb(shoulder, elbow, 4.7, 2.85, MUSCLE);
-    limb(elbow, wrist, 3.25, 2.0, CHITIN);
-    limb(wrist, palm, 2.55, 2.8, CHITIN, 0.72);
+    limb(shoulder, elbow, 4.7 * heavy, 2.85 * heavy, MUSCLE);
+    limb(elbow, wrist, 3.25 * heavy, 2.0 * heavy, CHITIN);
+    limb(wrist, palm, 2.55 * heavy, 2.8 * heavy, CHITIN, 0.72);
+    if (raker) {
+      const tendon = mix(elbow, wrist, 0.65);
+      const root = v(tendon.s + side * 1.6, tendon.f, tendon.z + 0.65);
+      const bend = v(wrist.s + side * 6.7, wrist.f + 7.7 + reach * 2.6, wrist.z - 5.1 + reach * 3.5);
+      const tip = v(wrist.s + side * 3.4, wrist.f + 13.8 + reach * 4.4, wrist.z - 12.2 + reach * 8.5);
+      part(mix(root, bend, 0.57), () => blade(ctx, P(root), P(bend), P(tip), BONE), 0.2);
+    }
+    if (brute) {
+      // Overlapping plates ride over the dominant arm as the elbow bends.
+      for (const fraction of [0.22, 0.46, 0.70]) {
+        const joint = mix(elbow, wrist, fraction);
+        const a = v(joint.s + side * 1.9, joint.f - 1.1, joint.z + 2.8);
+        const b = v(joint.s + side * 3.0, joint.f + 1.5, joint.z - 1.7);
+        part(joint, () => form(ctx, P(a), P(b), 3.55 * heavy, 2.0 * heavy, BONE, true), 0.65);
+      }
+      const shell = v(shoulder.s + side * 1.5, shoulder.f + 0.25, shoulder.z + 0.6);
+      part(shell, () => {
+        form(ctx, P(v(shell.s - side * 4, shell.f - 1.4, shell.z + 5.8)), P(v(shell.s + side * 4.4, shell.f + 1.4, shell.z - 4)), 4.7 * heavy, 3.5, BONE);
+        line(v(shell.s - side * 2, shell.f + 1.8, shell.z + 4.7), v(shell.s + side * 2.5, shell.f + 2.6, shell.z + 0.4), v(shell.s + side * 3.4, shell.f + 1.8, shell.z - 4), 1.12, '#815c61');
+      }, 0.25);
+    }
     part(palm, () => {
       for (const digit of [-1, 0, 1]) {
-        const base = v(palm.s + digit * 1.55, palm.f + 0.25, palm.z - 0.4);
+        const base = v(palm.s + digit * 1.55 * heavy, palm.f + 0.25, palm.z - 0.4);
         const extended = side === 1 ? reach : 0;
         const knuckle = v(base.s + digit * 0.95, base.f + 1.5 + extended * 5, base.z - 3.2 + extended * 2.1);
         const tip = v(knuckle.s - digit * 0.4, knuckle.f + 1.45 + extended * 3, knuckle.z - 4.2 + Math.abs(digit) * 0.8);
-        form(ctx, P(base), P(knuckle), 0.92, 0.6, SKIN);
-        form(ctx, P(knuckle), P(tip), 0.69, 0.03, BONE, true);
+        form(ctx, P(base), P(knuckle), 0.92 * heavy, 0.6 * heavy, SKIN);
+        form(ctx, P(knuckle), P(tip), 0.69 * heavy, 0.03, BONE, true);
       }
     }, 0.15);
-    const spineBase = v(shoulder.s - side * 2.3, shoulder.f - 2.5, shoulder.z + 0.9);
-    part(spineBase, () => {
-      const tip = v(shoulder.s + side * 5.8, shoulder.f - 6.8, shoulder.z + 10.5);
-      const plate = v(shoulder.s + side * 2.4, shoulder.f - 1.6, shoulder.z - 1.3);
-      form(ctx, P(plate), P(tip), 2.25, 0, BONE, true);
-      form(ctx, P(spineBase), P(v(tip.s - side * 1.75, tip.f - 3, tip.z - 4)), 1.55, 0, BONE, true);
-    }, -0.3);
+    if (variant === 'spineback') {
+      for (const [i, length] of [12.2, 16.8, 11.4].entries()) {
+        const spine = v(shoulder.s - side * (i * 2.6 - 0.5), shoulder.f - 3.1 - i * 1.75, shoulder.z - i * 1.4);
+        const tip = v(spine.s + side * (6.5 - i * 2), spine.f - 6.5 - i * 1.5, spine.z + length);
+        const bow = v(spine.s + side * 2.7, spine.f - 2.45, spine.z + length * 0.71);
+        part(spine, () => blade(ctx, P(spine), P(bow), P(tip), BONE), -0.35);
+      }
+    }
     const ridge = mix(hip, knee, 0.75);
     const spur = v(ridge.s + side * 3.1, ridge.f + 1.2, ridge.z + 1.2);
     part(spur, () => form(ctx, P(spur), P(v(spur.s + side * 1.4, spur.f - 1.4, spur.z + 4)), 1.45, 0, CHITIN, true), 0.25);
@@ -207,8 +277,8 @@ export function paintRedOne(ctx: Pen, facing: number, frame: number): void {
 
   const belly = mix(hips, chest, 0.46);
   part(mix(hips, chest, 0.58), () => {
-    form(ctx, P(hips), P(belly), 7.5, 6.2, CHITIN);
-    form(ctx, P(chest), P(belly), 10.9, 6.35, MUSCLE);
+    form(ctx, P(hips), P(belly), 7.5 * art.mass, 6.2 * art.mass, CHITIN);
+    form(ctx, P(chest), P(belly), 10.9 * art.mass, 6.35 * art.mass, MUSCLE);
     for (const side of [-1, 1]) {
       for (let rib = 0; rib < 4; rib++) {
         const middle = mix(belly, chest, 0.21 + rib * 0.22);
@@ -217,8 +287,8 @@ export function paintRedOne(ctx: Pen, facing: number, frame: number): void {
         const b = v(middle.s + side * span * 0.65, middle.f + 4.45, middle.z + 0.1);
         const c = v(middle.s + side * span, middle.f + 2.4, middle.z + 1.5);
         if (P(b).depth <= P(middle).depth + 0.2) continue;
-        line(a, b, c, 1.5, '#5c303a');
-        line(v(a.s, a.f, a.z + 0.6), v(b.s, b.f, b.z + 0.6), v(c.s, c.f, c.z + 0.5), 0.68, '#d18b75');
+        line(a, b, c, brute ? 2.35 : 1.5, brute ? BONE[1] : '#5c303a');
+        line(v(a.s, a.f, a.z + 0.6), v(b.s, b.f, b.z + 0.6), v(c.s, c.f, c.z + 0.5), brute ? 1.04 : 0.68, brute ? BONE[0] : '#d18b75');
       }
     }
     for (let vertebra = 0; vertebra < 5; vertebra++) {
@@ -235,18 +305,19 @@ export function paintRedOne(ctx: Pen, facing: number, frame: number): void {
   part(head, () => {
     const crown = v(head.s, head.f - 1.05, head.z + 2.2);
     const jaw = v(head.s, head.f + 1.8 + reach * 1.05, head.z - 4.4 - reach * 0.9);
-    form(ctx, P(crown), P(jaw), 5.45, 3.1, MUSCLE);
+    form(ctx, P(crown), P(jaw), 5.45 * art.mass, 3.1 * art.mass, MUSCLE);
+    if (brute) form(ctx, P(v(crown.s, crown.f - 1.25, crown.z + 1.9)), P(v(crown.s, crown.f + 2.5, crown.z - 2)), 5.4, 5.0, BONE);
     for (const side of [-1, 1]) {
       const base = v(head.s + side * 3.5, head.f - 1.8, head.z + 3.4);
-      const tip = v(base.s + side * 3, base.f - 3.1, base.z + 4.1);
-      form(ctx, P(base), P(tip), 1.75, 0.01, BONE, true);
+      const tip = v(base.s + side * (brute ? 2.4 : 3), base.f - 3.1, base.z + (brute ? 2.1 : 4.1));
+      if (!raker) form(ctx, P(base), P(tip), brute ? 2.7 : 1.75, 0.01, BONE, true);
       const eye = v(head.s + side * 2.3, head.f + 3.8, head.z + 0.15);
       if (P(eye).depth <= P(head).depth + 0.35) continue;
       const brow = v(eye.s + side * 0.95, eye.f - 0.39, eye.z + 1.48);
       form(ctx, P(brow), P(v(eye.s - side, eye.f + 0.37, eye.z + 0.3)), 1.25, 0.58, CHITIN);
       const socket = P(eye);
       oval(ctx, socket, 1.9, 1.31, ['#4c2b30', '#331f2c', '#251622']);
-      oval(ctx, { ...socket, y: socket.y - 0.1 }, 0.96, 0.6, ['#fff0aa', '#ffb45f', '#e56139']);
+      oval(ctx, { ...socket, y: socket.y - 0.1 }, raker ? 0.76 : 0.96, 0.6, art.eye);
     }
     const mouth = v(head.s, head.f + 4.1, head.z - 2.9);
     if (P(mouth).depth > P(head).depth + 0.55) {
@@ -254,6 +325,11 @@ export function paintRedOne(ctx: Pen, facing: number, frame: number): void {
       for (const side of [-1, 1]) {
         const fang = v(mouth.s + side * 1.25, mouth.f + 0.25, mouth.z + 0.1);
         form(ctx, P(fang), P(v(fang.s - side * 0.15, fang.f + 0.18, fang.z - 1.65)), 0.46, 0, BONE, true);
+        if (raker) {
+          const hinge = v(jaw.s + side * 2.25, jaw.f + 0.15, jaw.z + 0.45);
+          const hook = v(hinge.s + side * 2.2, hinge.f + 2.95, hinge.z - 2.45);
+          blade(ctx, P(hinge), P(hook), P(v(hook.s - side * 1.05, hook.f + 2.1, hook.z + 1.35)), BONE);
+        }
       }
     }
   }, 0.18);

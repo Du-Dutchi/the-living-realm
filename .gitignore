@@ -14,3 +14,4 @@ Thumbs.db
 
 # CPU profiles written by npm run perf
 *.cpuprofile
+__pycache__/

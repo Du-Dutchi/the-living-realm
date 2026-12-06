@@ -145,7 +145,8 @@ export function herdTarget(world: WorldMap, species: Species): number {
   const h = habitatOf(world);
   const tiles = species === 'bird' ? h.shore.length * 3 : h.bySpecies[species].length;
   const spec = WILDLIFE.SPECIES[species];
-  return Math.min(spec.maxHerds, Math.floor(tiles / spec.tilesPerHerd));
+  const capacity = Math.min(spec.maxHerds, Math.floor(tiles / spec.tilesPerHerd));
+  return Math.round(capacity * WILDLIFE.HERD_DENSITY);
 }
 
 function streamOf(w: WildlifeState): Rng {
@@ -166,6 +167,9 @@ function distanceToHalls(state: SimulationState, x: number, y: number): number {
 
 /** Places a new herd on its habitat, away from halls and (if `hidden` is given) out of sight. Returns false if no place was found. */
 function spawnHerd(state: SimulationState, w: WildlifeState, rng: Rng, species: Species, tick: number, hidden: ((i: number) => boolean) | null): boolean {
+  const wild = w.animals.reduce((count, animal) => count + Number(animal.herd >= 0), 0);
+  const available = WILDLIFE.MAX_ANIMALS - wild;
+  if (available <= 0) return false;
   const habitat = habitatOf(state.world);
   const tiles = species === 'bird' ? habitat.shore : habitat.bySpecies[species];
   if (tiles.length === 0) return false;
@@ -197,8 +201,8 @@ function spawnHerd(state: SimulationState, w: WildlifeState, rng: Rng, species: 
     const herd: Herd = { id: w.nextId++, species, hx: x + 0.5, hy: y + 0.5, movedTick: tick };
     w.herds.push(herd);
     const [min, max] = WILDLIFE.SPECIES[species].herd;
-    const n = rng.int(min, max + 1);
-    for (let k = 0; k < n && w.animals.length < WILDLIFE.MAX_ANIMALS; k++) {
+    const n = Math.min(available, rng.int(min, max + 1));
+    for (let k = 0; k < n; k++) {
       const ax = herd.hx + rng.range(-1.2, 1.2);
       const ay = herd.hy + rng.range(-1.2, 1.2);
       const stand = species === 'bird' || animalCanStand(state, ax, ay);
@@ -689,20 +693,45 @@ export class WildlifeSystem implements SimSystem {
   }
 }
 
-/** Empty herds are forgotten, and missing ones return from beyond the realm's sight. */
+/** Herds migrate and repopulate outside the realm's sight. */
 function regrow(state: SimulationState, w: WildlifeState, rng: Rng, tick: number, services: SimServices): void {
-  const alive = new Set(w.animals.map((a) => a.herd));
-  w.herds = w.herds.filter((h) => alive.has(h.id));
+  const members = new Map<number, Animal[]>();
+  for (const animal of w.animals) {
+    if (animal.herd < 0) continue;
+    const herd = members.get(animal.herd);
+    if (herd) herd.push(animal);
+    else members.set(animal.herd, [animal]);
+  }
+  w.herds = w.herds.filter((h) => members.has(h.id));
+  const target = zeroBySpecies();
+  const have = zeroBySpecies();
+  for (const species of ALL_SPECIES) target[species] = herdTarget(state.world, species);
+  for (const herd of w.herds) have[herd.species]++;
+  const hidden = (i: number): boolean => !services.visibility.isVisible(i);
+  const width = state.world.width;
+  const retired = new Set<number>();
+  // Populations saved under the earlier balance can settle to the lower density over time.
+  for (let i = w.herds.length - 1; i >= 0 && retired.size < WILDLIFE.REGROW_HERDS_PER_CHECK; i--) {
+    const herd = w.herds[i]!;
+    if (have[herd.species] <= target[herd.species]) continue;
+    if (!hidden(Math.floor(herd.hy) * width + Math.floor(herd.hx))) continue;
+    const canLeave = members.get(herd.id)?.every((a) => a.hunterId === null && a.handlerId === null && a.penId === null
+      && hidden(Math.floor(a.y) * width + Math.floor(a.x)));
+    if (!canLeave) continue;
+    retired.add(herd.id);
+    have[herd.species]--;
+  }
+  if (retired.size > 0) {
+    w.herds = w.herds.filter((herd) => !retired.has(herd.id));
+    w.animals = w.animals.filter((animal) => !retired.has(animal.herd));
+  }
   let added = 0;
   for (const species of ALL_SPECIES) {
-    const have = w.herds.filter((h) => h.species === species).length;
-    const target = herdTarget(state.world, species);
-    if (have >= target) continue;
+    if (have[species] >= target[species]) continue;
     // Each species returns at its own rate: rabbits quickly, livestock slowly.
     if (rng.next() >= WILDLIFE.SPECIES[species].regrowChance) continue;
-    for (let k = have; k < target && added < WILDLIFE.REGROW_HERDS_PER_CHECK; k++) {
-      if (w.animals.length >= WILDLIFE.MAX_ANIMALS) return;
-      if (spawnHerd(state, w, rng, species, tick, (i) => !services.visibility.isVisible(i))) added++;
+    for (let k = have[species]; k < target[species] && added < WILDLIFE.REGROW_HERDS_PER_CHECK; k++) {
+      if (spawnHerd(state, w, rng, species, tick, hidden)) added++;
     }
   }
 }

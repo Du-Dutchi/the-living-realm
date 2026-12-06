@@ -69,6 +69,7 @@ export interface Painter {
 export interface LightAnchors {
   readonly windows: Pt[];
   readonly chimneys: Pt[];
+  readonly braziers?: Pt[];
 }
 
 const TIER_MATERIALS: readonly Materials[] = [

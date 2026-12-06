@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
-import { RED_FIRST_STRIKE_FRAME, RED_FRAMES, RED_IDLE_FRAME, RED_WALK_FRAMES, redOneFacing, redOneFrame } from './redOne';
+import { redOneVariant } from './corruption';
+import { RED_FIRST_STRIKE_FRAME, RED_FRAMES, RED_IDLE_FRAME, RED_ONE_ART, RED_ONE_VARIANTS, RED_WALK_FRAMES, redOneFacing, redOneFrame } from './redOne';
 
 it('points the humanoid along all eight projected movement directions', () => {
   const steps = [[0, 1], [2, 1], [1, 0], [2, -1], [0, -1], [-2, -1], [-1, 0], [-2, 1]] as const;
@@ -16,4 +17,14 @@ it('cycles walking by distance and shows the strike on the damage tick', () => {
   expect(redOneFrame(0, false, 3, Infinity, true)).toBe(RED_IDLE_FRAME + 1);
   expect(redOneFrame(0, true, 3, Infinity, false)).toBe(RED_IDLE_FRAME);
   expect(redOneFrame(0, false, 3, 2.5, false)).toBe(RED_FIRST_STRIKE_FRAME);
+});
+
+it('chooses all three silhouettes consistently from saved IDs', () => {
+  const ids = Array.from({ length: 100 }, (_, index) => index + 17);
+  const variants = ids.map(redOneVariant);
+  expect(new Set(variants)).toEqual(new Set(RED_ONE_VARIANTS));
+  expect(ids.reverse().map(redOneVariant).reverse()).toEqual(variants);
+  expect(RED_ONE_ART.raker.height).toBeLessThan(RED_ONE_ART.spineback.height);
+  expect(RED_ONE_ART.brute.height).toBeGreaterThan(RED_ONE_ART.spineback.height);
+  expect(RED_ONE_ART.brute.width).toBeGreaterThan(RED_ONE_ART.spineback.width);
 });

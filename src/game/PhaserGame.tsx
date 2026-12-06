@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { Simulation } from '../engine';
 import { useSettingsStore } from '../state/settingsStore';
+import { useGameStore } from '../state/gameStore';
 import type { CameraBridge } from './CameraBridge';
 import { createRenderer, isRendererId, type Renderer, type RendererId } from './Renderer';
 import { createWorldView } from './view/WorldView';
@@ -21,7 +22,8 @@ export function activeRenderer(): Renderer | null {
 export function PhaserGame({ simulation, cameraBridge }: { simulation: Simulation; cameraBridge: CameraBridge }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const stored = useSettingsStore((s) => s.renderer);
-  const id = chosenRenderer(stored);
+  const pilot = useGameStore((s) => s.spritePilot !== null);
+  const id = pilot ? 'iso' : chosenRenderer(stored);
   const view = useMemo(() => createWorldView(simulation), [simulation]);
 
   useEffect(() => {

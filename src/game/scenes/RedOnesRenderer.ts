@@ -1,17 +1,19 @@
 import type Phaser from 'phaser';
-import type { TilePoint } from '../../engine';
+import type { Building, TilePoint } from '../../engine';
+import type { DeepReadonly } from '../view/WorldView';
 import { TOWER_BRAZIER_HEIGHT } from '../art/iso/buildings';
 import type { Projection } from '../projection';
 import type { WorldView } from '../view/WorldView';
 import type { CitizenRenderer } from './CitizenRenderer';
 import {
-  corruptionHash, paintRedOneAtlas, paintRootAtlas, paintScarAtlas,
+  corruptionHash, paintRedOneAtlas, paintRootAtlas, paintScarAtlas, redOneVariant,
   REMAINS_FRAME, ROOT_CELL, ROOT_VARIANTS, SCAR_CELL, SCAR_FRAMES,
 } from '../art/iso/corruption';
-import { RED_CELL, RED_FACINGS, RED_FRAMES, RED_IDLE_FRAME, RED_STRIKE_FRAMES, redOneFacing, redOneFrame } from '../art/iso/redOne';
+import { RED_CELL, RED_FACINGS, RED_FRAMES, RED_IDLE_FRAME, RED_ONE_ART, RED_STRIKE_FRAMES, redOneFacing, redOneFrame, type RedOneVariant } from '../art/iso/redOne';
 
 interface RedSprite {
   readonly image: Phaser.GameObjects.Image;
+  readonly variant: RedOneVariant;
   position: TilePoint;
   previous: TilePoint;
   tick: number;
@@ -48,6 +50,7 @@ export class RedOnesRenderer {
     private readonly projection: Projection,
     private readonly citizens: CitizenRenderer,
     private readonly frontDepthAt: (tx: number, ty: number) => number,
+    private readonly brazierOf: (tower: DeepReadonly<Building>) => TilePoint | null,
   ) {
     registerAtlas(scene, ROOT_TEXTURE, paintRootAtlas, ROOT_CELL.width, ROOT_CELL.height, REMAINS_FRAME + 1);
     registerAtlas(scene, SCAR_TEXTURE, paintScarAtlas, SCAR_CELL.width, SCAR_CELL.height, SCAR_FRAMES);
@@ -98,12 +101,14 @@ export class RedOnesRenderer {
       if (tower.type !== 'tower' || tower.stage !== 'operating' || tower.condition <= 0 ||
         tower.x < x0 || tower.x > x1 || tower.y < y0 || tower.y > y1 || !this.visible(tower.x, tower.y)) continue;
       const point = this.at(tower.x + 0.5, tower.y + 0.5);
-      const roof = point.y - (this.iso ? TOWER_BRAZIER_HEIGHT / this.scale : 1);
-      this.drawBrazier(point.x, roof, animated ? Math.sin(now * 1.9 + tower.id) : 0);
+      const bakedBrazier = this.brazierOf(tower);
+      const nozzleX = bakedBrazier ? bakedBrazier.x / this.scale : point.x;
+      const roof = bakedBrazier ? bakedBrazier.y / this.scale : point.y - (this.iso ? TOWER_BRAZIER_HEIGHT / this.scale : 1);
+      this.drawBrazier(nozzleX, roof, animated ? Math.sin(now * 1.9 + tower.id) : 0);
       const shot = redOnes.towerShots.get(tower.id);
       if (shot) {
         const target = redOnes.reds.find((red) => red.id === shot.targetId) ?? shot.target;
-        this.drawAttack(point.x, roof, { ...shot, target, style: 'shoot', flaming: true }, now, 2);
+        this.drawAttack(nozzleX, roof, { ...shot, target, style: 'shoot', flaming: true }, now, 2);
       }
     }
     for (const citizen of state.citizens) {
@@ -209,10 +214,12 @@ export class RedOnesRenderer {
       visibleIds.add(red.id);
       let sprite = this.redSprites.get(red.id);
       if (!sprite) {
-        registerAtlas(this.scene, RED_TEXTURE, paintRedOneAtlas, RED_CELL.width, RED_CELL.height, RED_FACINGS, RED_FRAMES);
-        const image = this.scene.add.image(0, 0, RED_TEXTURE, RED_IDLE_FRAME * RED_FACINGS)
+        const variant = redOneVariant(red.id);
+        const texture = `${RED_TEXTURE}-${variant}`;
+        registerAtlas(this.scene, texture, () => paintRedOneAtlas(variant), RED_CELL.width, RED_CELL.height, RED_FACINGS, RED_FRAMES);
+        const image = this.scene.add.image(0, 0, texture, RED_IDLE_FRAME * RED_FACINGS)
           .setOrigin(RED_CELL.x / RED_CELL.width, RED_CELL.y / RED_CELL.height).setScale(this.iso ? 0.92 : 0.3);
-        sprite = { image, position: { x, y }, previous: { x, y }, tick: clock.tick, facing: 0, walked: 0 };
+        sprite = { image, variant, position: { x, y }, previous: { x, y }, tick: clock.tick, facing: 0, walked: 0 };
         this.redSprites.set(red.id, sprite);
       }
       if (clock.tick !== sprite.tick) {
@@ -249,12 +256,15 @@ export class RedOnesRenderer {
   pick(x: number, y: number): TilePoint | null {
     const range = this.iso ? 24 : 7;
     const { redOnes, world } = this.sim.state;
-    let nearest = range;
+    let nearest = 1;
     let choice: TilePoint | null = null;
     for (const red of redOnes.reds) {
-      const image = this.redSprites.get(red.id)?.image;
-      if (!image || !this.visible(red.x, red.y)) continue;
-      const d = Math.hypot(image.x - x, image.y - range * 0.65 - y);
+      const sprite = this.redSprites.get(red.id);
+      if (!sprite || !this.visible(red.x, red.y)) continue;
+      const { image, variant } = sprite;
+      const art = RED_ONE_ART[variant];
+      const height = range * 2.3 * art.height;
+      const d = Math.hypot((image.x - x) / (range * art.width), (image.y - height * 0.48 - y) / (height * 0.56));
       if (d >= nearest) continue;
       nearest = d;
       choice = { x: Math.floor(red.x), y: Math.floor(red.y) };

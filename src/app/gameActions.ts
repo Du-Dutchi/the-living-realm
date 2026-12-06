@@ -8,6 +8,7 @@ import { SaveError, autosave, loadGame, saveGame, type SlotMeta } from '../persi
 import { useAppStore } from '../state/appStore';
 import { useGameStore } from '../state/gameStore';
 import { createFirstScarPlaytest } from './firstScarPlaytest';
+import { createSpritePlaytest } from './spritePlaytest';
 import { createGameSession, type GameSession } from './GameSession';
 
 const timer = (): number => performance.now();
@@ -28,6 +29,11 @@ export function startFirstScarPlaytest(): void {
   const simulation = createFirstScarPlaytest(timer);
   begin(createGameSession({ simulation }), null);
   useGameStore.getState().openPanel('chronicle');
+}
+
+export function startSpritePlaytest(): void {
+  begin(createGameSession({ simulation: createSpritePlaytest(timer) }), null);
+  useGameStore.getState().setSpritePilot('baked');
 }
 
 /** Loads a save; resolves to a message for the player when a backup had to be used. */

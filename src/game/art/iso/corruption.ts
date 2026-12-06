@@ -1,4 +1,4 @@
-import { paintRedOne, RED_CELL, RED_FACINGS, RED_FRAMES } from './redOne';
+import { paintRedOne, RED_CELL, RED_FACINGS, RED_FRAMES, RED_ONE_VARIANTS, type RedOneVariant } from './redOne';
 
 type Point = { readonly x: number; readonly y: number };
 type Fill = string | CanvasGradient;
@@ -14,6 +14,11 @@ export function corruptionHash(value: number): number {
   let n = Math.imul(value ^ 0x437b1d, 0x45d9f3b);
   n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
   return ((n ^ (n >>> 16)) >>> 0) / 0x100000000;
+}
+
+/** Appearance follows the persisted entity ID, independently of simulation randomness. */
+export function redOneVariant(id: number): RedOneVariant {
+  return RED_ONE_VARIANTS[Math.floor(corruptionHash(id) * RED_ONE_VARIANTS.length)]!;
 }
 
 function ellipse(ctx: Pen, x: number, y: number, w: number, h: number, fill: Fill, angle = 0): void {
@@ -82,9 +87,9 @@ function atlas(cell: Cell, columns: number, rows: number, paint: (ctx: Pen, col:
   return canvas;
 }
 
-/** The humanoid Red One in eight directions with walking, idle and strike frames. */
-export function paintRedOneAtlas(): HTMLCanvasElement {
-  return atlas(RED_CELL, RED_FACINGS, RED_FRAMES, paintRedOne);
+/** Each form uses the same directional walk, idle and strike frame index. */
+export function paintRedOneAtlas(variant: RedOneVariant): HTMLCanvasElement {
+  return atlas(RED_CELL, RED_FACINGS, RED_FRAMES, (ctx, facing, frame) => paintRedOne(ctx, facing, frame, variant));
 }
 
 export function paintScarAtlas(): HTMLCanvasElement {

@@ -12,6 +12,9 @@ export type PanelId = (typeof PANEL_IDS)[number];
  * never by writing into this store.
  */
 export interface GameStore {
+  /** Art comparison in the opt-in graphics settlement. */
+  spritePilot: 'baked' | 'current' | null;
+  setSpritePilot: (mode: GameStore['spritePilot']) => void;
   snapshot: SimSnapshot | null;
   /** Ticks dropped recently because the machine fell behind. */
   overloaded: boolean;
@@ -110,6 +113,7 @@ export interface GameStore {
 }
 
 const FRESH = {
+  spritePilot: null,
   raidOrder: null,
   snapshot: null,
   overloaded: false,
@@ -142,6 +146,8 @@ const FRESH = {
 } as const;
 
 export const useGameStore = create<GameStore>()((set) => ({
+  spritePilot: null,
+  setSpritePilot: (spritePilot) => set({ spritePilot }),
   raidOrder: null,
   gameMenuOpen: false,
   debugOpen: false,

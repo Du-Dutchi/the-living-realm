@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import '@fontsource/grenze-gotisch/latin-600.css';
-import { loadSlot, startFirstScarPlaytest, startNewGame } from '../../app/gameActions';
+import { loadSlot, startFirstScarPlaytest, startNewGame, startSpritePlaytest } from '../../app/gameActions';
 import { DIFFICULTIES, DIFFICULTY_IDS, type DifficultyId } from '../../engine';
 import { GAME_VERSION, latestSave, type SlotMeta } from '../../persistence';
 import { useAppStore } from '../../state/appStore';
@@ -103,6 +103,15 @@ export function MainMenu() {
             </button>
             <button type="button" className="btn" onClick={() => { setError(null); setScreen('playtest'); }}>
               Playtest · The First Scar
+            </button>
+            <button type="button" className="btn" onClick={() => {
+              try {
+                startSpritePlaytest();
+              } catch (cause) {
+                setError(cause instanceof Error ? cause.message : String(cause));
+              }
+            }}>
+              Playtest · Blender graphics
             </button>
             <button type="button" className="btn" onClick={() => setScreen('load')}>
               Load game

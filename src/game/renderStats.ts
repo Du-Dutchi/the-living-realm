@@ -6,6 +6,10 @@ export const renderStats = {
   particles: 0,
   /** Dimetric buildings drawn with pre-rendered (pipeline) sprites rather than procedural art. */
   renderedSprites: 0,
+  /** Decoded atlas pages currently held by the isometric building renderer. */
+  buildingAtlasMiB: 0,
+  /** Visible citizens using the optional pre-rendered atlas. */
+  renderedCitizens: 0,
   /** Milliseconds the citizen renderer spent posing figures last frame. */
   citizenMs: 0,
   /** Milliseconds spent painting and uploading dimetric figure sheets (each is made on first use). */

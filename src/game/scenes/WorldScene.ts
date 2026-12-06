@@ -34,6 +34,8 @@ import { RedOnesRenderer } from './RedOnesRenderer';
 import { EnvironmentRenderer } from './EnvironmentRenderer';
 import { PropRenderer } from './PropRenderer';
 import { renderStats } from '../renderStats';
+import { PilotAtlas } from '../art/sprites/pilotAtlas';
+import { BuildingAtlas } from '../art/sprites/buildingAtlas';
 
 type PanKeys = Record<'up' | 'down' | 'left' | 'right' | 'w' | 'a' | 's' | 'd', Phaser.Input.Keyboard.Key>;
 
@@ -173,7 +175,12 @@ export class WorldScene extends Phaser.Scene {
         (near) => this.onPropsNear(near),
       );
     }
-    this.buildings = new BuildingRenderer(this, this.simulation, this.projection);
+    const buildPack = new URLSearchParams(window.location.search).get('sprites');
+    const pilot = this.iso && buildPack === null && useGameStore.getState().spritePilot !== null
+      ? new PilotAtlas(this, () => useGameStore.getState().spritePilot === 'baked') : null;
+    const buildingAtlas = this.iso && buildPack === null
+      ? new BuildingAtlas(this, () => useGameStore.getState().spritePilot !== 'current') : null;
+    this.buildings = new BuildingRenderer(this, this.simulation, this.projection, buildingAtlas);
     this.buildings.update();
     const { world } = this.simulation.state;
     const bounds = this.projection.worldBounds(world.width, world.height);
@@ -190,9 +197,10 @@ export class WorldScene extends Phaser.Scene {
     this.syncSettlementLabels();
     this.environment = new EnvironmentRenderer(this, this.simulation, this.projection, this.iso ? (b) => this.buildings?.lightsOf(b) ?? null : null);
     const buildings = this.buildings;
-    this.citizens = new CitizenRenderer(this, this.simulation, this.projection, this.iso ? (tx, ty) => buildings.frontDepthAt(tx, ty) : null);
+    this.citizens = new CitizenRenderer(this, this.simulation, this.projection, this.iso ? (tx, ty) => buildings.frontDepthAt(tx, ty) : null, pilot);
     this.citizens.update(null);
-    this.corruption = new RedOnesRenderer(this, this.simulation, this.projection, this.citizens, (x, y) => buildings.frontDepthAt(x, y));
+    this.corruption = new RedOnesRenderer(this, this.simulation, this.projection, this.citizens,
+      (x, y) => buildings.frontDepthAt(x, y), (tower) => buildings.brazierOf(tower));
     this.raidBox = this.add.graphics().setDepth(32);
     this.animals = new AnimalRenderer(this, this.simulation, this.projection, this.iso ? (tx, ty) => buildings.frontDepthAt(tx, ty) : null);
     this.setUpCamera();

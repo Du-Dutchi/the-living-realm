@@ -9,6 +9,7 @@ import type { LightAnchors } from '../art/iso/buildings';
 import { spriteKey, type SpriteEntry } from '../art/sprites/manifest';
 import { fetchSpriteManifest, spriteManifestUrl } from '../art/sprites/loader';
 import { renderStats } from '../renderStats';
+import type { BuildingAtlas, BuildingFrame } from '../art/sprites/buildingAtlas';
 import { cropStage, levelAddition, tierForAge, type ArchitectureTier, type CropStage } from '../visual/rules';
 
 /** Where a sprite's anchor lies and how to draw it (procedural canvases and rendered images alike). */
@@ -39,6 +40,7 @@ interface BuildingSprite {
   wantImage: boolean;
   wantSkeleton: boolean;
   inView: boolean;
+  bakedLook?: BuildingFrame | null;
 }
 
 /** Buildings change slowly: re-read them this often (ms), not every frame. */
@@ -66,6 +68,7 @@ export class BuildingRenderer {
     private readonly scene: Phaser.Scene,
     private readonly simulation: WorldView,
     private readonly projection: Projection,
+    private readonly atlas: BuildingAtlas | null = null,
   ) {
     if (this.iso) void this.loadRenderedSprites();
   }
@@ -213,11 +216,18 @@ export class BuildingRenderer {
    */
   lightsOf(b: DeepReadonly<Building>): LightAnchors | null {
     const sprite = this.sprites.get(b.id);
-    const lights = sprite ? this.isoArt.get(sprite.image.texture.key)?.lights : undefined;
+    const lights = sprite?.bakedLook?.lights ?? (sprite ? this.isoArt.get(sprite.image.texture.key)?.lights : undefined);
     if (!lights) return null;
     const at = this.projection.tileToWorld(b.x, b.y);
     const shift = (q: { x: number; y: number }) => ({ x: at.x + q.x, y: at.y + q.y });
     return { windows: lights.windows.map(shift), chimneys: lights.chimneys.map(shift) };
+  }
+
+  brazierOf(b: DeepReadonly<Building>): { x: number; y: number } | null {
+    const point = this.sprites.get(b.id)?.bakedLook?.lights?.braziers?.[0];
+    if (!point) return null;
+    const at = this.projection.tileToWorld(b.x, b.y);
+    return { x: at.x + point.x, y: at.y + point.y };
   }
 
   /** Places an iso sprite so its art anchor lands on the footprint's north corner. */
@@ -231,7 +241,7 @@ export class BuildingRenderer {
   /** The same art and orientation as a finished building, over the placement guide. */
   previewPlacement(check: PlacementCheck | null): void {
     if (!check) {
-      this.preview?.setVisible(false);
+      this.preview?.setTexture('__DEFAULT').setVisible(false);
       return;
     }
     const { type, x, y, width, height, rotation } = check;
@@ -243,14 +253,18 @@ export class BuildingRenderer {
     const calendar = tickToCalendar(this.simulation.clock.tick);
     const seasonCrop = cropStage(calendar.seasonIndex, calendar.day);
     const crop = type === BuildingType.Farm || seasonCrop === 'snow' ? seasonCrop : 'green';
-    const key = this.iso
-      ? this.isoLook(type, tier, variant, 'complete', crop, false, this.modelRotation(type, rotation))
-      : this.texture(type, tier, crop, variant);
-    this.preview ??= this.scene.add.image(0, 0, key).setDepth(31.1);
+    const modelRotation = this.modelRotation(type, rotation);
+    const baked = this.atlas?.look(type, progress.age, 'complete', crop, false, modelRotation, variant);
+    this.preview ??= this.scene.add.image(0, 0, '__DEFAULT').setDepth(31.1);
     const at = this.iso ? this.projection.tileToWorld(x, y) : this.projection.tileToWorld(x + width / 2, y + height / 2);
-    this.preview.setTexture(key).setPosition(at.x, at.y).setVisible(true);
-    if (this.iso) this.anchor(this.preview);
-    else this.preview.setOrigin(0.5).setAngle(rotation * 90);
+    const rendered = baked && this.atlas?.apply(this.preview, baked.body);
+    if (!rendered) this.preview.setTexture(this.iso
+      ? this.isoLook(type, tier, variant, 'complete', crop, false, modelRotation)
+      : this.texture(type, tier, crop, variant));
+    this.preview.setPosition(at.x, at.y).setVisible(true);
+    if (this.iso) {
+      if (!rendered) this.anchor(this.preview);
+    } else this.preview.setOrigin(0.5).setAngle(rotation * 90);
     this.preview.setAlpha(check.ok ? 0.68 : 0.43);
     if (check.ok) this.preview.clearTint();
     else this.preview.setTint(0xe98779);
@@ -289,45 +303,68 @@ export class BuildingRenderer {
     const cal = tickToCalendar(this.simulation.clock.tick);
     const crop = cropStage(cal.seasonIndex, cal.day);
     const alive = new Set<number>();
+    if (this.preview?.visible) this.atlas?.touchImage(this.preview);
     for (const b of buildings) {
       alive.add(b.id);
-      const sprite = this.sprites.get(b.id) ?? this.create(b);
-      // Finished buildings wear their level's style; unfinished ones follow the current age.
-      const finished = b.stage === 'operating' || b.stage === 'complete';
-      const tier = tierForAge(finished ? b.level : progress.age);
-      const extra = finished && levelAddition(b.type, b.level);
-      const farm = b.type === BuildingType.Farm;
-      const variant = this.variant(b);
-      const key = `${stateKey(b)}|${tier}|${variant}|${extra ? 'x' : ''}|${farm || (this.iso && crop === 'snow') ? crop : ''}`;
-      // Camera culling: buildings off screen are hidden (their state is still tracked).
       const fb = this.projection.footprintBounds(b.x, b.y, b.width, b.height);
       const up = this.iso ? 200 : 8;
       const inView = view.x < fb.x + fb.width + 8 && view.right > fb.x - 8 && view.y < fb.y + fb.height + 8 && view.bottom > fb.y - up;
-      if (inView) drawn++;
+      const existing = this.sprites.get(b.id);
+      if (!inView) {
+        if (existing?.inView) {
+          existing.inView = false;
+          existing.image.setVisible(false);
+          existing.skeleton.setVisible(false);
+          existing.overlay.setVisible(false);
+          if (existing.bakedLook) {
+            // Offscreen buildings release references so unused pages can be evicted safely.
+            existing.image.setTexture('__DEFAULT');
+            existing.skeleton.setTexture('__DEFAULT');
+            existing.bakedLook = null;
+            existing.key = '';
+          }
+        }
+        continue;
+      }
+      const sprite = existing ?? this.create(b);
+      drawn++;
+      // Finished buildings wear their level's style; unfinished ones follow the current age.
+      const finished = b.stage === 'operating' || b.stage === 'complete';
+      const age = finished ? b.level : progress.age;
+      const tier = tierForAge(age);
+      const extra = finished && levelAddition(b.type, b.level);
+      const farm = b.type === BuildingType.Farm;
+      const variant = this.variant(b);
+      const drawable = finished || b.stage === 'constructing';
+      const bakedLook = drawable ? this.atlas?.look(b.type, age, this.isoStage(b), crop, extra, this.modelRotation(b.type, b.rotation), variant) : null;
+      const key = `${stateKey(b)}|${tier}|${variant}|${extra ? 'x' : ''}|${farm || (this.iso && crop === 'snow') ? crop : ''}|${bakedLook?.body ?? ''}`;
       if (key !== sprite.key) {
         sprite.key = key;
         if (this.iso) {
-          sprite.image.setTexture(this.isoTexture(b, tier, crop, extra));
-          this.anchor(sprite.image);
+          sprite.bakedLook = bakedLook ?? null;
+          if (!bakedLook || !this.atlas?.apply(sprite.image, bakedLook.body)) {
+            sprite.image.setTexture(drawable ? this.isoTexture(b, tier, crop, extra) : '__DEFAULT');
+            if (drawable) this.anchor(sprite.image);
+          }
         } else sprite.image.setTexture(this.texture(b.type, tier, farm ? crop : undefined, variant, extra));
         this.redraw(b, sprite);
         sprite.wantImage = sprite.image.visible;
         sprite.wantSkeleton = sprite.skeleton.visible;
-        sprite.inView = true;
       }
-      if (inView !== sprite.inView || !inView) {
-        sprite.inView = inView;
-        sprite.image.setVisible(inView && sprite.wantImage);
-        sprite.skeleton.setVisible(inView && sprite.wantSkeleton);
-        sprite.overlay.setVisible(inView);
+      if (!sprite.inView) {
+        sprite.inView = true;
+        sprite.image.setVisible(sprite.wantImage);
+        sprite.skeleton.setVisible(sprite.wantSkeleton);
+        sprite.overlay.setVisible(true);
       }
     }
     this.drawn = drawn;
     if (this.iso) {
       this.rebuildFronts();
       let fromRenders = 0;
-      for (const sprite of this.sprites.values()) if (sprite.image.visible && sprite.image.texture.key.startsWith('sprite-')) fromRenders++;
+      for (const sprite of this.sprites.values()) if (sprite.image.visible && (sprite.bakedLook || sprite.image.texture.key.startsWith('sprite-'))) fromRenders++;
       renderStats.renderedSprites = fromRenders;
+      renderStats.buildingAtlasMiB = (this.atlas?.residentBytes ?? 0) / 2 ** 20;
     }
     for (const [id, sprite] of this.sprites) {
       if (alive.has(id)) continue;
@@ -364,13 +401,11 @@ export class BuildingRenderer {
     const depth = this.depthOf(b);
     // Shadows lie on the ground under every building and figure (depth 1.9 < 2).
     const shadow = this.scene.add
-      .image(at.x, at.y, this.isoShadowTexture(b))
+      .image(at.x, at.y, '__DEFAULT')
       .setDepth(1.9)
       .setAlpha(buildingAsset(b.type).shadow?.alpha ?? 0.3)
       .setVisible(false);
-    this.anchor(shadow);
-    const image = this.scene.add.image(at.x, at.y, this.isoTexture(b, 0, 'green', false)).setDepth(depth);
-    this.anchor(image);
+    const image = this.scene.add.image(at.x, at.y, '__DEFAULT').setDepth(depth);
     const skeleton = shadow;
     const overlay = this.scene.add.graphics().setDepth(depth + 5e-8);
     const sprite: BuildingSprite = { image, skeleton, overlay, key: '', wantImage: true, wantSkeleton: false, inView: true };
@@ -475,6 +510,14 @@ export class BuildingRenderer {
     const [n, e, s, w] = corners;
     const job = b.construction;
     const art = this.isoArt.get(image.texture.key);
+    const drawShadow = (): void => {
+      if (sprite.bakedLook && this.atlas?.apply(skeleton, sprite.bakedLook.shadow)) {
+        skeleton.setVisible(true).setAlpha(0.48);
+      } else {
+        skeleton.setTexture(this.isoShadowTexture(b, image.texture.key)).setVisible(true).setAlpha(buildingAsset(b.type).shadow?.alpha ?? 0.3);
+        this.anchor(skeleton);
+      }
+    };
     g.clear();
     skeleton.setVisible(false);
     const diamondPath = (inset: number): Phaser.Math.Vector2[] => {
@@ -523,8 +566,7 @@ export class BuildingRenderer {
       case 'complete': {
         // Frame, then walls, then the roof going on: each its own sprite from the registry.
         image.setVisible(true).setCrop().setAlpha(1).clearTint();
-        skeleton.setTexture(this.isoShadowTexture(b, image.texture.key)).setVisible(true);
-        this.anchor(skeleton);
+        drawShadow();
         if (this.isoStage(b) !== 'complete') {
           g.lineStyle(2, 0xa8733a, 0.8);
           const rise = Math.min(art?.rise ?? 60, 70);
@@ -534,8 +576,7 @@ export class BuildingRenderer {
       }
       case 'operating': {
         image.setVisible(true).setCrop().setAlpha(1);
-        skeleton.setTexture(this.isoShadowTexture(b, image.texture.key)).setVisible(true);
-        this.anchor(skeleton);
+        drawShadow();
         const wear = Math.max(0, 50 - b.condition) / 50;
         if (wear > 0) {
           const v = Math.round(255 * (1 - 0.45 * wear));

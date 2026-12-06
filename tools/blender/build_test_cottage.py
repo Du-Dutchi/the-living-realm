@@ -35,6 +35,7 @@ def h(px):
 
 def material(name, colour, rough=0.85, noise=0.0):
     m = bpy.data.materials.new(name)
+    m.diffuse_color = (*colour, 1.0)
     m.use_nodes = True
     nt = m.node_tree
     bsdf = nt.nodes["Principled BSDF"]

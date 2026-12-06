@@ -979,8 +979,10 @@ export const WILDLIFE = {
     sheep: { class: 'livestock', habitat: [3, 7], walk: 0.4, flee: 1.6, herd: [4, 7], food: 8, fleeRadius: 1.5, hit: 0.6, chase: 0, tilesPerHerd: 900, maxHerds: 6, roam: 5, graze: [80, 240], regrowChance: 0.3 },
     goat: { class: 'livestock', habitat: [7], walk: 0.5, flee: 2.0, herd: [2, 5], food: 6, fleeRadius: 2, hit: 0.6, chase: 0, tilesPerHerd: 260, maxHerds: 10, roam: 6, graze: [50, 180], regrowChance: 0.3 },
   },
-  /** Most animals alive at once (all species). */
-  MAX_ANIMALS: 300,
+  /** Share of the habitat's original carrying capacity used for wild herds. */
+  HERD_DENSITY: 0.5,
+  /** Wild population limit for spawning. Led and penned livestock have their own limits. */
+  MAX_ANIMALS: 150,
   /** A new herd keeps at least this far from every other herd of its kind (no local crowding). */
   HERD_SPACING: 12,
   /** People-near-animal checks use buckets of this many tiles a side. */

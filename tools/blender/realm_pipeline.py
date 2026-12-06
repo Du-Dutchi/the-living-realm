@@ -122,15 +122,16 @@ def normalise(objects, w, h, fill=0.94):
     return root
 
 
-def frame_camera(objects, res, extra_shadow=1.6):
+def frame_camera(objects, res, extra_shadow=1.6, bounds=None):
     """Places an orthographic camera so the objects (and the shadow reach) fit; returns (camera, anchor_x, anchor_y)."""
     scene = bpy.context.scene
     right, up, forward = screen_axes()
-    lo, hi = world_bbox(objects)
+    lo, hi = bounds if bounds is not None else world_bbox(objects)
     corners = [Vector((x, y, z)) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
     # The shadow can reach past the model along the sun's ground direction.
-    reach = Vector((SUN_TRAVEL.x, SUN_TRAVEL.y, 0)).normalized() * (hi.z - lo.z + extra_shadow)
-    corners += [c + reach for c in corners if c.z == lo.z]
+    if extra_shadow is not None:
+        reach = Vector((SUN_TRAVEL.x, SUN_TRAVEL.y, 0)).normalized() * (hi.z - lo.z + extra_shadow)
+        corners += [c + reach for c in corners if c.z == lo.z]
     corners.append(Vector((0, 0, 0)))
     ppu = PPU * res
     xs = [c.dot(right) * ppu for c in corners]
@@ -251,6 +252,7 @@ def sprite_entry(building, variant, tier, stage, look, w, h, res, file_base, siz
 
 def render_objects(objects, building, w, h, out_dir, variant=0, tier=0, stage="complete", look="green", res=2, provenance=None):
     """Frames, renders (beauty + shadow) and records one sprite of the given objects."""
+    out_dir = os.path.abspath(out_dir)
     os.makedirs(out_dir, exist_ok=True)
     cam, ax, ay, width, height = frame_camera(objects, res)
     plane = add_shadow_catcher(w, h)
