@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef } from 'react';
 import type { Simulation } from '../engine';
-import { useSettingsStore } from '../state/settingsStore';
 import { useGameStore } from '../state/gameStore';
 import type { CameraBridge } from './CameraBridge';
 import { createRenderer, isRendererId, type Renderer, type RendererId } from './Renderer';
 import { createWorldView } from './view/WorldView';
 
-/** `?renderer=` in the URL wins over the stored setting (for testing and comparisons). */
-function chosenRenderer(stored: RendererId): RendererId {
+/** Renderer overrides are available to the development tools. */
+function chosenRenderer(): RendererId {
+  if (!import.meta.env.DEV) return 'iso';
   const fromUrl = new URLSearchParams(window.location.search).get('renderer');
-  return isRendererId(fromUrl) ? fromUrl : stored;
+  return isRendererId(fromUrl) ? fromUrl : 'iso';
 }
 
 /** Exposed in development so tests can ask what lies under a screen point. */
@@ -21,9 +21,8 @@ export function activeRenderer(): Renderer | null {
 /** React host for the map: mounts the chosen renderer with a read-only view of the simulation. */
 export function PhaserGame({ simulation, cameraBridge }: { simulation: Simulation; cameraBridge: CameraBridge }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const stored = useSettingsStore((s) => s.renderer);
-  const pilot = useGameStore((s) => s.spritePilot !== null);
-  const id = pilot ? 'iso' : chosenRenderer(stored);
+  const showcase = useGameStore((s) => s.spritePlaytest);
+  const id = showcase ? 'iso' : chosenRenderer();
   const view = useMemo(() => createWorldView(simulation), [simulation]);
 
   useEffect(() => {

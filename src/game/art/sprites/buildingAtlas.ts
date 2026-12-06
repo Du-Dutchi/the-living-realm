@@ -57,7 +57,7 @@ function validFrame(frame: AtlasFrame, page: Page): boolean {
     && frame.anchor.x >= 0 && frame.anchor.x < frame.width && frame.anchor.y >= 0 && frame.anchor.y < frame.height;
 }
 
-/** Loads only visible looks and placement previews, under a decoded texture budget. */
+/** Streams visible looks and placement previews, evicting idle atlas pages. */
 export class BuildingAtlas {
   private catalog: Catalog | null = null;
   private readonly pages = new Map<string, Page>();
@@ -68,7 +68,7 @@ export class BuildingAtlas {
   private stopped = false;
   private bytes = 0;
 
-  constructor(private readonly scene: Phaser.Scene, private readonly enabled: () => boolean) {
+  constructor(private readonly scene: Phaser.Scene) {
     scene.events.once('shutdown', () => {
       this.stopped = true;
       for (const id of this.resident.keys()) this.scene.textures.remove(PREFIX + id);
@@ -99,13 +99,13 @@ export class BuildingAtlas {
       }
       this.catalog = data;
     } catch {
-      // The procedural render remains available offline or with an incomplete pack.
+      // Building footprints remain visible if the catalog cannot be loaded.
     }
   }
 
   look(type: BuildingType, age: number, stage: Stage, crop: CropStage, extra: boolean,
     rotation: BuildingRotation, variant: number): BuildingFrame | null {
-    if (this.stopped || !this.enabled()) return null;
+    if (this.stopped) return null;
     const item = this.catalog?.looks[buildingLookKey(type, age, stage, crop, extra, rotation, variant)];
     if (!item) return null;
     const body = this.ensure(item.body);
@@ -141,26 +141,25 @@ export class BuildingAtlas {
     }
     if (this.loading.size < LOAD_SLOTS && !this.loading.has(page.id) && !this.failed.has(page.id)) {
       const bytes = page.width * page.height * 4;
-      if (this.reserve(bytes)) {
-        this.loading.set(page.id, bytes);
-        void this.loadPage(page, bytes);
-      }
+      this.trim(bytes);
+      this.loading.set(page.id, bytes);
+      void this.loadPage(page, bytes);
     }
     return false;
   }
 
-  private reserve(size: number): boolean {
+  /** The cache budget allows room for all looks in use by the current viewport. */
+  trim(size = 0): void {
     const pending = Array.from(this.loading.values()).reduce((sum, bytes) => sum + bytes, 0);
-    if (this.bytes + pending + size <= BUDGET) return true;
+    if (this.bytes + pending + size <= BUDGET) return;
     const cutoff = this.scene.time.now - MIN_IDLE_MS;
     for (const [id, resource] of this.resident) {
       if (resource.used >= cutoff) continue;
       this.scene.textures.remove(PREFIX + id);
       this.resident.delete(id);
       this.bytes -= resource.bytes;
-      if (this.bytes + pending + size <= BUDGET) return true;
+      if (this.bytes + pending + size <= BUDGET) return;
     }
-    return false;
   }
 
   private async loadPage(page: Page, bytes: number): Promise<void> {

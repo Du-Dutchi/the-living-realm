@@ -47,11 +47,11 @@ export class PilotAtlas {
   private manifest: PilotManifest | null = null;
   private loaded = false;
 
-  constructor(private readonly scene: Phaser.Scene, private readonly isEnabled: () => boolean) {
+  constructor(private readonly scene: Phaser.Scene) {
     void this.load();
   }
 
-  get active(): boolean { return this.loaded && this.isEnabled(); }
+  get active(): boolean { return this.loaded; }
 
   private async load(): Promise<void> {
     try {

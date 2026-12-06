@@ -33,7 +33,7 @@ export function startFirstScarPlaytest(): void {
 
 export function startSpritePlaytest(): void {
   begin(createGameSession({ simulation: createSpritePlaytest(timer) }), null);
-  useGameStore.getState().setSpritePilot('baked');
+  useGameStore.getState().setSpritePlaytest(true);
 }
 
 /** Loads a save; resolves to a message for the player when a backup had to be used. */

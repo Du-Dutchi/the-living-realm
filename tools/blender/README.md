@@ -2,7 +2,7 @@
 
 Turns original 3D models into sprites that drop straight into the isometric renderer: same projection, same scale, same sun, with a separate shadow pass and a manifest the game loads. Added in graphics Phase 05.
 
-The game never needs Blender. Without rendered sprites it uses its procedural art (`src/game/art/iso`). Each rendered sprite replaces exactly one procedural look: building, variant, age tier, construction stage and look.
+The game ships the baked building catalog in `public/assets/sprites/buildings/`. The isometric renderer uses those images for buildings, shadows and placement previews. Blender is needed to regenerate the catalog.
 
 ## Install
 
@@ -49,7 +49,7 @@ blender -b -P tools/blender/render_asset.py -- --model models/cottage.glb --buil
 
 **Construction stages.** If the model has collections named `stage_frame`, `stage_walls`, `stage_roof` and `stage_complete`, each one is rendered on its own as that stage.
 
-Each run adds or replaces entries in `<out>/manifest.json`. `public/assets/sprites/manifest.json` is the set the game loads by default. `?sprites=<name>` loads `public/assets/sprites/<name>/manifest.json` instead, and `?sprites=off` uses the procedural art only.
+Each run adds or replaces entries in `<out>/manifest.json`. In the development server, `?sprites=<name>` loads `public/assets/sprites/<name>/manifest.json` over the procedural building art, and `?sprites=off` shows the procedural building art.
 
 ## Conventions
 

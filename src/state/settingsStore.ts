@@ -12,9 +12,6 @@ export interface Settings {
   /** In-game days between autosaves (0 = off). */
   autosaveDays: number;
   setAutosaveDays: (days: number) => void;
-  /** How the map is drawn ('ortho' classic top-down; 'iso' 2:1 isometric, in development; 'none' draws nothing). `?renderer=` overrides it. */
-  renderer: 'ortho' | 'iso' | 'none';
-  setRenderer: (r: 'ortho' | 'iso' | 'none') => void;
   setMusicVolume: (v: number) => void;
   setSfxVolume: (v: number) => void;
   setMuted: (m: boolean) => void;
@@ -25,8 +22,8 @@ export interface Settings {
 }
 
 const KEY = 'living-realm.settings';
-type Saved = Pick<Settings, 'musicVolume' | 'sfxVolume' | 'muted' | 'effects' | 'autosaveDays' | 'renderer' | 'uiScale'>;
-const DEFAULTS: Saved = { musicVolume: 0.5, sfxVolume: 0.6, muted: false, effects: 'full', autosaveDays: 5, renderer: 'iso', uiScale: 1 };
+type Saved = Pick<Settings, 'musicVolume' | 'sfxVolume' | 'muted' | 'effects' | 'autosaveDays' | 'uiScale'>;
+const DEFAULTS: Saved = { musicVolume: 0.5, sfxVolume: 0.6, muted: false, effects: 'full', autosaveDays: 5, uiScale: 1 };
 /** Interface sizes offered. */
 export const UI_SCALES = [0.85, 1, 1.15, 1.3] as const;
 /** Choices offered for the autosave interval. */
@@ -44,7 +41,6 @@ function load(): Saved {
       muted: typeof v.muted === 'boolean' ? v.muted : DEFAULTS.muted,
       effects: v.effects === 'reduced' || v.effects === 'standard' ? v.effects : 'full',
       autosaveDays: (AUTOSAVE_CHOICES as readonly number[]).includes(v.autosaveDays ?? -1) ? (v.autosaveDays as number) : DEFAULTS.autosaveDays,
-      renderer: v.renderer === 'none' || v.renderer === 'iso' || v.renderer === 'ortho' ? v.renderer : DEFAULTS.renderer,
       uiScale: (UI_SCALES as readonly number[]).includes(v.uiScale ?? -1) ? (v.uiScale as number) : DEFAULTS.uiScale,
     };
   } catch {
@@ -63,8 +59,8 @@ function save(s: Saved): void {
 export const useSettingsStore = create<Settings>()((set, get) => {
   const update = (patch: Partial<Saved>): void => {
     set(patch);
-    const { musicVolume, sfxVolume, muted, effects, autosaveDays, renderer, uiScale } = get();
-    save({ musicVolume, sfxVolume, muted, effects, autosaveDays, renderer, uiScale });
+    const { musicVolume, sfxVolume, muted, effects, autosaveDays, uiScale } = get();
+    save({ musicVolume, sfxVolume, muted, effects, autosaveDays, uiScale });
   };
   return {
     ...load(),
@@ -73,7 +69,6 @@ export const useSettingsStore = create<Settings>()((set, get) => {
     setMuted: (muted) => update({ muted }),
     setEffects: (effects) => update({ effects }),
     setAutosaveDays: (autosaveDays) => update({ autosaveDays }),
-    setRenderer: (renderer) => update({ renderer }),
     setUiScale: (uiScale) => update({ uiScale: (UI_SCALES as readonly number[]).includes(uiScale) ? uiScale : 1 }),
   };
 });

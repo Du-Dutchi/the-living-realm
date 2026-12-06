@@ -175,11 +175,9 @@ export class WorldScene extends Phaser.Scene {
         (near) => this.onPropsNear(near),
       );
     }
-    const buildPack = new URLSearchParams(window.location.search).get('sprites');
-    const pilot = this.iso && buildPack === null && useGameStore.getState().spritePilot !== null
-      ? new PilotAtlas(this, () => useGameStore.getState().spritePilot === 'baked') : null;
-    const buildingAtlas = this.iso && buildPack === null
-      ? new BuildingAtlas(this, () => useGameStore.getState().spritePilot !== 'current') : null;
+    const customSprites = import.meta.env.DEV && new URLSearchParams(window.location.search).has('sprites');
+    const pilot = this.iso && !customSprites && useGameStore.getState().spritePlaytest ? new PilotAtlas(this) : null;
+    const buildingAtlas = this.iso && !customSprites ? new BuildingAtlas(this) : null;
     this.buildings = new BuildingRenderer(this, this.simulation, this.projection, buildingAtlas);
     this.buildings.update();
     const { world } = this.simulation.state;
