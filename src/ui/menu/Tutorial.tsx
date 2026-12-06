@@ -69,8 +69,9 @@ const PAGES: ReadonlyArray<{ title: string; body: readonly string[] }> = [
   {
     title: 'Scars and Raid Parties',
     body: [
-      'Scars spread red vines and release Red Ones. Citizens rally in pairs when they spot danger. The Chronicle records sightings.',
-      'Raise a Raid Party in the Settlement panel (O). Left-click a member or drag over several parties to select them. Right-click to move or attack. Their needs pause until you disband them. Middle-drag or use W A S D to pan.',
+      'Scars spread red vines and release Red Ones. Red Bugs patrol the vines. Towers attack hostiles within sight and range.',
+      'Starting in Year 3, corruption gains 25% of its starting health, damage, and spread or spawn rate every two years.',
+      'Raise a Raid Party in the Settlement panel (O). Left-click a member or drag to select several parties. Right-click the ground to move or an enemy in range to focus it. Raiders hold their position and attack automatically once they arrive. Their needs pause until you disband them. Middle-drag or use W A S D to pan.',
       'Sealing the Scar stops new growth. Disband the party to send its members back to work. Peaceful difficulty keeps new Scars from opening.',
     ],
   },

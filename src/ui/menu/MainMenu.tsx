@@ -133,11 +133,11 @@ export function MainMenu() {
             {screen === 'new' && <NewGameForm />}
             {screen === 'playtest' && (
               <div className="menu-form">
-                <p>Seal the Scar outside Wilton before the Red Ones overrun the village.</p>
+                <p>Seal the Scar outside Wilton. Red Ones roam the land, and four-legged Red Bugs guard the vines.</p>
                 <ol>
                   <li>Use the Scar sighting in the Chronicle to find it. The game starts paused.</li>
                   <li>Build a tower from the Defense tab to protect Wilton. Raise a Raid Party from the Settlement panel.</li>
-                  <li>Select the party and right-click the Scar to attack. Unpause to start the raid. The Chronicle records the outcome.</li>
+                  <li>Select the party and right-click clear ground within weapon range of the Scar. Unpause and the raid will attack from its new position.</li>
                 </ol>
                 <button type="button" className="btn menu-primary" onClick={() => {
                   try {

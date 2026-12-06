@@ -1,6 +1,12 @@
 /** Relative to the original spread and maturation intervals. */
 export const VINE_GROWTH_TIME_SCALE = 2;
 
+export const CORRUPTION_ESCALATION = {
+  YEARS_PER_TIER: 2,
+  /** Added to the starting multiplier each tier. */
+  INCREASE_PER_TIER: 0.25,
+} as const;
+
 export const CORRUPTION = {
   FIRST_SCAR_DAY: { peaceful: 36, gentle: 55, standard: 36, harsh: 18 },
   FIRST_SCAR_JITTER_DAYS: 6,
@@ -10,8 +16,6 @@ export const CORRUPTION = {
   CANDIDATE_SAMPLES: 384,
   SEARCH_RETRY_DAYS: 2,
   SEALED_RESPITE_DAYS: 12,
-  MIN_SEALED_RESPITE_DAYS: 3,
-  RESPITE_DAYS_LOST_PER_YEAR: 2,
   SCAR_HEALTH: 16,
   RED_HEALTH: 6,
   MAX_RED_ONES: 7,
@@ -45,6 +49,14 @@ export const CORRUPTION = {
   REMAINS_COLLECTION_RADIUS: 18,
   REMAINS_RETRY_SECONDS: 5,
   REMAINS_PRIORITY: 0.64,
+} as const;
+
+export const RED_BUG = {
+  HEALTH: CORRUPTION.RED_HEALTH / 2,
+  DAMAGE: 0.5,
+  SPAWN_INTERVAL_SCALE: 0.5,
+  MAX_COUNT: CORRUPTION.MAX_RED_ONES * 2,
+  PATROL_SECONDS: 2,
 } as const;
 
 export const TOWER = {

@@ -6,14 +6,15 @@ import type { Projection } from '../projection';
 import type { WorldView } from '../view/WorldView';
 import type { CitizenRenderer } from './CitizenRenderer';
 import {
-  corruptionHash, paintRedOneAtlas, paintRootAtlas, paintScarAtlas, redOneVariant,
+  corruptionHash, paintRedBugAtlas, paintRedOneAtlas, paintRootAtlas, paintScarAtlas, redOneVariant,
   REMAINS_FRAME, ROOT_CELL, ROOT_VARIANTS, SCAR_CELL, SCAR_FRAMES,
 } from '../art/iso/corruption';
 import { RED_CELL, RED_FACINGS, RED_FRAMES, RED_IDLE_FRAME, RED_ONE_ART, RED_STRIKE_FRAMES, redOneFacing, redOneFrame, type RedOneVariant } from '../art/iso/redOne';
+import { RED_BUG_CELL, RED_BUG_SILHOUETTE } from '../art/iso/redBug';
 
-interface RedSprite {
+interface EnemySprite {
   readonly image: Phaser.GameObjects.Image;
-  readonly variant: RedOneVariant;
+  readonly variant: RedOneVariant | null;
   position: TilePoint;
   previous: TilePoint;
   tick: number;
@@ -23,6 +24,7 @@ interface RedSprite {
 
 const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const RED_TEXTURE = 'red-one-atlas';
+const BUG_TEXTURE = 'red-bug-atlas';
 const ROOT_TEXTURE = 'corruption-ground-atlas';
 const SCAR_TEXTURE = 'scar-atlas';
 
@@ -41,7 +43,7 @@ export class RedOnesRenderer {
   private readonly groundArt: Phaser.GameObjects.Blitter;
   private readonly figures: Phaser.GameObjects.Graphics;
   private readonly scarImage: Phaser.GameObjects.Image;
-  private readonly redSprites = new Map<number, RedSprite>();
+  private readonly enemySprites = new Map<number, EnemySprite>();
   private groundStamp = '';
 
   constructor(
@@ -95,7 +97,7 @@ export class RedOnesRenderer {
         this.scarImage.setPosition(point.x, point.y).setFrame(animated ? clock.tick % SCAR_FRAMES : 0).setVisible(true);
       }
     }
-    this.drawRedOnes(x0, x1, y0, y1, animated);
+    this.drawEnemies(x0, x1, y0, y1, animated);
     const now = clock.tick + clock.alpha;
     for (const tower of state.buildings) {
       if (tower.type !== 'tower' || tower.stage !== 'operating' || tower.condition <= 0 ||
@@ -107,7 +109,9 @@ export class RedOnesRenderer {
       this.drawBrazier(nozzleX, roof, animated ? Math.sin(now * 1.9 + tower.id) : 0);
       const shot = redOnes.towerShots.get(tower.id);
       if (shot) {
-        const target = redOnes.reds.find((red) => red.id === shot.targetId) ?? shot.target;
+        const enemy = shot.targetKind === 'bug' ? redOnes.bugs.find((bug) => bug.id === shot.targetId)
+          : !shot.targetKind || shot.targetKind === 'red' ? redOnes.reds.find((red) => red.id === shot.targetId) : undefined;
+        const target = enemy ?? shot.target;
         this.drawAttack(nozzleX, roof, { ...shot, target, style: 'shoot', flaming: true }, now, 2);
       }
     }
@@ -205,22 +209,23 @@ export class RedOnesRenderer {
     }
   }
 
-  private drawRedOnes(x0: number, x1: number, y0: number, y1: number, animated: boolean): void {
+  private drawEnemies(x0: number, x1: number, y0: number, y1: number, animated: boolean): void {
     const { clock, state } = this.sim;
     const visibleIds = new Set<number>();
-    for (const red of state.redOnes.reds) {
-      const { x, y } = red;
+    for (const enemy of [...state.redOnes.reds, ...state.redOnes.bugs]) {
+      const { x, y } = enemy;
       if (x < x0 - 1 || x >= x1 + 1 || y < y0 - 1 || y >= y1 + 1 || !this.visible(x, y)) continue;
-      visibleIds.add(red.id);
-      let sprite = this.redSprites.get(red.id);
+      visibleIds.add(enemy.id);
+      let sprite = this.enemySprites.get(enemy.id);
       if (!sprite) {
-        const variant = redOneVariant(red.id);
-        const texture = `${RED_TEXTURE}-${variant}`;
-        registerAtlas(this.scene, texture, () => paintRedOneAtlas(variant), RED_CELL.width, RED_CELL.height, RED_FACINGS, RED_FRAMES);
+        const variant = 'moveTile' in enemy ? null : redOneVariant(enemy.id);
+        const cell = variant ? RED_CELL : RED_BUG_CELL;
+        const texture = variant ? `${RED_TEXTURE}-${variant}` : BUG_TEXTURE;
+        registerAtlas(this.scene, texture, variant ? () => paintRedOneAtlas(variant) : paintRedBugAtlas, cell.width, cell.height, RED_FACINGS, RED_FRAMES);
         const image = this.scene.add.image(0, 0, texture, RED_IDLE_FRAME * RED_FACINGS)
-          .setOrigin(RED_CELL.x / RED_CELL.width, RED_CELL.y / RED_CELL.height).setScale(this.iso ? 0.92 : 0.3);
+          .setOrigin(cell.x / cell.width, cell.y / cell.height).setScale(this.iso ? 0.92 : 0.3);
         sprite = { image, variant, position: { x, y }, previous: { x, y }, tick: clock.tick, facing: 0, walked: 0 };
-        this.redSprites.set(red.id, sprite);
+        this.enemySprites.set(enemy.id, sprite);
       }
       if (clock.tick !== sprite.tick) {
         sprite.walked += Math.hypot(sprite.position.x - sprite.previous.x, sprite.position.y - sprite.previous.y);
@@ -229,8 +234,8 @@ export class RedOnesRenderer {
         sprite.tick = clock.tick;
       }
       const now = clock.tick + clock.alpha;
-      const elapsed = red.attack ? now - red.attack.tick : Infinity;
-      const attack = elapsed >= 0 && elapsed < RED_STRIKE_FRAMES ? red.attack : undefined;
+      const elapsed = enemy.attack ? now - enemy.attack.tick : Infinity;
+      const attack = elapsed >= 0 && elapsed < RED_STRIKE_FRAMES ? enemy.attack : undefined;
       const to = this.projection.tileToWorld(attack?.target.x ?? x, attack?.target.y ?? y);
       const from = this.projection.tileToWorld(attack ? x : sprite.previous.x, attack ? y : sprite.previous.y);
       const step = Math.hypot(x - sprite.previous.x, y - sprite.previous.y);
@@ -241,14 +246,15 @@ export class RedOnesRenderer {
       const tx = sprite.previous.x + (x - sprite.previous.x) * clock.alpha;
       const ty = sprite.previous.y + (y - sprite.previous.y) * clock.alpha;
       const point = this.projection.tileToWorld(tx, ty);
-      const frame = redOneFrame(sprite.walked + step * clock.alpha, moving, now + red.id, elapsed, animated);
+      const walked = sprite.walked + step * clock.alpha;
+      const frame = redOneFrame(sprite.variant ? walked : walked * 1.6, moving, now + enemy.id, elapsed, animated);
       const depth = this.iso ? Math.max(2 + (tx + ty) * 0.01, this.frontDepthAt(tx, ty) + 1e-6) : 10.5;
       sprite.image.setFrame(frame * RED_FACINGS + sprite.facing).setPosition(point.x, point.y).setDepth(depth);
     }
-    for (const [id, sprite] of this.redSprites) {
+    for (const [id, sprite] of this.enemySprites) {
       if (visibleIds.has(id)) continue;
       sprite.image.destroy();
-      this.redSprites.delete(id);
+      this.enemySprites.delete(id);
     }
   }
 
@@ -258,16 +264,16 @@ export class RedOnesRenderer {
     const { redOnes, world } = this.sim.state;
     let nearest = 1;
     let choice: TilePoint | null = null;
-    for (const red of redOnes.reds) {
-      const sprite = this.redSprites.get(red.id);
-      if (!sprite || !this.visible(red.x, red.y)) continue;
+    for (const enemy of [...redOnes.reds, ...redOnes.bugs]) {
+      const sprite = this.enemySprites.get(enemy.id);
+      if (!sprite || !this.visible(enemy.x, enemy.y)) continue;
       const { image, variant } = sprite;
-      const art = RED_ONE_ART[variant];
+      const art = variant ? RED_ONE_ART[variant] : RED_BUG_SILHOUETTE;
       const height = range * 2.3 * art.height;
       const d = Math.hypot((image.x - x) / (range * art.width), (image.y - height * 0.48 - y) / (height * 0.56));
       if (d >= nearest) continue;
       nearest = d;
-      choice = { x: Math.floor(red.x), y: Math.floor(red.y) };
+      choice = { x: Math.floor(enemy.x), y: Math.floor(enemy.y) };
     }
     const scar = redOnes.scar;
     if (choice || !scar || !this.scarImage.visible) return choice;

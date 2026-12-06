@@ -33,6 +33,8 @@ export function createFirstScarPlaytest(timer?: () => number): Simulation {
   if (site < 0) throw new Error('There is no visible ground for the playtest Scar.');
 
   placeScar(state, site, sim.clock.tick);
+  // Let the playtest open with a guard already visible on the first vine.
+  if (state.redOnes.scar) state.redOnes.scar.bugSpawnAt = sim.clock.tick + 1;
   sim.runTicks(1);
   sim.pause();
   return sim;

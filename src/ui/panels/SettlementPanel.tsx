@@ -85,7 +85,7 @@ export function SettlementPanel() {
 
   return (
     <div className="settlement">
-      <InfoSection title="Raid Party" details={<p className="small">Raise a party with one quarter of the settlement population, rounded down. Left-click a member or drag over several parties to select them. Right-click to move or attack. Middle-drag pans the map. Raiders follow your orders, and their needs are paused until you disband the party.</p>}>
+      <InfoSection title="Raid Party" details={<p className="small">Raise a party with one quarter of the settlement population, rounded down. Left-click a member or drag to select several parties. Right-click the ground to move or an enemy in range to focus it. Raiders hold their ground and attack automatically after arriving. Their needs pause until you disband them.</p>}>
         <h3 className="section__title">Raid Party</h3>
         <p className="small">{raid.partyId === null ? `${raid.size} recruits` : `${raid.members} on duty`} · {raid.weapon}</p>
         {raid.partyId === null ? (

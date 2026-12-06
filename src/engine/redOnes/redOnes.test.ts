@@ -2,15 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { Simulation } from '../core/Simulation';
 import { TIME } from '../config/balance';
 import { DAYS_PER_YEAR } from '../core/calendar';
-import { CORRUPTION, TOWER } from '../config/redOnes';
+import { CORRUPTION, RED_BUG, TOWER } from '../config/redOnes';
 import { BuildingType, isOpenGate, placeBuilding } from '../buildings';
 import { createWorldGrid } from '../pathfinding';
 import { checksum, createSave, loadSave } from '../persistence';
 import { gainKnowledge } from '../progress';
-import type { RedOne } from './index';
+import { placeScar, type RedBug, type RedOne } from './index';
 import { leaveRemains } from './salvage';
 
 const start = (seed = 'riverlands') => new Simulation({ seed });
+const ticksPerYear = DAYS_PER_YEAR * TIME.TICKS_PER_DAY;
 const point = (sim: Simulation, tile: number) => ({
   x: tile % sim.state.world.width,
   y: Math.floor(tile / sim.state.world.width),
@@ -27,6 +28,19 @@ function addDefence(sim: Simulation, type: BuildingType) {
   });
   state.buildings.push(b);
   return b;
+}
+
+function addVine(sim: Simulation, index: number): void {
+  sim.state.redOnes.vines.set(index, { stage: 'light', stageAt: Infinity, health: CORRUPTION.THIN_HEALTH });
+}
+
+function addBug(sim: Simulation, index: number): RedBug {
+  const { x, y } = point(sim, index);
+  const bug: RedBug = { id: sim.state.nextEntityId++, x: x + 0.5, y: y + 0.5, health: RED_BUG.HEALTH,
+    nextAttack: Infinity, moveTile: null, patrolAt: Infinity };
+  addVine(sim, index);
+  sim.state.redOnes.bugs.push(bug);
+  return bug;
 }
 
 describe('Settlement defences', () => {
@@ -72,7 +86,7 @@ describe('Settlement defences', () => {
     const tower = addDefence(sim, BuildingType.Tower);
     const red: RedOne = { id: 1000, x: tower.x + TOWER.RANGE + 1.5, y: tower.y + 0.5, health: CORRUPTION.RED_HEALTH, nextAttack: Infinity, route: null };
     sim.state.redOnes.reds.push(red);
-    sim.runTicks(1);
+    sim.runTicks(TIME.TICKS_PER_SECOND);
     expect(sim.state.redOnes.towerShots.size).toBe(0);
     red.x = tower.x + 2.5;
     red.route = null;
@@ -102,9 +116,281 @@ describe('Settlement defences', () => {
       expect([...remains.values()].some((pile) => pile.units === 1)).toBe(true);
     }
   });
+
+  it.each(['bug', 'vine', 'scar'] as const)('automatically shoots a visible %s and saves the target type', (kind) => {
+    const sim = start();
+    const { state } = sim;
+    state.citizens.length = 0;
+    const tower = addDefence(sim, BuildingType.Tower);
+    const site = tower.y * state.world.width + tower.x + 3;
+    if (kind === 'scar') placeScar(state, site, sim.clock.tick);
+    else if (kind === 'bug') addBug(sim, site);
+    else addVine(sim, site);
+    for (let i = 0; i < TIME.TICKS_PER_SECOND * 2 && !state.redOnes.towerShots.has(tower.id); i++) sim.runTicks(1);
+    const shot = state.redOnes.towerShots.get(tower.id)!;
+    expect(shot.targetKind).toBe(kind);
+    const game = loadSave(createSave(sim, 'tower targeting', '2026-12-06T00:00:00Z'));
+    expect(game.state.redOnes.towerShots.get(tower.id)).toEqual(shot);
+    game.runTicks(shot.impactAt - game.clock.tick + 1);
+    const loaded = game.state.redOnes;
+    if (kind === 'scar') expect(loaded.scar?.health).toBe(CORRUPTION.SCAR_HEALTH - TOWER.DAMAGE);
+    else if (kind === 'bug') expect(loaded.bugs[0]?.health).toBe(RED_BUG.HEALTH - TOWER.DAMAGE);
+    else expect(loaded.vines.has(site)).toBe(false);
+  });
+});
+
+describe('Corruption escalation', () => {
+  it('strengthens active corruption in Years 3 and 5 and shortens pending timers', () => {
+    const sim = start();
+    const { state } = sim;
+    state.citizens.length = 0;
+    const root = state.world.moveCost.findIndex((cost, i) => Number.isFinite(cost) && !state.occupancy[i]);
+    const yearThree = 2 * ticksPerYear;
+    sim.clock.restoreTick(yearThree - 3);
+    placeScar(state, root, sim.clock.tick);
+    const threat = state.redOnes;
+    const scar = threat.scar!;
+    const vine = threat.vines.get(root)!;
+    const bug = addBug(sim, root);
+    threat.vines.set(root, vine);
+    const red: RedOne = { id: state.nextEntityId++, ...point(sim, root), health: 4, nextAttack: Infinity, route: null };
+    threat.reds.push(red);
+    scar.health -= 1;
+    vine.health -= 1;
+    Object.assign(scar, { spawnAt: yearThree + 100, bugSpawnAt: yearThree + 50, waveAt: yearThree + 25 });
+    vine.stageAt = yearThree + 200;
+
+    sim.runTicks(2);
+    expect(threat.difficultyTier).toBe(0);
+    expect([red.health, bug.health, scar.health, vine.health]).toEqual([4, 3, 15, 1]);
+    sim.runTicks(1);
+    expect(threat.difficultyTier).toBe(1);
+    expect([red.health, bug.health, scar.health, vine.health]).toEqual([5.5, 3.75, 19, 1.5]);
+    expect(scar).toMatchObject({ spawnAt: yearThree + 80, bugSpawnAt: yearThree + 40, waveAt: yearThree + 20 });
+    expect(vine.stageAt).toBe(yearThree + 160);
+
+    sim.clock.restoreTick(3 * ticksPerYear);
+    Object.assign(scar, { spawnAt: Infinity, bugSpawnAt: Infinity, waveAt: Infinity });
+    sim.runTicks(1);
+    expect(threat.difficultyTier).toBe(1);
+    expect([red.health, bug.health, scar.health, vine.health]).toEqual([5.5, 3.75, 19, 1.5]);
+    sim.clock.restoreTick(4 * ticksPerYear - 1);
+    sim.runTicks(1);
+    expect(threat.difficultyTier).toBe(2);
+    expect([red.health, bug.health, scar.health, vine.health]).toEqual([7, 4.5, 23, 2]);
+    expect(loadSave(createSave(sim, 'test', '2026-12-06T00:00:00Z')).state.redOnes).toEqual(threat);
+  });
+
+  it('upgrades an older late-game save exactly once and brings forward a Scar already scheduled', () => {
+    const sim = start();
+    sim.clock.restoreTick(4 * ticksPerYear);
+    sim.state.redOnes.openAt = sim.clock.tick + 900;
+    addVine(sim, 6);
+    const save = createSave(sim, 'test', '2026-12-06T00:00:00Z');
+    const state = save.state as { redOnes: { difficultyTier?: number } };
+    delete state.redOnes.difficultyTier;
+    const loaded = loadSave({ ...save, state, checksum: checksum(JSON.stringify(state)) });
+    expect(loaded.state.redOnes.difficultyTier).toBe(2);
+    expect(loaded.state.redOnes.openAt).toBe(sim.clock.tick + 600);
+    expect(loaded.state.redOnes.vines.get(6)?.health).toBe(3);
+    expect(loadSave(createSave(loaded, 'test', '2026-12-06T00:00:00Z')).state.redOnes).toEqual(loaded.state.redOnes);
+  });
+
+  it('opens a stronger Scar and spawns healthier guards at the faster rate', () => {
+    const sim = start();
+    const { state } = sim;
+    state.citizens.length = 0;
+    const root = state.world.moveCost.findIndex((cost, i) => Number.isFinite(cost) && !state.occupancy[i]);
+    sim.clock.restoreTick(4 * ticksPerYear);
+    placeScar(state, root, sim.clock.tick);
+    const threat = state.redOnes;
+    const scar = threat.scar!;
+    expect(scar).toMatchObject({
+      health: 24,
+      spawnAt: sim.clock.tick + 400,
+      bugSpawnAt: sim.clock.tick + 200,
+      waveAt: sim.clock.tick + 107,
+    });
+    expect(threat.vines.get(root)).toMatchObject({ health: 3, stageAt: sim.clock.tick + 667 });
+    scar.waveAt = Infinity;
+    sim.clock.restoreTick(scar.spawnAt - 1);
+    sim.runTicks(1);
+    expect(threat.reds[0]?.health).toBe(9);
+    expect(threat.bugs[0]?.health).toBe(4.5);
+    expect(scar.spawnAt - sim.clock.tick).toBe(734);
+    expect(scar.bugSpawnAt! - sim.clock.tick).toBe(367);
+  });
+
+  it('makes adult growth, Red Ones and Red Bugs deal more damage at the same tier', () => {
+    const sim = start();
+    const { state } = sim;
+    state.citizens.length = 0;
+    const fence = addDefence(sim, BuildingType.Fence);
+    const tile = fence.y * state.world.width + fence.x;
+    const pulse = CORRUPTION.THICK_DAMAGE_DAYS * TIME.TICKS_PER_DAY;
+    const pulseTick = Math.ceil(4 * ticksPerYear / pulse) * pulse;
+    sim.clock.restoreTick(pulseTick - 1);
+    placeScar(state, tile, sim.clock.tick);
+    const threat = state.redOnes;
+    const vine = threat.vines.get(tile)!;
+    vine.stage = 'thick';
+    vine.stageAt = Infinity;
+    const red: RedOne = { id: state.nextEntityId++, x: fence.x - 0.5, y: fence.y + 0.5, health: 9, nextAttack: pulseTick + 1, route: null };
+    const bug = addBug(sim, tile + 1);
+    bug.nextAttack = pulseTick + 2;
+    threat.reds.push(red);
+    sim.runTicks(1);
+    expect(threat.buildingHits.get(fence.id)).toBe(1.5);
+    sim.runTicks(1);
+    expect(threat.buildingHits.get(fence.id)).toBe(3);
+    sim.runTicks(1);
+    expect(threat.buildingHits.get(fence.id)).toBe(3.75);
+  });
+});
+
+describe('Red Bugs', () => {
+  it('upgrades saves with an active Scar and no Red Bug state', () => {
+    const sim = start();
+    const door = sim.state.buildings[0]!.access!;
+    placeScar(sim.state, door.y * sim.state.world.width + door.x, sim.clock.tick);
+    const save = createSave(sim, 'before red bugs', '2026-12-06T00:00:00Z');
+    const state = save.state as { redOnes: { bugs?: unknown; animalHits?: unknown; scar: { bugSpawnAt?: number } } };
+    delete state.redOnes.bugs;
+    delete state.redOnes.animalHits;
+    delete state.redOnes.scar.bugSpawnAt;
+    const loaded = loadSave({ ...save, state, checksum: checksum(JSON.stringify(state)) });
+    expect(loaded.state.redOnes.bugs).toHaveLength(0);
+    expect(loaded.state.redOnes.animalHits.size).toBe(0);
+    loaded.runTicks(1);
+    expect(loaded.state.redOnes.scar?.spawnAt).toBe(sim.state.redOnes.scar?.spawnAt);
+    expect(loaded.state.redOnes.scar?.bugSpawnAt).toBeGreaterThan(loaded.clock.tick);
+  });
+
+  it('spawns at half the Red One interval, patrols connected vines, and falls if its vine is cut', () => {
+    const sim = start();
+    const { state } = sim;
+    const { width, moveCost } = state.world;
+    state.citizens.length = 0;
+    const root = moveCost.findIndex((cost, i) => i % width < width - 2 && Number.isFinite(cost)
+      && [i, i + 1, i + 2].every((tile) => !state.occupancy[tile] && Number.isFinite(moveCost[tile])));
+    expect(root).toBeGreaterThanOrEqual(0);
+    placeScar(state, root, sim.clock.tick);
+    const threat = state.redOnes;
+    const scar = threat.scar!;
+    scar.waveAt = Infinity;
+    addVine(sim, root + 1);
+    addVine(sim, root + 2);
+    expect(scar.bugSpawnAt).toBe(scar.spawnAt * 0.5);
+    sim.clock.restoreTick(scar.bugSpawnAt! - 1);
+    sim.runTicks(1);
+    expect(threat.reds).toHaveLength(0);
+    expect(threat.bugs).toHaveLength(1);
+    expect(scar.bugSpawnAt! - sim.clock.tick).toBe(CORRUPTION.SPAWN_DAYS.standard * TIME.TICKS_PER_DAY * 0.5);
+    const bug = threat.bugs[0]!;
+    expect(bug.health).toBe(CORRUPTION.RED_HEALTH / 2);
+    const x = bug.x;
+    let moved = false;
+    const tileOfBug = () => Math.floor(bug.y) * width + Math.floor(bug.x);
+    for (let i = 0; i < 80; i++) {
+      sim.runTicks(1);
+      moved ||= bug.x !== x;
+      expect(threat.vines.has(tileOfBug())).toBe(true);
+    }
+    expect(moved).toBe(true);
+    const cleared = tileOfBug();
+    threat.vines.delete(cleared);
+    sim.runTicks(1);
+    expect(threat.bugs).toHaveLength(0);
+    expect(threat.remains.has(cleared)).toBe(true);
+  });
+
+  it('takes six bites to kill a citizen and twenty to destroy a ten-health fence', () => {
+    const sim = start();
+    const { state } = sim;
+    const c = state.citizens[0]!;
+    state.citizens.splice(1);
+    c.age = 5;
+    const bug = addBug(sim, Math.floor(c.y) * state.world.width + Math.floor(c.x));
+    for (let hits = 1; hits <= 6; hits++) {
+      c.x = bug.x;
+      c.y = bug.y;
+      bug.nextAttack = sim.clock.tick + 1;
+      sim.runTicks(1);
+      expect(state.citizens.includes(c)).toBe(hits < 6);
+      if (hits < 6) expect(state.redOnes.citizenHits.get(c.id)).toBe(hits * 0.5);
+    }
+    expect(state.settlements[0]!.metrics.totals.deathsByCause['red bugs']).toBe(1);
+    const fence = addDefence(sim, BuildingType.Fence);
+    const barrier = addBug(sim, fence.y * state.world.width + fence.x - 1);
+    bug.nextAttack = Infinity;
+    for (let hits = 1; hits <= 20; hits++) {
+      barrier.nextAttack = sim.clock.tick + 1;
+      sim.runTicks(1);
+      expect(state.buildings.includes(fence)).toBe(hits < 20);
+      if (hits < 20) expect(state.redOnes.buildingHits.get(fence.id)).toBe(hits * 0.5);
+    }
+  });
+
+  it('uses two bites for wildlife and preserves the first bite in a save', () => {
+    const sim = start();
+    const { state } = sim;
+    state.citizens.length = 0;
+    const animal = state.wildlife.animals.find((a) => Math.hypot(a.x - state.startSite.location.x, a.y - state.startSite.location.y) > 15)!;
+    const bug = addBug(sim, Math.floor(animal.y) * state.world.width + Math.floor(animal.x));
+    animal.x = animal.tx = bug.x;
+    animal.y = animal.ty = bug.y;
+    animal.mode = 'graze';
+    animal.modeTicks = 100;
+    bug.nextAttack = 1;
+    sim.runTicks(1);
+    const game = loadSave(createSave(sim, 'bug damage', '2026-12-06T00:00:00Z'));
+    expect(game.state.redOnes.animalHits.get(animal.id)).toBe(0.5);
+    expect(game.state.wildlife.animals.some((a) => a.id === animal.id)).toBe(true);
+    game.state.redOnes.bugs[0]!.nextAttack = game.clock.tick + 1;
+    game.runTicks(1);
+    expect(game.state.wildlife.animals.some((a) => a.id === animal.id)).toBe(false);
+    expect(game.state.redOnes.animalHits.has(animal.id)).toBe(false);
+  });
 });
 
 describe('Scars and Raid Parties', () => {
+  it('holds its assigned ground, clears a Red Bug and its vines, and ignores pursuit orders outside spear range', () => {
+    const sim = start();
+    const { state } = sim;
+    const { width, moveCost } = state.world;
+    const door = state.buildings[0]!.access!;
+    sim.runTicks(TIME.TICKS_PER_SECOND);
+    state.citizens.splice(4);
+    const index = door.y * width + door.x;
+    const adjacent = [index - 1, index + 1, index - width, index + width]
+      .find((tile) => !state.occupancy[tile] && Number.isFinite(moveCost[tile]))!;
+    const distant = [index + width * 3, index - width * 3, index + 3, index - 3]
+      .find((tile) => sim.getTileVisibility(tile) === 'visible' && !state.occupancy[tile])!;
+    for (const c of state.citizens) c.age = 25;
+    const id = sim.raiseRaid()!;
+    const raider = state.citizens.find((c) => c.id === state.redOnes.parties[0]?.members[0])!;
+    for (const c of state.citizens) if (c !== raider) c.age = 5;
+    const anchor = { x: door.x + 0.5, y: door.y + 0.5 };
+    Object.assign(raider, anchor);
+    const bug = addBug(sim, adjacent);
+    addVine(sim, distant);
+    sim.runTicks(1);
+    expect(state.redOnes.fighters.get(raider.id)?.focus).toMatchObject({ kind: 'bug', target: bug.id });
+    const loaded = loadSave(createSave(sim, 'raid hold', '2026-12-06T00:00:00Z'));
+    for (const game of [sim, loaded]) {
+      const member = game.state.citizens.find((c) => c.id === raider.id)!;
+      game.runTicks(6 * TIME.TICKS_PER_SECOND);
+      expect(member).toMatchObject(anchor);
+      expect(game.state.redOnes.bugs).toHaveLength(0);
+      expect(game.state.redOnes.vines.has(adjacent)).toBe(false);
+      game.orderRaids([id], point(game, distant));
+      expect(game.state.redOnes.parties[0]?.order?.kind).toBe('vine');
+      game.runTicks(3 * TIME.TICKS_PER_SECOND);
+      expect(member).toMatchObject(anchor);
+      expect(game.state.redOnes.vines.get(distant)?.health).toBe(CORRUPTION.THIN_HEALTH);
+    }
+  });
+
   it('opens a seeded Scar away from people, grows thick vines, and sends out Red Ones', () => {
     const sim = start();
     const duplicate = start();
@@ -225,12 +511,11 @@ describe('Scars and Raid Parties', () => {
     }
   });
 
-  it.each([[1, 12], [4, 6], [10, 3]])('retracts growth at double speed and waits %i-year pacing before the next Scar (%i days)', (year, respite) => {
+  it.each([[1, 160, 4800], [2, 160, 4800], [3, 128, 3840], [5, 107, 3200]])('retracts growth at double speed and uses the Year %i Scar interval', (year, wave, respiteTicks) => {
     const sim = start();
     const { state } = sim;
     const threat = state.redOnes;
-    const wave = CORRUPTION.WAVE_SECONDS * TIME.TICKS_PER_SECOND;
-    sim.clock.restoreTick((year - 1) * DAYS_PER_YEAR * TIME.TICKS_PER_DAY + 3 * wave);
+    sim.clock.restoreTick((year - 1) * ticksPerYear + 3 * wave);
     threat.openAt = Infinity;
     sim.runTicks(2);
     const door = state.buildings[0]!.access!;
@@ -248,16 +533,17 @@ describe('Scars and Raid Parties', () => {
     for (let i = 0; threat.scar && i < 20; i++) sim.runTicks(1);
     const sealedAt = sim.clock.tick;
     expect(threat.scar).toBeNull();
-    expect(threat.openAt - sealedAt).toBe(respite * TIME.TICKS_PER_DAY);
-    sim.runTicks(wave / 2 - 1);
+    expect(threat.openAt - sealedAt).toBe(respiteTicks);
+    const waveHalf = Math.ceil(wave / 2);
+    sim.runTicks(waveHalf - 1);
     expect([...threat.vines.keys()]).toEqual(tiles);
     sim.runTicks(1);
     expect([...threat.vines.keys()]).toEqual(tiles.slice(0, 2));
 
     const loaded = loadSave(createSave(sim, 'retraction test', '2026-12-05T00:00:00Z'));
-    loaded.runTicks(wave / 2);
+    loaded.runTicks(wave - waveHalf);
     expect([...loaded.state.redOnes.vines.keys()]).toEqual([root]);
-    loaded.runTicks(wave / 2);
+    loaded.runTicks(waveHalf);
     expect(loaded.state.redOnes.vines.size).toBe(0);
     expect(loaded.state.redOnes.retracting.size).toBe(0);
   });
@@ -272,7 +558,7 @@ describe('Scars and Raid Parties', () => {
     expect(loaded.state.redOnes.openAt).toBeGreaterThan(loaded.clock.tick);
   });
 
-  it('keeps a raider on their move order through urgent needs and nearby enemies until disbanded', () => {
+  it('completes a move order before attacking and holds position through urgent needs until disbanded', () => {
     const sim = start();
     const id = sim.raiseRaid()!;
     const party = sim.state.redOnes.parties.find((p) => p.id === id)!;
@@ -288,11 +574,14 @@ describe('Scars and Raid Parties', () => {
     state.redOnes.reds.push({ id: 1000, x: raider.x, y: raider.y, health: 100, nextAttack: Infinity, route: null });
     sim.orderRaids([id], target);
     expect(party.order?.kind).toBe('move');
+    sim.runTicks(1);
+    expect(state.redOnes.fighters.get(raider.id)?.attack).toBeUndefined();
     sim.runTicks(16);
     expect(raider).toMatchObject(unevenNeeds);
     expect(raider.x).toBeCloseTo(target.x + 0.5);
     expect(raider.action.kind).toBe('idle');
-    expect(state.redOnes.fighters.get(raider.id)?.attack).toBeUndefined();
+    expect(state.redOnes.fighters.get(raider.id)?.attack).toBeDefined();
+    expect(state.redOnes.fighters.get(raider.id)?.holding).toBe(true);
 
     state.redOnes.reds.length = 0;
     sim.disbandRaid(id);

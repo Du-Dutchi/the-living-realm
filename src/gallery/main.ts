@@ -8,9 +8,10 @@ import { audio } from '../audio/AudioEngine';
 import { SILENCE, type AmbienceLevels } from '../audio/ambience';
 import { TRACKS } from '../audio/tracks';
 import {
-  paintRedOneAtlas, paintRootAtlas, paintScarAtlas, REMAINS_FRAME, ROOT_CELL, ROOT_VARIANTS, SCAR_CELL, SCAR_FRAMES,
+  paintRedBugAtlas, paintRedOneAtlas, paintRootAtlas, paintScarAtlas, REMAINS_FRAME, ROOT_CELL, ROOT_VARIANTS, SCAR_CELL, SCAR_FRAMES,
 } from '../game/art/iso/corruption';
 import { RED_CELL, RED_FACINGS, RED_FIRST_STRIKE_FRAME, RED_ONE_ART, RED_ONE_VARIANTS, RED_STRIKE_FRAMES, RED_WALK_FRAMES, redOneFrame } from '../game/art/iso/redOne';
+import { RED_BUG_CELL } from '../game/art/iso/redBug';
 import { FIG_H, FIG_W, figureFrameName, isoPoseFrames, paintFigureSheet } from '../game/art/iso/figures';
 import { outfitSheet, type CitizenOutfit } from '../game/art/iso/clothing';
 import { TILE_SIZE } from '../game/palette';
@@ -68,8 +69,11 @@ const animations: Array<(t: number) => void> = [];
   const creatures = RED_ONE_VARIANTS.map((variant) => {
     const context = figure(row, RED_CELL.width, RED_CELL.height, `Red One · ${RED_ONE_ART[variant].name}`, 2);
     context.imageSmoothingEnabled = true;
-    return { context, atlas: paintRedOneAtlas(variant) };
+    return { context, atlas: paintRedOneAtlas(variant), cell: RED_CELL };
   });
+  const bug = figure(row, RED_BUG_CELL.width, RED_BUG_CELL.height, 'Red Bug · vine guard', 2);
+  bug.imageSmoothingEnabled = true;
+  creatures.push({ context: bug, atlas: paintRedBugAtlas(), cell: RED_BUG_CELL });
   const scar = paintScarAtlas();
   const roots = paintRootAtlas();
   const rift = figure(row, SCAR_CELL.width, SCAR_CELL.height, 'Scar · ruptured ground', 2);
@@ -78,9 +82,9 @@ const animations: Array<(t: number) => void> = [];
     const pose = beat < 12 ? beat % RED_WALK_FRAMES
       : beat < 12 + RED_STRIKE_FRAMES ? RED_FIRST_STRIKE_FRAME + beat - 12 : redOneFrame(0, false, t / 100, Infinity, true);
     const facing = Math.floor(t / 2800) % RED_FACINGS;
-    for (const { context, atlas } of creatures) {
-      context.clearRect(0, 0, RED_CELL.width, RED_CELL.height);
-      context.drawImage(atlas, facing * RED_CELL.width, pose * RED_CELL.height, RED_CELL.width, RED_CELL.height, 0, 0, RED_CELL.width, RED_CELL.height);
+    for (const { context, atlas, cell: { width, height } } of creatures) {
+      context.clearRect(0, 0, width, height);
+      context.drawImage(atlas, facing * width, pose * height, width, height, 0, 0, width, height);
     }
     rift.clearRect(0, 0, SCAR_CELL.width, SCAR_CELL.height);
     rift.drawImage(scar, (Math.floor(t / 150) % SCAR_FRAMES) * SCAR_CELL.width, 0, SCAR_CELL.width, SCAR_CELL.height, 0, 0, SCAR_CELL.width, SCAR_CELL.height);

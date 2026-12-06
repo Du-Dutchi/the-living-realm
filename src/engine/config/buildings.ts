@@ -137,7 +137,7 @@ export const BUILDING_DEFS: Readonly<Record<BuildingType, BuildingDef>> = {
   },
   [BuildingType.Tower]: {
     ...DEFENCE_SITE, type: BuildingType.Tower, name: 'Defensive Tower',
-    description: 'Its rooftop brazier lights the arrows it fires at nearby Red Ones.',
+    description: 'Its rooftop brazier lights the arrows it fires at hostiles within sight and range.',
     cost: { wood: 20, stone: 10 }, buildWork: 180, maintenance: { wood: 2, stone: 1 }, defenceHealth: 20,
   },
   [BuildingType.CommunalHall]: {

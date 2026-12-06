@@ -1,4 +1,5 @@
 import { paintRedOne, RED_CELL, RED_FACINGS, RED_FRAMES, RED_ONE_VARIANTS, type RedOneVariant } from './redOne';
+import { paintRedBug, RED_BUG_CELL } from './redBug';
 
 type Point = { readonly x: number; readonly y: number };
 type Fill = string | CanvasGradient;
@@ -90,6 +91,10 @@ function atlas(cell: Cell, columns: number, rows: number, paint: (ctx: Pen, col:
 /** Each form uses the same directional walk, idle and strike frame index. */
 export function paintRedOneAtlas(variant: RedOneVariant): HTMLCanvasElement {
   return atlas(RED_CELL, RED_FACINGS, RED_FRAMES, (ctx, facing, frame) => paintRedOne(ctx, facing, frame, variant));
+}
+
+export function paintRedBugAtlas(): HTMLCanvasElement {
+  return atlas(RED_BUG_CELL, RED_FACINGS, RED_FRAMES, paintRedBug);
 }
 
 export function paintScarAtlas(): HTMLCanvasElement {

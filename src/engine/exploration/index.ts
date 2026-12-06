@@ -17,6 +17,7 @@ import { buildingCentre, isOperational } from '../buildings';
 import type { Citizen } from '../citizens/types';
 import { chronicle } from '../chronicle';
 import { EXPLORATION } from '../config/balance';
+import { TOWER } from '../config/redOnes';
 import type { SimSystem, SimulationState, SimServices, TickContext } from '../core/types';
 import { labourWeight, policyOf } from '../policies';
 import { postJob, type WorkTask } from '../tasks';
@@ -115,6 +116,7 @@ export function surveyAround(state: SimulationState, services: SimServices, cx: 
 
 /** Sight radius of a building (operating only). */
 function buildingSight(type: string): number {
+  if (type === 'tower') return TOWER.RANGE;
   return type === 'communal_hall' ? EXPLORATION.HALL_SIGHT : EXPLORATION.BUILDING_SIGHT;
 }
 

@@ -922,6 +922,7 @@ export class Simulation {
     if (this.getTileVisibility(index) !== 'visible') return null;
     if (redOnes.scar?.tile === index) return 'Scar';
     if (redOnes.reds.some((red) => Math.floor(red.x) === x && Math.floor(red.y) === y)) return 'Red One';
+    if (redOnes.bugs.some((bug) => Math.floor(bug.x) === x && Math.floor(bug.y) === y)) return 'Red Bug';
     const pile = redOnes.remains.get(index);
     if (pile?.units) return `Red One remains · ${pile.units} to collect`;
     const vine = redOnes.vines.get(index);

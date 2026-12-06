@@ -2,12 +2,12 @@ import { BUILDING_DEFS, BuildingStage, BuildingType, accessCandidates, buildingC
 import { chronicle } from '../chronicle';
 import { abandonAction, isActive } from '../citizens/actions';
 import { idleAction } from '../citizens/generate';
-import { Activity, type Citizen } from '../citizens/types';
+import { Activity, type Citizen, type DeathCause } from '../citizens/types';
 import { removeBuilding } from '../construction';
 import { TIME } from '../config/balance';
 import type { DifficultyId } from '../config/hazards';
-import { CORRUPTION as RULES, RAID_WEAPONS, TOWER, VINE_GROWTH_TIME_SCALE } from '../config/redOnes';
-import { tickToCalendar } from '../core/calendar';
+import { CORRUPTION as RULES, CORRUPTION_ESCALATION, RAID_WEAPONS, RED_BUG, TOWER, VINE_GROWTH_TIME_SCALE } from '../config/redOnes';
+import { DAYS_PER_YEAR } from '../core/calendar';
 import type { SimSystem, SimulationState, TickContext } from '../core/types';
 import { createRng } from '../core/rng';
 import { reachableFrom } from '../planning/sites';
@@ -26,6 +26,10 @@ const days = (n: number) => n * TIME.TICKS_PER_DAY;
 const SIGHT = RULES.DEFENCE_SIGHT;
 const CALM_TICKS = seconds(RULES.DEFENCE_CALM_SECONDS);
 const weaponFor = (age: number) => RAID_WEAPONS[Math.min(age, RAID_WEAPONS.length) - 1] ?? RAID_WEAPONS[0];
+const ticksPerTier = days(DAYS_PER_YEAR * CORRUPTION_ESCALATION.YEARS_PER_TIER);
+const tierAt = (tick: number) => Math.floor(tick / ticksPerTier);
+const strengthAt = (tier: number) => 1 + tier * CORRUPTION_ESCALATION.INCREASE_PER_TIER;
+const atRate = (interval: number, strength: number) => Math.max(1, Math.ceil(interval / strength));
 
 interface Route {
   target: number;
@@ -41,20 +45,33 @@ interface Fighter {
   nextAttack: number;
   attack?: { target: TilePoint; tick: number; releaseAt: number; impactAt: number; style: (typeof RAID_WEAPONS)[number]['style']; flaming: boolean };
   windup?: string;
+  focus?: HostileTarget;
+  holding?: boolean;
   route: Route | null;
 }
 
-export interface RedOne extends TilePoint {
+interface Enemy extends TilePoint {
   readonly id: number;
   x: number;
   y: number;
   health: number;
   nextAttack: number;
   attack?: { target: TilePoint; tick: number };
+}
+
+export interface RedOne extends Enemy {
   route: Route | null;
 }
 
-export type RaidOrder = { kind: 'move' | 'vine' | 'scar' | 'red'; target: number };
+export interface RedBug extends Enemy {
+  moveTile: number | null;
+  patrolAt: number;
+}
+
+type HostileKind = 'red' | 'bug' | 'scar' | 'vine';
+interface HostileTarget { kind: HostileKind; target: number }
+interface Hostile extends HostileTarget { point: TilePoint }
+export type RaidOrder = { kind: 'move'; target: number } | HostileTarget;
 
 export type VineStage = 'light' | 'medium' | 'thick';
 export interface Vine {
@@ -77,29 +94,35 @@ interface Scar {
   health: number;
   seen: boolean;
   spawnAt: number;
+  /** Absent on Scars from earlier save formats. */
+  bugSpawnAt?: number;
   waveAt: number;
 }
 
 export interface RedOnesState {
   rng: number;
   openAt: number;
+  difficultyTier: number;
   vineGrowthTimeScale: number;
   scar: Scar | null;
   readonly vines: Map<number, Vine>;
   /** Tile removal deadlines, earliest first. These tiles can no longer spread or attack. */
   retracting: Map<number, number>;
   readonly reds: RedOne[];
+  bugs: RedBug[];
   readonly remains: Map<number, RemainsPile>;
   readonly salvaged: Map<number, number>;
   readonly fighters: Map<number, Fighter>;
   readonly parties: RaidParty[];
   readonly citizenHits: Map<number, number>;
   readonly buildingHits: Map<number, number>;
+  animalHits: Map<number, number>;
   readonly towerShots: Map<number, TowerShot>;
 }
 
 interface TowerShot {
   readonly targetId: number;
+  readonly targetKind?: HostileKind;
   readonly target: TilePoint;
   readonly releaseAt: number;
   readonly impactAt: number;
@@ -107,11 +130,43 @@ interface TowerShot {
 
 export function createRedOnes(seed: number, difficulty: DifficultyId, tick = 0): RedOnesState {
   const rng = createRng(seed ^ 0x02e75ca3);
-  const openAt = tick + days(RULES.FIRST_SCAR_DAY[difficulty] + rng.int(0, RULES.FIRST_SCAR_JITTER_DAYS + 1));
+  const difficultyTier = tierAt(tick);
+  const firstScar = days(RULES.FIRST_SCAR_DAY[difficulty] + rng.int(0, RULES.FIRST_SCAR_JITTER_DAYS + 1));
+  const openAt = tick + atRate(firstScar, strengthAt(difficultyTier));
   return {
-    rng: rng.getState(), openAt, vineGrowthTimeScale: VINE_GROWTH_TIME_SCALE, scar: null, vines: new Map(), retracting: new Map(), reds: [], remains: new Map(), salvaged: new Map(),
-    fighters: new Map(), parties: [], citizenHits: new Map(), buildingHits: new Map(), towerShots: new Map(),
+    rng: rng.getState(), openAt, difficultyTier, vineGrowthTimeScale: VINE_GROWTH_TIME_SCALE, scar: null, vines: new Map(), retracting: new Map(), reds: [], bugs: [], remains: new Map(), salvaged: new Map(),
+    fighters: new Map(), parties: [], citizenHits: new Map(), buildingHits: new Map(), animalHits: new Map(), towerShots: new Map(),
   };
+}
+
+function updateDifficultyTier(threat: RedOnesState, tick: number): void {
+  const tier = tierAt(tick);
+  const previousTier = threat.difficultyTier ?? 0;
+  threat.difficultyTier = tier;
+  if (tier === previousTier) return;
+
+  const strength = strengthAt(tier);
+  const previousStrength = strengthAt(previousTier);
+  // Add the new health capacity while preserving damage the player has already dealt.
+  const increase = strength - previousStrength;
+  const retime = (deadline: number) => deadline > tick ? tick + atRate(deadline - tick, strength / previousStrength) : deadline;
+  const scar = threat.scar;
+  if (scar) {
+    scar.health += RULES.SCAR_HEALTH * increase;
+    scar.spawnAt = retime(scar.spawnAt);
+    if (scar.bugSpawnAt !== undefined) scar.bugSpawnAt = retime(scar.bugSpawnAt);
+    scar.waveAt = retime(scar.waveAt);
+  } else {
+    threat.openAt = retime(threat.openAt);
+  }
+  for (const red of threat.reds) red.health += RULES.RED_HEALTH * increase;
+  for (const bug of threat.bugs) bug.health += RED_BUG.HEALTH * increase;
+  for (const [index, vine] of threat.vines) {
+    if (threat.retracting.has(index)) continue;
+    const baseHealth = vine.stage === 'thick' ? RULES.THICK_HEALTH : vine.stage === 'medium' ? RULES.MEDIUM_HEALTH : RULES.THIN_HEALTH;
+    vine.health += baseHealth * increase;
+    vine.stageAt = retime(vine.stageAt);
+  }
 }
 
 /** Upgrade saved corruption while preserving existing growth and visible remains. */
@@ -120,6 +175,8 @@ export function restoreCorruption(threat: RedOnesState, tick: number, width: num
     remains: Map<number, RemainsPile | number>; salvaged?: Map<number, number>; towerShots?: Map<number, TowerShot> };
   old.salvaged ??= new Map();
   old.towerShots ??= new Map();
+  threat.bugs ??= [];
+  threat.animalHits ??= new Map();
   const hadRetraction = threat.retracting !== undefined;
   threat.retracting ??= new Map();
   const scale = VINE_GROWTH_TIME_SCALE / (threat.vineGrowthTimeScale ?? 1);
@@ -143,14 +200,22 @@ export function restoreCorruption(threat: RedOnesState, tick: number, width: num
   }
   for (const fighter of threat.fighters.values()) {
     if (fighter.attack && !Number.isFinite(fighter.attack.impactAt)) delete fighter.attack;
+    if (!fighter.focus && fighter.windup && fighter.attack) {
+      const [kind, id] = fighter.windup.split(':');
+      const target = Number(id);
+      if ((kind === 'red' || kind === 'vine' || kind === 'scar') && Number.isInteger(target)) fighter.focus = { kind, target };
+    }
   }
+  updateDifficultyTier(threat, tick);
 }
 
-const newVine = (tick: number): Vine => ({ stage: 'light', stageAt: tick + days(RULES.LIGHT_DAYS), health: RULES.THIN_HEALTH, grownAt: tick });
+const newVine = (tick: number, strength: number): Vine => ({
+  stage: 'light', stageAt: tick + atRate(days(RULES.LIGHT_DAYS), strength), health: RULES.THIN_HEALTH * strength, grownAt: tick,
+});
 
 /** Replay the spread in reverse. Older growth without timestamps recedes from the outside in. */
 function scheduleRetraction(threat: RedOnesState, origin: number, tick: number, width: number): void {
-  const wave = seconds(RULES.WAVE_SECONDS);
+  const wave = atRate(seconds(RULES.WAVE_SECONDS), strengthAt(threat.difficultyTier ?? 0));
   const active = [...threat.vines].filter(([i]) => !threat.retracting.has(i));
   if (active.length === 1 && active[0]?.[0] === origin) {
     threat.vines.delete(origin);
@@ -310,10 +375,12 @@ export function orderRaids(ctx: TickContext, ids: readonly number[], position: T
   const { width, height } = state.world;
   if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x >= width || y >= height) return;
   const i = tile(state, position);
-  const { scar, reds, vines, parties, fighters } = state.redOnes;
+  const { scar, reds, bugs, vines, parties, fighters } = state.redOnes;
   const visible = services.visibility.isVisible(i);
   const red = visible ? reds.find((r) => tile(state, r) === i) : undefined;
+  const bug = visible ? bugs.find((r) => tile(state, r) === i) : undefined;
   const order: RaidOrder = red ? { kind: 'red', target: red.id }
+    : bug ? { kind: 'bug', target: bug.id }
     : visible && scar?.tile === i ? { kind: 'scar', target: i }
     : visible && vines.has(i) ? { kind: 'vine', target: i }
     : { kind: 'move', target: i };
@@ -325,6 +392,8 @@ export function orderRaids(ctx: TickContext, ids: readonly number[], position: T
       const fighter = fighters.get(id);
       if (fighter) {
         fighter.route = null;
+        delete fighter.holding;
+        delete fighter.focus;
         delete fighter.windup;
         delete fighter.attack;
       }
@@ -335,11 +404,15 @@ export function orderRaids(ctx: TickContext, ids: readonly number[], position: T
 /** Open a Scar at a site already validated by the caller. */
 export function placeScar(state: SimulationState, tileIndex: number, tick: number): void {
   const threat = state.redOnes;
+  updateDifficultyTier(threat, tick);
+  const strength = strengthAt(threat.difficultyTier);
   threat.scar = {
-    tile: tileIndex, health: RULES.SCAR_HEALTH, seen: false,
-    spawnAt: tick + days(RULES.FIRST_SPAWN_DAYS), waveAt: tick + seconds(RULES.WAVE_SECONDS),
+    tile: tileIndex, health: RULES.SCAR_HEALTH * strength, seen: false,
+    spawnAt: tick + atRate(days(RULES.FIRST_SPAWN_DAYS), strength),
+    bugSpawnAt: tick + atRate(days(RULES.FIRST_SPAWN_DAYS * RED_BUG.SPAWN_INTERVAL_SCALE), strength),
+    waveAt: tick + atRate(seconds(RULES.WAVE_SECONDS), strength),
   };
-  threat.vines.set(tileIndex, newVine(tick));
+  threat.vines.set(tileIndex, newVine(tick, strength));
   chronicle(state, tick, {
     category: 'hazard', severity: 'warning', title: 'A Scar has opened',
     detail: 'A tremor rolled through the realm. Look for red vines spreading in the wilds.',
@@ -352,7 +425,7 @@ function openScar(ctx: TickContext): void {
   const rng = createRng(threat.rng);
   const halls = state.buildings.filter((b) => b.access && state.settlements.some((s) => s.storageBuildingId === b.id));
   const hall = halls.length > 0 ? rng.pick(halls) : undefined;
-  threat.openAt = tick + days(RULES.SEARCH_RETRY_DAYS);
+  threat.openAt = tick + atRate(days(RULES.SEARCH_RETRY_DAYS), strengthAt(threat.difficultyTier));
   if (!hall?.access) return;
   const defences = new Set(state.buildings.filter((b) => BUILDING_DEFS[b.type].defenceHealth !== undefined).map((b) => b.id));
   const accessible = reachableFrom(state, hall.access, RULES.FIND_RADIUS, (id) => defences.has(id));
@@ -381,6 +454,7 @@ function growVines(ctx: TickContext, scar: Scar): void {
   const { state, tick } = ctx;
   const { world, redOnes: threat } = state;
   const { vines } = threat;
+  const strength = strengthAt(threat.difficultyTier);
   const rng = createRng(threat.rng);
   const next: number[] = [];
   // Only growth still connected to the portal can spread.
@@ -394,12 +468,12 @@ function growVines(ctx: TickContext, scar: Scar): void {
     if (vine && tick >= vine.stageAt) {
       if (vine.stage === 'light') {
         vine.stage = 'medium';
-        vine.stageAt += days(RULES.MEDIUM_DAYS);
-        vine.health += RULES.MEDIUM_HEALTH - RULES.THIN_HEALTH;
+        vine.stageAt += atRate(days(RULES.MEDIUM_DAYS), strength);
+        vine.health += (RULES.MEDIUM_HEALTH - RULES.THIN_HEALTH) * strength;
       } else if (vine.stage === 'medium') {
         vine.stage = 'thick';
         vine.stageAt = Infinity;
-        vine.health += RULES.THICK_HEALTH - RULES.MEDIUM_HEALTH;
+        vine.health += (RULES.THICK_HEALTH - RULES.MEDIUM_HEALTH) * strength;
         if (world.resource[i] === ResourceType.Timber) harvestTile(state, i, world.resourceAmount[i] ?? 0);
         if (world.resource[i] === ResourceType.WildFood) clearTile(state, i);
       }
@@ -420,9 +494,9 @@ function growVines(ctx: TickContext, scar: Scar): void {
       }
     }
   }
-  for (const i of next) vines.set(i, newVine(tick));
+  for (const i of next) vines.set(i, newVine(tick, strength));
   threat.rng = rng.getState();
-  scar.waveAt = tick + seconds(RULES.WAVE_SECONDS);
+  scar.waveAt = tick + atRate(seconds(RULES.WAVE_SECONDS), strength);
 }
 
 function updateScar(ctx: TickContext): void {
@@ -436,15 +510,24 @@ function updateScar(ctx: TickContext): void {
     const p = centre(state, scar.tile);
     chronicle(state, tick, {
       category: 'hazard', severity: 'critical', title: 'The Scar has been sighted',
-      detail: 'Red Ones emerge from the portal. A Raid Party can destroy it and stop the spread.',
+      detail: 'Red Ones emerge from the portal and Red Bugs guard the vines. Move a Raid Party into range to seal the Scar.',
       location: { x: Math.floor(p.x), y: Math.floor(p.y) },
     });
   }
   if (tick >= scar.waveAt) growVines(ctx, scar);
-  if (tick < scar.spawnAt) return;
-  scar.spawnAt = tick + days(RULES.SPAWN_DAYS[state.hazards.difficulty]);
-  if (threat.reds.length < RULES.MAX_RED_ONES) {
-    threat.reds.push({ id: state.nextEntityId++, ...centre(state, scar.tile), health: RULES.RED_HEALTH, nextAttack: tick, route: null });
+  const strength = strengthAt(threat.difficultyTier);
+  const spawnDays = RULES.SPAWN_DAYS[state.hazards.difficulty];
+  const bugInterval = atRate(days(spawnDays * RED_BUG.SPAWN_INTERVAL_SCALE), strength);
+  scar.bugSpawnAt ??= tick + bugInterval;
+  if (tick >= scar.bugSpawnAt) {
+    scar.bugSpawnAt = tick + bugInterval;
+    spawnBug(ctx);
+  }
+  if (tick >= scar.spawnAt) {
+    scar.spawnAt = tick + atRate(days(spawnDays), strength);
+    if (threat.reds.length < Math.ceil(RULES.MAX_RED_ONES * strength)) {
+      threat.reds.push({ id: state.nextEntityId++, ...centre(state, scar.tile), health: RULES.RED_HEALTH * strength, nextAttack: tick, route: null });
+    }
   }
 }
 
@@ -476,19 +559,19 @@ function destroyBuilding(ctx: TickContext, building: Building): void {
   });
 }
 
-function hitCitizen(ctx: TickContext, c: Citizen): void {
+function hitCitizen(ctx: TickContext, c: Citizen, damage = 1, cause: DeathCause = 'red ones'): void {
   const { state, tick } = ctx;
   const threat = state.redOnes;
-  const hits = (threat.citizenHits.get(c.id) ?? 0) + 1;
+  const hits = (threat.citizenHits.get(c.id) ?? 0) + damage * strengthAt(threat.difficultyTier);
   threat.citizenHits.set(c.id, hits);
   if (hits < RULES.CITIZEN_HITS) return;
   leaveRemains(state, tile(state, c), tick);
-  removeCitizen(ctx, c, { died: 'red ones' });
+  removeCitizen(ctx, c, { died: cause });
 }
 
-function hitBuilding(ctx: TickContext, b: Building): void {
+function hitBuilding(ctx: TickContext, b: Building, damage: number = RULES.BUILDING_DAMAGE): void {
   const hits = ctx.state.redOnes.buildingHits;
-  const count = (hits.get(b.id) ?? 0) + RULES.BUILDING_DAMAGE;
+  const count = (hits.get(b.id) ?? 0) + damage * strengthAt(ctx.state.redOnes.difficultyTier);
   hits.set(b.id, count);
   if (count < (BUILDING_DEFS[b.type].defenceHealth ?? RULES.BUILDING_HITS)) return;
   destroyBuilding(ctx, b);
@@ -571,44 +654,227 @@ function updateRed(ctx: TickContext, red: RedOne): void {
   if (citizen) hitCitizen(ctx, citizen);
 }
 
-function hitRed(ctx: TickContext, red: RedOne, damage: number): void {
+function neighbourTiles(state: SimulationState, index: number): number[] {
+  const { width, height } = state.world;
+  const x = index % width;
+  const y = Math.floor(index / width);
+  const adjacent: number[] = [];
+  for (const [dx, dy] of NEIGHBOURS_4) {
+    if (x + dx >= 0 && x + dx < width && y + dy >= 0 && y + dy < height) adjacent.push(index + dx + dy * width);
+  }
+  return adjacent;
+}
+
+function spawnBug(ctx: TickContext): void {
   const { state, tick } = ctx;
-  red.health -= damage;
-  if (red.health > 0) return;
-  const { reds } = state.redOnes;
-  reds.splice(reds.indexOf(red), 1);
-  leaveRemains(state, tile(state, red), tick, 1);
+  const { bugs, vines, retracting } = state.redOnes;
+  const strength = strengthAt(state.redOnes.difficultyTier);
+  if (bugs.length >= Math.ceil(RED_BUG.MAX_COUNT * strength)) return;
+  const occupied = new Set(bugs.map((bug) => tile(state, bug)));
+  const sites = [...vines.keys()].filter((index) => !retracting.has(index) && !occupied.has(index) && openTile(state, index));
+  if (!sites.length) return;
+  const fringe = sites.filter((index) => neighbourTiles(state, index).some((neighbour) => !vines.has(neighbour)));
+  const choices = fringe.length ? fringe : sites;
+  const id = state.nextEntityId++;
+  const index = choices[(id >>> 0) % choices.length]!;
+  bugs.push({ id, ...centre(state, index), health: RED_BUG.HEALTH * strength, nextAttack: tick, moveTile: null, patrolAt: tick });
+}
+
+function updateBug(ctx: TickContext, bug: RedBug): void {
+  const { state, tick } = ctx;
+  const { vines, animalHits } = state.redOnes;
+  const here = tile(state, bug);
+  const citizen = nearest(bug, state.citizens, RULES.RED_REACH);
+  if (citizen) {
+    if (tick >= bug.nextAttack) {
+      bug.nextAttack = tick + seconds(RULES.RED_ATTACK_SECONDS);
+      bug.attack = { target: { x: citizen.x, y: citizen.y }, tick };
+      hitCitizen(ctx, citizen, RED_BUG.DAMAGE, 'red bugs');
+    }
+    return;
+  }
+  const border = nearest(bug, [here, ...neighbourTiles(state, here)].filter((i) => state.occupancy[i]).map((i) => ({ ...centre(state, i), index: i })), RULES.RED_REACH);
+  const building = border && state.buildings.find((b) => b.id === state.occupancy[border.index]);
+  if (building && border) {
+    if (tick >= bug.nextAttack) {
+      bug.nextAttack = tick + seconds(RULES.RED_ATTACK_SECONDS);
+      bug.attack = { target: { x: border.x, y: border.y }, tick };
+      hitBuilding(ctx, building, RULES.BUILDING_DAMAGE * RED_BUG.DAMAGE);
+    }
+    return;
+  }
+  if (tick >= bug.nextAttack) {
+    const animal = nearest(bug, state.wildlife.animals.filter((a) => a.mode !== 'fly'), RULES.RED_REACH);
+    if (animal) {
+      bug.nextAttack = tick + seconds(RULES.RED_ATTACK_SECONDS);
+      bug.attack = { target: { x: animal.x, y: animal.y }, tick };
+      const hits = (animalHits.get(animal.id) ?? 0) + RED_BUG.DAMAGE * strengthAt(state.redOnes.difficultyTier);
+      if (hits < 1) animalHits.set(animal.id, hits);
+      else {
+        animalHits.delete(animal.id);
+        killAnimal(state, animal.id, false);
+        leaveRemains(state, tile(state, animal), tick);
+      }
+      return;
+    }
+  }
+
+  const onGrowth = (i: number): boolean => vines.has(i) && openTile(state, i);
+  if (bug.moveTile !== null && !onGrowth(bug.moveTile)) bug.moveTile = null;
+  if (bug.moveTile === null && tick >= bug.patrolAt) {
+    bug.patrolAt = tick + seconds(RED_BUG.PATROL_SECONDS);
+    const options = neighbourTiles(state, here).filter(onGrowth);
+    const intruder = nearest(bug, state.citizens, SIGHT);
+    if (intruder) {
+      const step = nearest(intruder, options.map((i) => ({ ...centre(state, i), index: i })), distance(bug, intruder));
+      bug.moveTile = step?.index ?? null;
+    } else if (options.length) bug.moveTile = options[((bug.id + Math.floor(tick / seconds(RED_BUG.PATROL_SECONDS))) >>> 0) % options.length]!;
+  }
+  if (bug.moveTile === null) return;
+  const target = centre(state, bug.moveTile);
+  const length = distance(bug, target);
+  const step = RULES.RED_SPEED * ctx.dtSeconds;
+  if (length <= step) {
+    bug.x = target.x;
+    bug.y = target.y;
+    bug.moveTile = null;
+  } else {
+    bug.x += (target.x - bug.x) * step / length;
+    bug.y += (target.y - bug.y) * step / length;
+  }
+}
+
+function hitEnemy<T extends Enemy>(ctx: TickContext, enemy: T, population: T[], damage: number): void {
+  const index = population.indexOf(enemy);
+  if (index < 0) return;
+  enemy.health -= damage;
+  if (enemy.health > 0) return;
+  population.splice(index, 1);
+  leaveRemains(ctx.state, tile(ctx.state, enemy), ctx.tick, 1);
+}
+
+function removeStrandedBugs(ctx: TickContext): void {
+  const { bugs, vines } = ctx.state.redOnes;
+  for (let i = bugs.length - 1; i >= 0; i--) {
+    const bug = bugs[i]!;
+    if (!vines.has(tile(ctx.state, bug))) hitEnemy(ctx, bug, bugs, bug.health);
+  }
+}
+
+function hostilePoint(state: SimulationState, order: HostileTarget): TilePoint | undefined {
+  const { reds, bugs, scar, vines } = state.redOnes;
+  switch (order.kind) {
+    case 'red': return reds.find((red) => red.id === order.target);
+    case 'bug': return bugs.find((bug) => bug.id === order.target);
+    case 'scar': return scar?.tile === order.target ? centre(state, order.target) : undefined;
+    case 'vine': return vines.has(order.target) ? centre(state, order.target) : undefined;
+  }
+}
+
+function nearestMobile(state: SimulationState, from: TilePoint, limit: number, seen?: (i: number) => boolean): Hostile | undefined {
+  const { reds, bugs } = state.redOnes;
+  let best: Hostile | undefined;
+  for (const [kind, enemies] of [['red', reds], ['bug', bugs]] as const) {
+    for (const enemy of enemies) {
+      const d = distance(from, enemy);
+      if (d >= limit || (seen && !seen(tile(state, enemy)))) continue;
+      best = { kind, target: enemy.id, point: enemy };
+      limit = d;
+    }
+  }
+  return best;
+}
+
+function targetInRange(ctx: TickContext, from: TilePoint, range: number, focus?: HostileTarget): Hostile | undefined {
+  const { state } = ctx;
+  const isVisible = (i: number): boolean => ctx.services.visibility.isVisible(i);
+  if (focus) {
+    const point = hostilePoint(state, focus);
+    if (point && distance(from, point) <= range && isVisible(tile(state, point))) return { ...focus, point };
+  }
+  const mobile = nearestMobile(state, from, range + 1e-8, isVisible);
+  if (mobile) return mobile;
+  const { scar, vines, retracting } = state.redOnes;
+  if (scar && isVisible(scar.tile)) {
+    const point = centre(state, scar.tile);
+    if (distance(from, point) <= range) return { kind: 'scar', target: scar.tile, point };
+  }
+  if (!vines.size) return undefined;
+  const { width, height } = state.world;
+  let best: Hostile | undefined;
+  let bestDistance = range + 1e-8;
+  for (let y = Math.max(0, Math.floor(from.y - range)); y <= Math.min(height - 1, Math.floor(from.y + range)); y++) {
+    for (let x = Math.max(0, Math.floor(from.x - range)); x <= Math.min(width - 1, Math.floor(from.x + range)); x++) {
+      const target = y * width + x;
+      if (!vines.has(target) || retracting.has(target) || !isVisible(target)) continue;
+      const point = { x: x + 0.5, y: y + 0.5 };
+      const d = distance(from, point);
+      if (d >= bestDistance) continue;
+      bestDistance = d;
+      best = { kind: 'vine', target, point };
+    }
+  }
+  return best;
+}
+
+function hitHostile(ctx: TickContext, target: HostileTarget, damage: number): void {
+  const { state, tick } = ctx;
+  const threat = state.redOnes;
+  if (target.kind === 'red') {
+    const red = threat.reds.find((enemy) => enemy.id === target.target);
+    if (red) hitEnemy(ctx, red, threat.reds, damage);
+  } else if (target.kind === 'bug') {
+    const bug = threat.bugs.find((enemy) => enemy.id === target.target);
+    if (bug) hitEnemy(ctx, bug, threat.bugs, damage);
+  } else if (target.kind === 'scar') {
+    const scar = threat.scar;
+    if (!scar || scar.tile !== target.target) return;
+    scar.health -= damage;
+    if (scar.health > 0) return;
+    threat.scar = null;
+    scheduleRetraction(threat, scar.tile, tick, state.world.width);
+    threat.openAt = tick + atRate(days(RULES.SEALED_RESPITE_DAYS), strengthAt(threat.difficultyTier));
+    chronicle(state, tick, { category: 'hazard', severity: 'positive', title: 'The Scar was sealed', detail: 'The vines are retreating toward the portal.' });
+  } else {
+    const vine = threat.vines.get(target.target);
+    if (!vine) return;
+    vine.health -= damage;
+    if (vine.health > 0) return;
+    threat.vines.delete(target.target);
+    threat.retracting.delete(target.target);
+  }
 }
 
 function updateTowers(ctx: TickContext): void {
   const { state, tick } = ctx;
-  const { reds, towerShots } = state.redOnes;
+  const { towerShots } = state.redOnes;
   for (const tower of state.buildings) {
     if (tower.type !== BuildingType.Tower || !isOperational(tower)) continue;
     const shot = towerShots.get(tower.id);
-    if (shot?.impactAt === tick) {
-      const red = reds.find((r) => r.id === shot.targetId);
-      if (red) hitRed(ctx, red, TOWER.DAMAGE);
-    }
+    if (shot?.impactAt === tick) hitHostile(ctx, { kind: shot.targetKind ?? 'red', target: shot.targetId }, TOWER.DAMAGE);
     if (shot && tick < shot.releaseAt + seconds(TOWER.COOLDOWN_SECONDS)) continue;
-    const target = nearest(centre(state, tile(state, tower)), reds, TOWER.RANGE);
+    const target = targetInRange(ctx, centre(state, tile(state, tower)), TOWER.RANGE);
     if (!target) {
       towerShots.delete(tower.id);
       continue;
     }
     towerShots.set(tower.id, {
-      targetId: target.id, target: { x: target.x, y: target.y }, releaseAt: tick,
+      targetId: target.target, targetKind: target.kind, target: { x: target.point.x, y: target.point.y }, releaseAt: tick,
       impactAt: tick + seconds(TOWER.FLIGHT_SECONDS),
     });
   }
 }
 
-function strike(ctx: TickContext, citizen: Citizen, fighter: Fighter, point: TilePoint, targetKey: string, hit: (damage: number) => void): void {
+function strike(ctx: TickContext, citizen: Citizen, fighter: Fighter, target: Hostile, pursue: boolean): void {
+  const { point } = target;
+  const targetKey = `${target.kind}:${target.target}`;
   const weapon = weaponFor(ctx.state.progress.age);
   const launched = fighter.windup === targetKey && fighter.attack?.style !== 'thrust' && ctx.tick >= (fighter.attack?.releaseAt ?? Infinity);
   if (!launched && distance(citizen, point) > weapon.range) {
     if (fighter.windup) delete fighter.attack;
     delete fighter.windup;
+    delete fighter.focus;
+    if (!pursue) return;
     const { state } = ctx;
     const target = tile(state, point);
     const building = state.buildings.find((b) => b.id === state.occupancy[target]);
@@ -625,6 +891,7 @@ function strike(ctx: TickContext, citizen: Citizen, fighter: Fighter, point: Til
   if (fighter.windup !== targetKey || !fighter.attack) {
     if (ctx.tick < fighter.nextAttack) return;
     fighter.windup = targetKey;
+    fighter.focus = { kind: target.kind, target: target.target };
     fighter.nextAttack = ctx.tick + seconds(weapon.cooldownSeconds);
     const releaseAt = ctx.tick + weapon.windupTicks;
     const flightTicks = weapon.style === 'thrust' ? 0 : Math.max(1, Math.ceil(distance(citizen, point) * 0.7));
@@ -635,15 +902,16 @@ function strike(ctx: TickContext, citizen: Citizen, fighter: Fighter, point: Til
   fighter.attack.target = { x: point.x, y: point.y };
   if (ctx.tick < fighter.attack.impactAt) return;
   delete fighter.windup;
-  hit(weapon.damage);
+  delete fighter.focus;
+  hitHostile(ctx, target, weapon.damage);
 }
 
 function defend(ctx: TickContext, citizen: Citizen, fighter: Fighter, people: ReadonlyMap<number, Citizen>): void {
   const { state, tick } = ctx;
-  const { fighters, reds } = state.redOnes;
-  const red = nearest(citizen, reds, SIGHT);
+  const { fighters } = state.redOnes;
+  const red = nearestMobile(state, citizen, SIGHT);
   const ally = fighter.allyId === null ? undefined : people.get(fighter.allyId);
-  if (red || (ally && nearest(ally, reds, SIGHT))) fighter.calmUntil = tick + CALM_TICKS;
+  if (red || (ally && nearestMobile(state, ally, SIGHT))) fighter.calmUntil = tick + CALM_TICKS;
   if (tick >= fighter.calmUntil) {
     resumeWork(state, citizen.id);
     return;
@@ -667,56 +935,54 @@ function defend(ctx: TickContext, citizen: Citizen, fighter: Fighter, people: Re
     return;
   }
   const leader = citizen.id < ally.id ? citizen : ally;
-  const closest = nearest(leader, reds, SIGHT) ?? nearest(leader === ally ? citizen : ally, reds, SIGHT);
-  if (closest && !isActive(ally.action) && distance(citizen, ally) <= RULES.PARTNER_DISTANCE) strike(ctx, citizen, fighter, closest, `red:${closest.id}`, (damage) => hitRed(ctx, closest, damage));
+  const closest = nearestMobile(state, leader, SIGHT) ?? nearestMobile(state, leader === ally ? citizen : ally, SIGHT);
+  if (closest && !isActive(ally.action) && distance(citizen, ally) <= RULES.PARTNER_DISTANCE) strike(ctx, citizen, fighter, closest, true);
   else if (closest && citizen.id > ally.id) travel(ctx, citizen, fighter, tile(state, ally), citizen.speed * RULES.FOLLOW_SPEED);
 }
 
+function orderDestination(state: SimulationState, party: RaidParty, citizen: Citizen, target: number): number {
+  const point = centre(state, target);
+  const member = party.members.indexOf(citizen.id);
+  const angle = member * 2.4;
+  const radius = Math.sqrt(member);
+  const x = Math.floor(point.x + Math.cos(angle) * radius);
+  const y = Math.floor(point.y + Math.sin(angle) * radius);
+  const { width, height } = state.world;
+  const spot = tile(state, { x, y });
+  return x >= 0 && x < width && y >= 0 && y < height && openTile(state, spot, true) ? spot : target;
+}
+
 function followOrder(ctx: TickContext, citizen: Citizen, fighter: Fighter, party: RaidParty | undefined): void {
+  if (!party) return;
   const { state, tick } = ctx;
-  const threat = state.redOnes;
-  const order = party?.order;
-  if (!order) return;
-  if (order.kind === 'red') {
-    const red = threat.reds.find((r) => r.id === order.target);
-    if (red) strike(ctx, citizen, fighter, red, `red:${red.id}`, (damage) => hitRed(ctx, red, damage));
-    return;
+  const order = party.order;
+  if (order?.kind === 'move' && !fighter.holding) {
+    const target = orderDestination(state, party, citizen, order.target);
+    travel(ctx, citizen, fighter, target, citizen.speed);
+    if (distance(citizen, centre(state, target)) > 1e-6) return;
+    fighter.holding = true;
+    fighter.route = null;
   }
-  const point = centre(state, order.target);
-  if (order.kind === 'move') {
-    const member = party?.members.indexOf(citizen.id) ?? 0;
-    const angle = member * 2.4;
-    const radius = Math.sqrt(member);
-    const x = Math.floor(point.x + Math.cos(angle) * radius);
-    const y = Math.floor(point.y + Math.sin(angle) * radius);
-    const { width, height } = state.world;
-    const spot = tile(state, { x, y });
-    const destination = x >= 0 && x < width && y >= 0 && y < height && openTile(state, spot, true) ? spot : order.target;
-    travel(ctx, citizen, fighter, destination, citizen.speed);
-    return;
+
+  const weapon = weaponFor(state.progress.age);
+  const focus = order?.kind === 'move' ? undefined : order ?? undefined;
+  const pending = fighter.windup && fighter.focus;
+  if (pending) {
+    const point = hostilePoint(state, pending);
+    const launched = fighter.attack && fighter.attack.style !== 'thrust' && tick >= fighter.attack.releaseAt;
+    const fading = pending.kind === 'vine' && state.redOnes.retracting.has(pending.target)
+      && (focus?.kind !== 'vine' || focus.target !== pending.target);
+    if (point && (launched || (!fading && distance(citizen, point) <= weapon.range && ctx.services.visibility.isVisible(tile(state, point))))) {
+      strike(ctx, citizen, fighter, { ...pending, point }, false);
+      return;
+    }
+    delete fighter.windup;
+    delete fighter.focus;
+    delete fighter.attack;
   }
-  const scar = order.kind === 'scar' && threat.scar?.tile === order.target ? threat.scar : null;
-  const vine = order.kind === 'vine' ? threat.vines.get(order.target) : undefined;
-  if (scar) {
-    strike(ctx, citizen, fighter, point, `scar:${order.target}`, (damage) => {
-      scar.health -= damage;
-      if (scar.health > 0) return;
-      threat.scar = null;
-      scheduleRetraction(threat, scar.tile, tick, state.world.width);
-      const year = tickToCalendar(tick).year;
-      const respite = Math.max(RULES.MIN_SEALED_RESPITE_DAYS, RULES.SEALED_RESPITE_DAYS - (year - 1) * RULES.RESPITE_DAYS_LOST_PER_YEAR);
-      threat.openAt = tick + days(respite);
-      chronicle(state, tick, { category: 'hazard', severity: 'positive', title: 'The Scar was sealed', detail: 'The vines are retreating toward the portal.' });
-    });
-  } else if (vine) {
-    strike(ctx, citizen, fighter, point, `vine:${order.target}`, (damage) => {
-      vine.health -= damage;
-      if (vine.health <= 0) {
-        threat.vines.delete(order.target);
-        threat.retracting.delete(order.target);
-      }
-    });
-  }
+  if (tick < fighter.nextAttack) return;
+  const target = targetInRange(ctx, citizen, weapon.range, focus);
+  if (target) strike(ctx, citizen, fighter, target, false);
 }
 
 export class RedOnesSystem implements SimSystem {
@@ -725,22 +991,30 @@ export class RedOnesSystem implements SimSystem {
   update(ctx: TickContext): void {
     const { state, tick } = ctx;
     const threat = state.redOnes;
+    updateDifficultyTier(threat, tick);
     retractVines(threat, tick);
+    removeStrandedBugs(ctx);
     updateScar(ctx);
     if (tick % seconds(10) === 0) {
       for (const [i, pile] of threat.remains) if (tick - pile.since > days(RULES.REMAINS_DAYS)) threat.remains.delete(i);
+      for (const id of threat.animalHits.keys()) if (!state.wildlife.animals.some((animal) => animal.id === id)) threat.animalHits.delete(id);
     }
     spreadDamage(ctx);
-    if (threat.reds.length || threat.towerShots.size) updateTowers(ctx);
+    if (threat.reds.length || threat.bugs.length || threat.scar || threat.vines.size || threat.towerShots.size) updateTowers(ctx);
+    removeStrandedBugs(ctx);
     for (const red of threat.reds) updateRed(ctx, red);
-    if (threat.reds.length === 0 && threat.fighters.size === 0) return;
+    for (const bug of threat.bugs) updateBug(ctx, bug);
+    if (!threat.reds.length && !threat.bugs.length && !threat.fighters.size) return;
     const people = new Map(state.citizens.map((c) => [c.id, c]));
     const parties = new Map(threat.parties.map((p) => [p.id, p]));
     for (const c of state.citizens) {
       let fighter = threat.fighters.get(c.id);
-      if (!fighter && canFight(c) && nearest(c, threat.reds, SIGHT)) fighter = startFighting(ctx, c, null, null);
+      if (!fighter && canFight(c) && nearestMobile(state, c, SIGHT)) fighter = startFighting(ctx, c, null, null);
       if (!fighter) continue;
-      if (fighter.windup && fighter.attack && tick > fighter.attack.impactAt) delete fighter.windup;
+      if (fighter.windup && fighter.attack && tick > fighter.attack.impactAt) {
+        delete fighter.windup;
+        delete fighter.focus;
+      }
       if (!isActive(c.action)) {
         c.prevX = c.x;
         c.prevY = c.y;
@@ -749,5 +1023,6 @@ export class RedOnesSystem implements SimSystem {
       if (fighter.partyId === null) defend(ctx, c, fighter, people);
       else followOrder(ctx, c, fighter, parties.get(fighter.partyId));
     }
+    removeStrandedBugs(ctx);
   }
 }

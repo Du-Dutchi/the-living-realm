@@ -193,8 +193,10 @@ export class NeedsSystem implements SimSystem {
         const exposure = resting && home ? 1 - mood.heating : 1;
         const coldPressure = Math.min(STRESS.MAX_COLD, Math.max(0, cold) * exposure * STRESS.COLD_PER_DEGREE);
         const tile = Math.floor(c.y) * state.world.width + Math.floor(c.x);
-        const threatened = state.redOnes.vines.get(tile)?.stage === 'thick' || state.redOnes.reds.some((red) =>
-          (red.x - c.x) ** 2 + (red.y - c.y) ** 2 < CORRUPTION.DEFENCE_SIGHT ** 2);
+        const nearby = (enemy: { x: number; y: number }): boolean =>
+          (enemy.x - c.x) ** 2 + (enemy.y - c.y) ** 2 < CORRUPTION.DEFENCE_SIGHT ** 2;
+        const { vines, reds, bugs } = state.redOnes;
+        const threatened = vines.get(tile)?.stage === 'thick' || reds.some(nearby) || bugs.some(nearby);
         const housing = housed ? 0 : home ? (mood.hallCrowded ? STRESS.CROWDED_HALL : STRESS.HALL) : STRESS.HOMELESS;
         const pressure = housing + coldPressure + Math.max(0, -(mood.hardship ?? 0)) + (threatened ? STRESS.DANGER : 0);
         const targetStress = clamp(resting ? pressure * STRESS.REST_PRESSURE_FACTOR : pressure);
