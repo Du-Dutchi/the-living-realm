@@ -88,8 +88,8 @@ export function MainMenu() {
     <div className="main-menu">
       <div className="main-menu__card panel">
         <header className="main-menu__title">
-          <h1>The Living Realm</h1>
-          <p className="dim">Govern, don’t command.</p>
+          <h1>Beware The Red Ones</h1>
+          <p className="dim">Your fight for survival</p>
         </header>
         {notice && <p className={`menu-notice menu-notice--${notice.tone}`}>{notice.text}</p>}
         {screen === 'home' ? (

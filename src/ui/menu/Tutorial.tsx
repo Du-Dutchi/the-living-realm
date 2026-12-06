@@ -3,7 +3,7 @@ import { useState } from 'react';
 /** A short illustrated guide: how the game is played, one idea per page. */
 const PAGES: ReadonlyArray<{ title: string; body: readonly string[] }> = [
   {
-    title: 'Govern, don’t command',
+    title: 'Leading the settlement',
     body: [
       'You are the realm’s government, not its foreman. Citizens decide for themselves what to do: gather, farm, build, rest, eat, keep warm.',
       'You never move a person. You decide what to build and where (B opens the build catalog), and citizens carry every log, stone and sack by hand to raise it.',

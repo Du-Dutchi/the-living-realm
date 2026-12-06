@@ -52,7 +52,7 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
 
   const window = new BrowserWindow({
-    title: 'The Living Realm',
+    title: 'Beware The Red Ones',
     width: 1440,
     height: 900,
     minWidth: 920,

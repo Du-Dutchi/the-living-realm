@@ -6,7 +6,9 @@ import { packager } from '@electron/packager';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const cache = join(root, '.desktop-cache');
 const { name, version, description } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
-const productName = 'The Living Realm';
+const productName = 'Beware The Red Ones';
+// Electron uses the embedded product name for the existing desktop save profile.
+const profileName = 'The Living Realm';
 
 await mkdir(cache, { recursive: true });
 const stage = await mkdtemp(join(cache, 'app-'));
@@ -14,7 +16,7 @@ try {
   await cp(join(root, 'dist'), join(stage, 'dist'), { recursive: true, filter: path => !path.endsWith('.map') });
   await copyFile(join(root, 'desktop', 'main.cjs'), join(stage, 'main.cjs'));
   await writeFile(join(stage, 'package.json'), JSON.stringify({
-    name, version, description, productName, main: 'main.cjs', private: true,
+    name, version, description, productName: profileName, main: 'main.cjs', private: true,
   }));
   const bundles = await packager({
     dir: stage,

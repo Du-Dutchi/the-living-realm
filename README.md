@@ -1,10 +1,10 @@
-# The Living Realm
+# Beware The Red Ones
 
-A browser-based, single-player, 16-bit medieval civilisation simulator. **Govern, don't command.**
+A browser-based, single-player, 16-bit medieval civilisation simulator. **Your fight for survival**
 
-> Working title. Phase 14 (optimisation, saves, menus and QA) — see [ROADMAP.md](ROADMAP.md) and the release assessment in [RELEASE.md](RELEASE.md).
+> See [ROADMAP.md](ROADMAP.md) for development plans and [RELEASE.md](RELEASE.md) for the release assessment.
 
-The game opens on a main menu: start a new realm (choose a seed and difficulty), continue, or load a save. Saves live in your browser (IndexedDB); export them as `.realm` files to keep a copy. Esc or ☰ opens the in-game menu; F3 shows the debug overlay.
+Press any key on the title screen to open the main menu. From there you can start a new realm, continue, or load a save. Saves live in your browser (IndexedDB). Export them as `.realm` files to keep a copy. Esc or ☰ opens the in-game menu. F3 shows the debug overlay.
 
 Sound starts with your first click; the ♪ button beside the speed controls sets music and sound volume and can reduce visual effects. Every sprite and sound is on the gallery page: http://localhost:5173/gallery.html.
 
@@ -21,7 +21,7 @@ Open http://localhost:5173. Add `?seed=anything` (e.g. `?seed=riverlands`) to ge
 
 ### Windows playtest
 
-Run `npm run desktop:package`, then open `out/The Living Realm-win32-x64/The Living Realm.exe`. Keep the executable with the rest of its folder when sharing the build. The packaged game runs offline and includes its own runtime.
+Run `npm run desktop:package`, then open `out/Beware The Red Ones-win32-x64/Beware The Red Ones.exe`. Keep the executable with the rest of its folder when sharing the build. The packaged game runs offline and includes its own runtime.
 
 Choose **Playtest · The First Scar** from the main menu. Wilton starts paused with an established village and a Scar sighting in the Chronicle. Build a defense and send a Raid Party to seal the Scar. The encounter can be saved and loaded like any other realm.
 

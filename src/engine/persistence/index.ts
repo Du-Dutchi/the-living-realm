@@ -131,7 +131,7 @@ export function createSave(sim: Simulation, gameVersion: string, savedAt: string
 export function validateSave(raw: unknown): SaveFile {
   if (!raw || typeof raw !== 'object') throw new SaveError('This is not a save file.', 'damaged');
   let save = raw as Record<string, unknown>;
-  if (save.format !== SAVE_FORMAT) throw new SaveError('This is not a Living Realm save file.', 'damaged');
+  if (save.format !== SAVE_FORMAT) throw new SaveError('This file has an unrecognized save format.', 'damaged');
   if (typeof save.version !== 'number' || !Number.isInteger(save.version) || save.version < 1) throw new SaveError('The save has no valid version.', 'damaged');
   if (save.version > SAVE_VERSION) throw new SaveError(`This save was made by a newer version of the game (save format ${save.version}; this game reads up to ${SAVE_VERSION}).`, 'version');
   while ((save.version as number) < SAVE_VERSION) {

@@ -2,7 +2,7 @@
   "name": "the-living-realm",
   "private": true,
   "version": "0.15.0",
-  "description": "A browser-based, single-player, 16-bit medieval civilisation simulator. Govern, don't command.",
+  "description": "A browser-based, single-player, 16-bit medieval civilisation simulator. Your fight for survival.",
   "type": "module",
   "scripts": {
     "dev": "vite",
